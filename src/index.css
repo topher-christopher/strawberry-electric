@@ -215,7 +215,11 @@
 }
 .dvd-y {
   position: absolute;
-  animation: dvd-y 6.1s linear infinite alternate, dvd-hue 30s linear infinite;
+  animation: dvd-y 6.1s linear infinite alternate;
+}
+/* Only the wordmark color-cycles; the strawberry emblem stays on-brand. */
+.dvd-hue {
+  animation: dvd-hue 30s linear infinite;
 }
 @keyframes dvd-x {
   from { transform: translateX(0); }
@@ -228,6 +232,48 @@
 @keyframes dvd-hue {
   from { filter: hue-rotate(0deg); }
   to { filter: hue-rotate(360deg); }
+}
+
+/* Zen Mode: a calmer, slower bounce */
+.dvd-x.dvd-slow {
+  animation-duration: 15.5s;
+}
+.dvd-y.dvd-slow {
+  animation-duration: 10.2s;
+}
+
+/* VCR: the iconic blinking 12:00 */
+.vcr-blink {
+  animation: vcr-blink 1.1s steps(1) infinite;
+}
+@keyframes vcr-blink {
+  0%, 55% { opacity: 1; }
+  56%, 100% { opacity: 0.15; }
+}
+
+/* Daily hub: ★ NEW RECORD badge glow */
+.daily-record {
+  animation: daily-record 1.8s ease-in-out infinite;
+}
+@keyframes daily-record {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(255 209 102 / 0.0), 0 0 6px rgb(255 209 102 / 0.55); }
+  50% { box-shadow: 0 0 0 3px rgb(255 209 102 / 0.25), 0 0 14px rgb(255 209 102 / 0.9); }
+}
+
+/* TriPeaks: meditative mandala, one turn every 120s */
+.mandala-spin {
+  animation: mandala-spin 120s linear infinite;
+}
+@keyframes mandala-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Bento Blocks: cleared food pops; placed pieces settle */
+@keyframes bento-settle {
+  0% { transform: scale(1.12); }
+  60% { transform: scale(0.96); }
+  100% { transform: scale(1); }
 }
 
 /* Fizzy can bubbles */
@@ -252,6 +298,12 @@
   0% { transform: translateY(0); opacity: 0; }
   20% { opacity: 0.9; }
   100% { transform: translateY(-34px); opacity: 0; }
+}
+
+/* Cafe Fizz: still-water shimmer */
+@keyframes water-shimmer {
+  from { background-position: 0 0, 130% 0; }
+  to { background-position: 0 0, -130% 0; }
 }
 
 /* Zen Tile Match: matched tiles fly to their tray slot, then pop */

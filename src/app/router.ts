@@ -1,6 +1,6 @@
 /**
  * Tiny hash router. `#/` is the living room, `#/play/<gameId>` a game.
- * Launch intents ride along as a query (`?new=1&seed=ABCD&daily=1&opt.mode=9x9`)
+ * Launch intents ride along as a query (`?new=1&seed=ABCD&daily=1&opt.mode=9x9&share=9M`)
  * and are stripped once consumed, so a reload resumes instead of re-dealing.
  * Using real history entries means Android/desktop Back returns to the room.
  */
@@ -40,7 +40,13 @@ export function parseRoute(hash: string): Route {
   return {
     name: 'play',
     gameId,
-    intent: { kind: 'new', seedCode: params.get('seed') ?? undefined, daily: params.get('daily') === '1', options },
+    intent: {
+      kind: 'new',
+      seedCode: params.get('seed') ?? undefined,
+      daily: params.get('daily') === '1',
+      options,
+      shareOpts: params.has('share') ? params.get('share') ?? '' : undefined,
+    },
   };
 }
 
@@ -58,13 +64,20 @@ function intentQuery(intent: LaunchIntent): string {
   const params = new URLSearchParams({ new: '1' });
   if (intent.seedCode) params.set('seed', intent.seedCode);
   if (intent.daily) params.set('daily', '1');
+  if (intent.shareOpts !== undefined) params.set('share', intent.shareOpts);
   Object.entries(intent.options ?? {}).forEach(([k, v]) => params.set(`opt.${k}`, v));
   return `?${params.toString()}`;
 }
 
-export function launchGame(gameId: GameId, intent: LaunchIntent = { kind: 'resume' }): void {
+/**
+ * Open a game. `replace` swaps the current game for another (e.g. typing a
+ * different channel's seed code in-game) so Back still returns to the room.
+ */
+export function launchGame(gameId: GameId, intent: LaunchIntent = { kind: 'resume' }, replace = false): void {
   arcade().registerLaunch(gameId);
-  window.history.pushState({ se: 'game' }, '', `#/play/${gameId}${intentQuery(intent)}`);
+  const url = `#/play/${gameId}${intentQuery(intent)}`;
+  if (replace) window.history.replaceState(window.history.state ?? { se: 'game' }, '', url);
+  else window.history.pushState({ se: 'game' }, '', url);
   emit();
 }
 

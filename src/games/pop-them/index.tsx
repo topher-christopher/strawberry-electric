@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { MiniGameShell } from '@/components/MiniGameShell';
+import { useGameDark } from '@/components/shell/theme';
 import { ArtSlot } from '@/components/ArtSlot';
 import { artManifest } from '@/config/artManifest';
 import { useGameSession } from '@/games/useGameSession';
@@ -46,6 +47,7 @@ export default function PopThem() {
   const session = useGameSession(popEngine);
   const { state } = session;
   const [boardRef, board] = useElementSize<HTMLDivElement>();
+  const dark = useGameDark();
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const [floater, setFloater] = useState<{ key: number; text: string; x: number; y: number } | null>(null);
   const [hint, setHint] = useState<Set<number> | null>(null);
@@ -95,7 +97,8 @@ export default function PopThem() {
 
   return (
     <MiniGameShell session={session} onHint={onHint}>
-      <div ref={boardRef} className="relative h-full w-full overflow-hidden">
+      {/* Dark Mode: the monochrome sheet simply inverts (black ink on white → light ink on charcoal). */}
+      <div ref={boardRef} className="relative h-full w-full overflow-hidden transition-[filter] duration-300" style={dark ? { filter: 'invert(0.9) hue-rotate(180deg)' } : undefined}>
         {board.width > 0 && (
           <>
             <div className="absolute flex items-center justify-between font-display text-[11px] uppercase tracking-wider text-game-muted" style={{ left: ox, width: W, top: oy - 22 }}>

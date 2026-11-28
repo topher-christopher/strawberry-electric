@@ -1,11 +1,11 @@
-/** Every mini-game id. The order here is the default VHS shelf order. */
+/** Every mini-game id. The order here is the default VHS shelf order (channels 03 → 11). */
 export const GAME_IDS = [
   'spider-solitaire',
   'drink-sort',
   'zen-tile-match',
   'tripeaks',
   'arrow-tap-away',
-  'symbol-sort',
+  'bento-blocks',
   'pop-them',
   'ten-crush',
   'sudoku',

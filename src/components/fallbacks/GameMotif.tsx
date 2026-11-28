@@ -18,12 +18,13 @@ export function GameMotif({ id, size = 40, className }: { id: GameId; size?: num
     case 'drink-sort':
       return (
         <svg viewBox="0 0 48 48" style={s} className={className}>
-          <path d="M12 8h24l-3 34H15z" fill="#ffffff55" stroke={t.ink} strokeWidth="2" strokeLinejoin="round" />
-          <path d="M14.4 30h19.2l-.9 11H15.3z" fill="#2b1a14" />
-          <path d="M13.6 22h20.8l-.8 8H14.4z" fill="#ff3d7f" />
-          <path d="M13 15h22l-.6 7H13.6z" fill="#9cba6a" />
-          <rect x="16" y="10" width="7" height="7" rx="1.5" fill="#ffffffaa" transform="rotate(12 19 13)" />
-          <path d="M28 4l3 12" stroke={t.accent} strokeWidth="2.5" strokeLinecap="round" />
+          <path d="M12 8h24l-3 34H15z" fill="#ffffff22" stroke={t.ink} strokeWidth="2" strokeLinejoin="round" />
+          <path d="M14.4 30h19.2l-.9 11H15.3z" fill="#111115" />
+          <path d="M14.4 30h19.2" stroke="#d5d9e1" strokeWidth="1.2" />
+          <path d="M13.6 22h20.8l-.8 8H14.4z" fill="#ff2a5f" />
+          <path d="M13 15h22l-.6 7H13.6z" fill="#5ce62e" />
+          <rect x="16" y="10" width="7" height="7" rx="1.5" fill="#7dd3fcaa" transform="rotate(12 19 13)" />
+          <path d="M28 4l3 12" stroke="#ff6b1a" strokeWidth="2.5" strokeLinecap="round" />
         </svg>
       );
     case 'zen-tile-match':
@@ -70,17 +71,21 @@ export function GameMotif({ id, size = 40, className }: { id: GameId; size?: num
           ))}
         </svg>
       );
-    case 'symbol-sort':
+    case 'bento-blocks':
       return (
         <svg viewBox="0 0 48 48" style={s} className={className}>
-          {[10, 24, 38].map((x, i) => (
-            <rect key={i} x={x - 6} y="6" width="12" height="38" rx="6" fill="#ffffff66" stroke={t.ink} strokeWidth="1.5" />
-          ))}
-          <circle cx="10" cy="37" r="4.5" fill={t.accent} />
-          <circle cx="10" cy="27" r="4.5" fill={t.accent2} />
-          <circle cx="24" cy="37" r="4.5" fill={t.accent} />
-          <circle cx="38" cy="37" r="4.5" fill={t.accent2} />
-          <circle cx="38" cy="27" r="4.5" fill="#d9a520" />
+          <rect x="4" y="7" width="40" height="34" rx="5" fill="#2b1f1a" />
+          <rect x="7" y="10" width="34" height="28" rx="2.5" fill="#f3e6cf" />
+          <path d="M24 10v28M7 24h17" stroke="#b07d4f" strokeWidth="2" />
+          {/* tamago, salmon, edamame, sakura blocks */}
+          <rect x="9" y="12" width="6.5" height="6.5" rx="1.6" fill="#f7c948" />
+          <rect x="16" y="12" width="6.5" height="6.5" rx="1.6" fill="#f7c948" />
+          <rect x="9" y="26" width="6.5" height="6.5" rx="1.6" fill="#ff8a65" />
+          <rect x="26" y="12" width="6.5" height="6.5" rx="1.6" fill="#8bc34a" />
+          <rect x="26" y="19" width="6.5" height="6.5" rx="1.6" fill="#8bc34a" />
+          <rect x="33" y="19" width="6.5" height="6.5" rx="1.6" fill="#8bc34a" />
+          <rect x="26" y="29" width="6.5" height="6.5" rx="1.6" fill={t.accent} />
+          <circle cx="36.5" cy="32" r="2.6" fill="#ef6f8f" />
         </svg>
       );
     case 'pop-them':

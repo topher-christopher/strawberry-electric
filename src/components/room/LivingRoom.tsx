@@ -1,21 +1,25 @@
 /**
  * The CRT Living Room hub (home screen).
  *
- *  ┌ top bar: wordmark · clears/streak · light · TV Mode · settings
+ *  ┌ top bar: wordmark · 🏆 trophies · 🔥 daily hub · light · TV Mode · settings
  *  ├ wall: poster · [topper / CRT TV] · poster        (display zone)
- *  ├ stand top: Strawberry Electric cans · retro remote ┐
- *  ├ stand body: VHS shelf (or Decor panel)             ├ thumb zone
- *  └ dock: Arcade · Decorate · Stats                    ┘
+ *  ├ console: front-loading VCR + SEED · SURF · OFF   ┐
+ *  ├ shelf: VHS tapes (or Decor panel)                ├ thumb zone
+ *  └ dock: Arcade · Decorate · Stats                  ┘
+ *
+ * Tapes physically travel: picking one flies it from the shelf into the VCR
+ * (then the CRT tunes in); swapping, SURF, Eject and OFF pop the old tape out
+ * so it tumbles off the bottom of the screen (see TapeFlights).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { GAME_IDS, type GameId } from '@/config/gameIds';
-import { getGame } from '@/config/gamesRegistry';
 import { CANS, POSTERS, TOPPERS, LEFT_POSTERS, RIGHT_POSTERS, isUnlocked } from '@/config/decorCatalog';
 import type { TopperId } from '@/config/artManifest';
 import { launchGame } from '@/app/router';
 import { useArcadeStore, selectProgress } from '@/store/useArcadeStore';
-import { listSaves, latestSave } from '@/store/saves';
+import { listSaves } from '@/store/saves';
 import { useElementSize } from '@/hooks/useElementSize';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { feedback } from '@/utils/feedback';
 import { toast } from '@/components/ui/Toast';
 import { RoomTopBar } from './RoomTopBar';
@@ -28,20 +32,32 @@ import { BottomDock, type RoomTab } from './BottomDock';
 import { StatsSheet } from './StatsSheet';
 import { ShareCardSheet } from './ShareCardSheet';
 import { SettingsSheet } from './SettingsSheet';
+import { SeedSheet } from './SeedSheet';
+import { TrophiesSheet } from './TrophiesSheet';
+import { DailyHubSheet, DailyReceiptSheet } from './DailyHubSheet';
+import { TapeFlights, type TapeFlightsHandle } from './TapeFlights';
 
 const TV_HEIGHT_RATIO = 0.74; // cabinet height ÷ width
 const TOPPER_RATIO = 0.22;
+/** After a tape slides in: the CRT's 200ms static, then a beat before a seeded launch. */
+const LAUNCH_AFTER_LOAD_MS = 420;
+
+type SheetId = 'settings' | 'share' | 'seed' | 'trophies' | 'daily' | 'receipt' | null;
 
 export function LivingRoom() {
   const [tab, setTab] = useState<RoomTab>('arcade');
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
+  const [sheet, setSheet] = useState<SheetId>(null);
+  const [zen, setZen] = useState(false);
+  const [loadingId, setLoadingId] = useState<GameId | null>(null);
+  const loadingRef = useRef<GameId | null>(null);
+  const slotRef = useRef<HTMLDivElement>(null);
+  const flights = useRef<TapeFlightsHandle>(null);
+  const reducedMotion = useReducedMotion();
 
   const lighting = useArcadeStore((s) => s.settings.lighting);
   const unlockAll = useArcadeStore((s) => s.settings.unlockAllDecor);
   const decor = useArcadeStore((s) => s.decor);
   const selectedId = useArcadeStore((s) => s.selectedGameId);
-  const lastPlayedId = useArcadeStore((s) => s.lastPlayedGameId);
   const stats = useArcadeStore((s) => s.stats);
   const newHighScoreCount = useArcadeStore((s) => s.newHighScoreCount);
   const days = useArcadeStore((s) => s.days);
@@ -54,14 +70,6 @@ export function LivingRoom() {
 
   // Which tapes have an in-progress board (read once per visit to the room).
   const [savedIds] = useState(() => new Set(GAME_IDS.filter((id) => listSaves(id).length > 0)));
-  const [latest] = useState(() => {
-    let best: { id: GameId; at: number } | null = null;
-    for (const id of GAME_IDS) {
-      const s = latestSave(id);
-      if (s && (!best || s.updatedAt > best.at)) best = { id, at: s.updatedAt };
-    }
-    return best?.id ?? null;
-  });
 
   // Celebrate decor unlocked since the last visit.
   useEffect(() => {
@@ -72,30 +80,102 @@ export function LivingRoom() {
       feedback('unlock');
       fresh.slice(0, 2).forEach((i) => toast(`Unlocked: ${i.name}!`, { icon: 'sparkle', tone: 'success' }));
       markUnlocksSeen(fresh.map((i) => i.id));
-      const newTopper = fresh.find((i) => TOPPERS.some((t) => t.id === i.id));
-      if (newTopper && !useArcadeStore.getState().decor.topper) setDecor({ topper: newTopper.id as TopperId });
     }, 500);
     return () => window.clearTimeout(t);
-  }, [progress, unlockAll, seenUnlocks, markUnlocksSeen, setDecor]);
+  }, [progress, unlockAll, seenUnlocks, markUnlocksSeen]);
 
   const decorating = tab === 'decorate';
-  const resumeTarget: GameId | null = selectedId && savedIds.has(selectedId) ? selectedId : latest;
 
   const play = (id: GameId) => {
     feedback('select');
     launchGame(id, { kind: 'resume' });
   };
 
+  // ── VCR: tape physics ───────────────────────────────────────────
+  const slotRect = () => slotRef.current?.getBoundingClientRect() ?? null;
+
+  /** Pop the tape that's in the deck (or flying into it) out of the slot. */
+  const ejectLoaded = () => {
+    const current = useArcadeStore.getState().selectedGameId;
+    const flying = loadingRef.current;
+    loadingRef.current = null;
+    setLoadingId(null);
+    flights.current?.cancelLoads();
+    const rect = slotRect();
+    if (reducedMotion || !rect) return;
+    if (current) flights.current?.eject(current, rect);
+    else if (flying) flights.current?.eject(flying, rect);
+  };
+
+  /** Fly a tape from the shelf into the VCR; `then` runs once it's loaded. */
+  const loadTape = (id: GameId, then?: () => void) => {
+    setZen(false);
+    if (useArcadeStore.getState().selectedGameId === id && !loadingRef.current) {
+      then?.();
+      return;
+    }
+    ejectLoaded();
+    const from = document.querySelector(`[data-tape="${id}"]`)?.getBoundingClientRect();
+    const to = slotRect();
+    if (reducedMotion || !from || !to || !flights.current) {
+      selectGame(id);
+      then?.();
+      return;
+    }
+    loadingRef.current = id;
+    setLoadingId(id);
+    void flights.current.load(id, from, to).then((ok) => {
+      if (!ok || loadingRef.current !== id) return;
+      loadingRef.current = null;
+      setLoadingId(null);
+      feedback('deal');
+      selectGame(id);
+      then?.();
+    });
+  };
+
   const onSelectTape = (id: GameId) => {
     if (tab !== 'arcade') setTab('arcade');
-    if (id === selectedId) {
+    if (id === selectedId && !loadingRef.current) {
       play(id);
       return;
     }
+    if (id === loadingRef.current) return;
     feedback('select');
-    selectGame(id);
+    loadTape(id);
   };
 
+  const eject = () => {
+    ejectLoaded();
+    selectGame(null);
+    setZen(false);
+  };
+
+  const off = () => {
+    const hadTape = Boolean(useArcadeStore.getState().selectedGameId || loadingRef.current);
+    ejectLoaded();
+    selectGame(null);
+    setZen(true);
+    if (!hadTape) feedback('select');
+  };
+
+  const surf = () => {
+    const current = loadingRef.current ?? selectedId;
+    const pool = GAME_IDS.filter((g) => g !== current);
+    loadTape(pool[Math.floor(Math.random() * pool.length)]);
+  };
+
+  const launchSeed = (id: GameId, seed: string, opts: string) => {
+    if (tab !== 'arcade') setTab('arcade');
+    loadTape(id, () => {
+      window.setTimeout(() => {
+        feedback('select');
+        launchGame(id, { kind: 'new', seedCode: seed, shareOpts: opts });
+      }, LAUNCH_AFTER_LOAD_MS);
+    });
+  };
+
+  // ── Decor ───────────────────────────────────────────────────────
   const cyclePoster = (side: 'left' | 'right') => {
     const pool = (side === 'left' ? LEFT_POSTERS : RIGHT_POSTERS).filter((p) => isUnlocked(POSTERS.find((x) => x.id === p)!.rule, progress, unlockAll));
     const current = side === 'left' ? decor.posterLeft : decor.posterRight;
@@ -112,11 +192,6 @@ export function LivingRoom() {
 
   const cycleTopper = () => {
     const pool: (TopperId | null)[] = [null, ...TOPPERS.filter((t) => isUnlocked(t.rule, progress, unlockAll)).map((t) => t.id)];
-    if (pool.length < 2) {
-      feedback('invalid');
-      toast('Clear any game to unlock your first TV topper', { icon: 'lock' });
-      return;
-    }
     feedback('select');
     setDecor({ topper: pool[(pool.indexOf(decor.topper) + 1) % pool.length] });
   };
@@ -126,13 +201,14 @@ export function LivingRoom() {
   const showTopper = Boolean(decor.topper) || decorating;
   const usableW = Math.max(0, wall.width - 24);
   const topperFactor = showTopper ? TOPPER_RATIO : 0.03;
+  const tvMax = wall.width >= 640 ? 560 : 440;
   // Tall phone walls: posters hang above the TV so the TV can use most of the width.
   const stackedPosterW = Math.round(Math.min(120, Math.max(64, usableW * 0.25)));
   const stackedPosterH = stackedPosterW * 1.45;
-  const stackedTv = Math.min(usableW * 0.88, 440, (wall.height - stackedPosterH - 34) / TV_HEIGHT_RATIO, (wall.height - 8) / (TV_HEIGHT_RATIO + topperFactor));
+  const stackedTv = Math.min(usableW * 0.88, tvMax, (wall.height - stackedPosterH - 34) / TV_HEIGHT_RATIO, (wall.height - 8) / (TV_HEIGHT_RATIO + topperFactor));
   const stacked = stackedTv >= usableW * 0.62;
-  const sidePosterW = Math.round(Math.min(110, Math.max(52, usableW * 0.17)));
-  const sideTv = Math.min(usableW - sidePosterW * 2 - 20, (wall.height - 10) / (TV_HEIGHT_RATIO + topperFactor), 440);
+  const sidePosterW = Math.round(Math.min(130, Math.max(52, usableW * 0.17)));
+  const sideTv = Math.min(usableW - sidePosterW * 2 - 20, (wall.height - 10) / (TV_HEIGHT_RATIO + topperFactor), tvMax);
   const tvW = Math.round(Math.max(160, stacked ? stackedTv : sideTv));
   const posterW = stacked ? stackedPosterW : sidePosterW;
   const topperSize = Math.round(tvW * TOPPER_RATIO);
@@ -151,12 +227,14 @@ export function LivingRoom() {
          repeating-linear-gradient(90deg, rgb(var(--room-wall-2) / 0.6) 0 2px, transparent 2px 30px),
          linear-gradient(180deg, rgb(var(--room-wall)) 0%, rgb(var(--room-wall-2)) 100%)`;
 
+  const closeSheet = () => setSheet(null);
+
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden text-room-ink" style={{ background: 'rgb(var(--room-wall))' }}>
       <div className="pointer-events-none absolute inset-0" style={{ background: wallBackground }} aria-hidden="true" />
 
-      <div className="relative mx-auto flex h-full w-full max-w-[520px] flex-col">
-        <RoomTopBar totalClears={progress.totalClears} onSettings={() => setSettingsOpen(true)} />
+      <div className="relative mx-auto flex h-full w-full max-w-[520px] flex-col md:max-w-[680px]">
+        <RoomTopBar totalClears={progress.totalClears} onTrophies={() => setSheet('trophies')} onDaily={() => setSheet('daily')} onSettings={() => setSheet('settings')} />
 
         {/* ── Wall: posters + TV ─────────────────────────────── */}
         <section ref={wallRef} className="relative min-h-0 flex-1" aria-label="Living room wall">
@@ -197,6 +275,7 @@ export function LivingRoom() {
                       hasSave={selectedId ? savedIds.has(selectedId) : false}
                       width={tvW}
                       lighting={lighting}
+                      zen={zen}
                       onPlay={play}
                       onDaily={(id) => {
                         feedback('select');
@@ -215,7 +294,7 @@ export function LivingRoom() {
           )}
         </section>
 
-        {/* ── TV stand: console top + shelf ───────────────────── */}
+        {/* ── TV stand: VCR console + shelf ───────────────────── */}
         <section className="relative shrink-0" aria-label="TV stand">
           <div
             className="absolute inset-0 rounded-t-[10px]"
@@ -226,28 +305,15 @@ export function LivingRoom() {
             }}
           />
           <div className="relative">
-            <TvConsole
-              progress={progress}
-              unlockAll={unlockAll}
-              canResume={Boolean(resumeTarget)}
-              resumeLabel={resumeTarget ? getGame(resumeTarget).shortTitle : 'no save'}
-              onResume={() => resumeTarget && play(resumeTarget)}
-              onNewSeed={() => {
-                const target = selectedId ?? lastPlayedId;
-                if (!target) {
-                  toast('Pick a tape first ↓', { icon: 'info' });
-                  return;
-                }
-                launchGame(target, { kind: 'new' });
-              }}
-              onHighScores={() => setTab('stats')}
-            />
-            {decorating ? <DecorPanel progress={progress} /> : <VhsShelf selectedId={selectedId} savedIds={savedIds} onSelect={onSelectTape} />}
+            <TvConsole loadedId={selectedId} loadingId={loadingId} zen={zen} slotRef={slotRef} onEject={eject} onSeed={() => setSheet('seed')} onSurf={surf} onOff={off} />
+            {decorating ? <DecorPanel progress={progress} /> : <VhsShelf selectedId={selectedId} loadingId={loadingId} savedIds={savedIds} onSelect={onSelectTape} />}
           </div>
         </section>
 
         <BottomDock tab={tab} onChange={setTab} />
       </div>
+
+      <TapeFlights ref={flights} />
 
       <StatsSheet
         open={tab === 'stats'}
@@ -256,10 +322,23 @@ export function LivingRoom() {
           setTab('arcade');
           play(id);
         }}
-        onShare={() => setShareOpen(true)}
+        onShare={() => setSheet('share')}
       />
-      <ShareCardSheet open={shareOpen} onClose={() => setShareOpen(false)} />
-      <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <ShareCardSheet open={sheet === 'share'} onClose={closeSheet} />
+      <SettingsSheet open={sheet === 'settings'} onClose={closeSheet} />
+      <SeedSheet open={sheet === 'seed'} onClose={closeSheet} selectedId={selectedId} onLaunch={launchSeed} />
+      <TrophiesSheet open={sheet === 'trophies'} onClose={closeSheet} progress={progress} />
+      <DailyHubSheet
+        open={sheet === 'daily'}
+        onClose={closeSheet}
+        onPlayDaily={(id) => {
+          closeSheet();
+          feedback('select');
+          launchGame(id, { kind: 'new', daily: true });
+        }}
+        onShareReceipt={() => setSheet('receipt')}
+      />
+      <DailyReceiptSheet open={sheet === 'receipt'} onClose={() => setSheet('daily')} />
     </div>
   );
 }

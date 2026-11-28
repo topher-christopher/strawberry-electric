@@ -6,7 +6,7 @@
  */
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { GAME_IDS, type GameId } from '@/config/gameIds';
+import { GAME_IDS, isGameId, type GameId } from '@/config/gameIds';
 import type { PosterId, TopperId } from '@/config/artManifest';
 import type { ProgressSummary } from '@/config/decorCatalog';
 import { dayKey } from '@/utils/seededRandom';
@@ -40,6 +40,19 @@ export interface RunRecord {
   isNewHighScore: boolean;
   seedCode: string;
   daily: boolean;
+  /** Shareable channel-prefixed code, e.g. `03-WMT7` (v1.1+). */
+  shareCode?: string;
+}
+
+/** Today's best Daily Tape result for one game (Daily hub + Daily receipt). */
+export interface DailyEntry {
+  score: number;
+  /** A daily run that day beat the all-time high score for the game. */
+  newRecord: boolean;
+  cleared: boolean;
+  /** Daily mode label, e.g. `9×9 Classic`. */
+  mode: string;
+  at: number;
 }
 
 export interface GameStats {
@@ -71,6 +84,8 @@ export interface Settings {
   showArtFilenames: boolean;
   unlockAllDecor: boolean;
   reduceMotion: boolean;
+  /** In-game low-glare Dark Mode (toggled from any game's header, applies to every game). */
+  gameDark: boolean;
 }
 
 export interface DecorState {
@@ -87,6 +102,9 @@ export interface RunReport {
   seedCode: string;
   daily: boolean;
   metrics: MetricReport[];
+  shareCode?: string;
+  /** Daily mode label when `daily` is true. */
+  dailyMode?: string;
 }
 
 export interface RunOutcome {
@@ -107,6 +125,10 @@ interface ArcadeData {
   days: { last: string | null; streak: number; best: number };
   /** dayKey → games whose Daily Tape was cleared that day (last 14 days kept). */
   dailyCleared: Record<string, GameId[]>;
+  /** dayKey → best Daily Tape result per game that day (last 14 days kept). */
+  dailyScores: Record<string, Partial<Record<GameId, DailyEntry>>>;
+  /** Lifetime Daily Tape counters (Trophies): distinct game-days played, most games in one day. */
+  dailyStats: { played: number; bestDay: number };
   seenHowTo: GameId[];
   seenUnlocks: string[];
   selectedGameId: GameId | null;
@@ -135,7 +157,9 @@ export type ArcadeState = ArcadeData & ArcadeActions;
 /* ------------------------------------------------------------------ */
 
 export const RECENT_RUNS_CAP = 10;
-const SCHEMA_VERSION = 1;
+/** v2 (v1.1): gameDark setting, dailyScores, cans topper default, Stamps → Bento Blocks. */
+const SCHEMA_VERSION = 2;
+const DAYS_KEPT = 14;
 export const ARCADE_STORAGE_KEY = 'strawberry-electric:arcade';
 
 export function emptyStats(): GameStats {
@@ -166,11 +190,14 @@ function defaultData(): ArcadeData {
       showArtFilenames: false,
       unlockAllDecor: false,
       reduceMotion: false,
+      gameDark: false,
     },
-    decor: { posterLeft: 'poster-left-1', posterRight: 'poster-right-1', topper: null },
+    decor: { posterLeft: 'poster-left-1', posterRight: 'poster-right-1', topper: 'topper-cans' },
     newHighScoreCount: 0,
     days: { last: null, streak: 0, best: 0 },
     dailyCleared: {},
+    dailyScores: {},
+    dailyStats: { played: 0, bestDay: 0 },
     seenHowTo: [],
     seenUnlocks: [],
     selectedGameId: null,
@@ -187,6 +214,13 @@ function hydrate(persisted: Partial<ArcadeData> | undefined): ArcadeData {
     const p = persisted.stats?.[id];
     if (p) stats[id] = { ...emptyStats(), ...p, bestMetrics: { ...(p.bestMetrics ?? {}) }, recentRuns: [...(p.recentRuns ?? [])] };
   }
+  const validId = (id: unknown): GameId | null => (typeof id === 'string' && isGameId(id) ? id : null);
+  const dailyCleared: Record<string, GameId[]> = {};
+  for (const [day, ids] of Object.entries(persisted.dailyCleared ?? {})) dailyCleared[day] = (ids ?? []).filter((id) => isGameId(id));
+  const dailyScores: ArcadeData['dailyScores'] = {};
+  for (const [day, entries] of Object.entries(persisted.dailyScores ?? {})) {
+    dailyScores[day] = Object.fromEntries(Object.entries(entries ?? {}).filter(([id]) => isGameId(id)));
+  }
   return {
     ...base,
     ...persisted,
@@ -195,10 +229,27 @@ function hydrate(persisted: Partial<ArcadeData> | undefined): ArcadeData {
     settings: { ...base.settings, ...(persisted.settings ?? {}) },
     decor: { ...base.decor, ...(persisted.decor ?? {}) },
     days: { ...base.days, ...(persisted.days ?? {}) },
-    dailyCleared: { ...(persisted.dailyCleared ?? {}) },
-    seenHowTo: [...(persisted.seenHowTo ?? [])],
+    dailyCleared,
+    dailyScores,
+    dailyStats: { ...base.dailyStats, ...(persisted.dailyStats ?? {}) },
+    seenHowTo: (persisted.seenHowTo ?? []).filter((id) => isGameId(id)),
     seenUnlocks: [...(persisted.seenUnlocks ?? [])],
+    selectedGameId: validId(persisted.selectedGameId),
+    lastPlayedGameId: validId(persisted.lastPlayedGameId),
   };
+}
+
+/** Upgrades older saved shapes before `hydrate` fills in defaults. */
+function migrate(persisted: unknown, version: number): Partial<ArcadeData> {
+  const p = (persisted && typeof persisted === 'object' ? { ...(persisted as Partial<ArcadeData>) } : {}) as Partial<ArcadeData>;
+  // v1 → v2: the cans moved off the console onto a TV topper; show it if no topper was chosen.
+  if (version < 2 && p.decor && !p.decor.topper) p.decor = { ...p.decor, topper: 'topper-cans' };
+  return p;
+}
+
+function keepRecentDays<T>(map: Record<string, T>): Record<string, T> {
+  const keep = Object.keys(map).sort().slice(-(DAYS_KEPT - 1));
+  return Object.fromEntries(keep.map((k) => [k, map[k]]));
 }
 
 function previousDayKey(today: string): string {
@@ -277,6 +328,7 @@ export const useArcadeStore = create<ArcadeState>()(
           isNewHighScore,
           seedCode: report.seedCode,
           daily: report.daily,
+          shareCode: report.shareCode,
         };
         const clearStreak = report.cleared ? prev.clearStreak + 1 : 0;
         const stats: GameStats = {
@@ -290,12 +342,29 @@ export const useArcadeStore = create<ArcadeState>()(
           lastPlayedAt: Date.now(),
         };
 
+        const today = dayKey();
         let dailyCleared = s.dailyCleared;
-        if (report.daily && report.cleared) {
-          const today = dayKey();
-          const keep = Object.keys(dailyCleared).sort().slice(-13);
-          dailyCleared = Object.fromEntries(keep.map((k) => [k, dailyCleared[k]]));
-          dailyCleared[today] = Array.from(new Set([...(dailyCleared[today] ?? []), id]));
+        let dailyScores = s.dailyScores;
+        let dailyStats = s.dailyStats;
+        if (report.daily) {
+          if (report.cleared) {
+            dailyCleared = keepRecentDays(dailyCleared);
+            dailyCleared[today] = Array.from(new Set([...(dailyCleared[today] ?? []), id]));
+          }
+          dailyScores = keepRecentDays(dailyScores);
+          const prevEntry = dailyScores[today]?.[id];
+          const entry: DailyEntry = {
+            score: Math.max(prevEntry?.score ?? 0, score),
+            newRecord: Boolean(prevEntry?.newRecord) || isNewHighScore,
+            cleared: Boolean(prevEntry?.cleared) || report.cleared,
+            mode: report.dailyMode ?? prevEntry?.mode ?? '',
+            at: Date.now(),
+          };
+          dailyScores[today] = { ...(dailyScores[today] ?? {}), [id]: entry };
+          if (!prevEntry) {
+            const playedToday = Object.keys(dailyScores[today] ?? {}).length;
+            dailyStats = { played: dailyStats.played + 1, bestDay: Math.max(dailyStats.bestDay, playedToday) };
+          }
         }
 
         set({
@@ -303,6 +372,8 @@ export const useArcadeStore = create<ArcadeState>()(
           newHighScoreCount: s.newHighScoreCount + (isNewHighScore ? 1 : 0),
           days: touchDay(s.days),
           dailyCleared,
+          dailyScores,
+          dailyStats,
         });
 
         return {
@@ -358,11 +429,15 @@ export const useArcadeStore = create<ArcadeState>()(
         newHighScoreCount: s.newHighScoreCount,
         days: s.days,
         dailyCleared: s.dailyCleared,
+        dailyScores: s.dailyScores,
+        dailyStats: s.dailyStats,
         seenHowTo: s.seenHowTo,
         seenUnlocks: s.seenUnlocks,
         selectedGameId: s.selectedGameId,
         lastPlayedGameId: s.lastPlayedGameId,
       }),
+      // Without `migrate`, zustand would drop every older save on a version bump.
+      migrate: (persisted, version) => migrate(persisted, version) as ArcadeState,
       merge: (persisted, current) => ({ ...current, ...hydrate(persisted as Partial<ArcadeData>) }),
     },
   ),

@@ -44,6 +44,7 @@ export const LEFT_POSTERS: PosterId[] = ['poster-left-1', 'poster-left-2'];
 export const RIGHT_POSTERS: PosterId[] = ['poster-right-1', 'poster-right-2'];
 
 export const TOPPERS: DecorItem<TopperId>[] = [
+  { id: 'topper-cans', name: 'Strawberry Electric Cans', rule: { kind: 'default' } },
   { id: 'topper-1', name: 'Bunny-Ear Antenna', rule: { kind: 'clears', n: 1 } },
   { id: 'topper-2', name: 'Lava Lamp', rule: { kind: 'day-streak', n: 3 } },
 ];

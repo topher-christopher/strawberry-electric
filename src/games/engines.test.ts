@@ -4,10 +4,16 @@ import { applyPour, isSolved, smartPour, solve, generateSortDeal } from './share
 import { spiderEngine, moveRun, dealRow, runStart } from './spider-solitaire/engine';
 import { tripeaksEngine, SLOTS, playableSlots, isExposed } from './tripeaks/engine';
 import { zenEngine, isFree, pickTile, TILE_TYPES } from './zen-tile-match/engine';
-import { arrowEngine, freeArrows, tapArrow, remaining } from './arrow-tap-away/engine';
+import { arrowEngine, freePieces, tapCell as tapArrowCell, remaining, pathClear, type ArrowState } from './arrow-tap-away/engine';
+import { bentoEngine, placeEndless, bestEndlessMove, fitsAt, SHAPES, puzzleHint, puzzleSolved, fullGroups, type EndlessState, type PuzzleState } from './bento-blocks/engine';
+import { drinkEngine } from './drink-sort/engine';
+import { encodeOptions, decodeOptions } from './shareCode';
+import { parseShareCode, formatShareCode } from '@/utils/shareCode';
+import { dailyModeFor } from '@/utils/daily';
+import { GAMES } from '@/config/gamesRegistry';
 import { popEngine, popGroup, remainingTiles } from './pop-them/engine';
 import { canPair, pairCells, addRows, type TenCell } from './ten-crush/engine';
-import { sudokuEngine, countSolutions, geometry, cycleCell, conflicts } from './sudoku/engine';
+import { sudokuEngine, countSolutions, geometry, cycleCell, cycleOrder, conflicts } from './sudoku/engine';
 
 const SEEDS = ['ABCD', 'ZZ99', 'MEOW', 'K7Q2', 'HJKP'];
 
@@ -36,7 +42,7 @@ describe('seeded random', () => {
   });
 });
 
-describe('sort core (Café & Fizz / Symbol Stack)', () => {
+describe('sort core (Cafe Fizz)', () => {
   for (const pourAll of [true, false]) {
     it(`deals are solvable (pourAll=${pourAll})`, () => {
       for (const code of SEEDS) {
@@ -122,19 +128,56 @@ describe('Zen Tile Match', () => {
 });
 
 describe('Arrow Tap-Away', () => {
-  it('every generated board can be fully cleared', () => {
+  const clearAll = (start: ArrowState) => {
+    let s = start;
+    for (let guard = 0; guard < 400 && remaining(s) > 0; guard++) {
+      const [first] = freePieces(s);
+      if (!first) return s;
+      s = tapArrowCell(s, first.cells[0])!.next;
+    }
+    return s;
+  };
+
+  it('every generated polyomino board can be fully cleared (reverse-removal guarantee)', () => {
     for (const size of ['small', 'medium', 'large'] as const) {
-      for (const code of SEEDS) {
-        let s = arrowEngine.create(rngFromCode(code, 'arrow'), { size });
-        expect(s.total).toBe(s.size * s.size);
-        for (let guard = 0; guard < 200 && remaining(s) > 0; guard++) {
-          const [first] = freeArrows(s);
-          expect(first, `stuck on ${code}/${size}`).toBeDefined();
-          s = tapArrow(s, first)!.next;
+      for (const difficulty of ['easy', 'standard', 'hard'] as const) {
+        for (const code of SEEDS) {
+          const s = arrowEngine.create(rngFromCode(code, `arrow-${size}-${difficulty}`), { size, difficulty });
+          expect(clearAll(s).grid.every((c) => c === null), `stuck on ${code}/${size}/${difficulty}`).toBe(true);
         }
-        expect(remaining(s)).toBe(0);
       }
     }
+  });
+
+  it('uses multi-cell pieces, bends only above Easy, and fills (nearly) the whole board', () => {
+    let cells = 0;
+    let covered = 0;
+    for (const difficulty of ['easy', 'standard', 'hard'] as const) {
+      for (const code of SEEDS) {
+        const s = arrowEngine.create(rngFromCode(code, `arrow-mix-${difficulty}`), { size: 'medium', difficulty });
+        cells += s.size * s.size;
+        covered += s.totalCells;
+        expect(s.pieces.some((p) => p.cells.length >= 2)).toBe(true);
+        const bent = s.pieces.some((p) => new Set(p.cells.map((c) => c % s.size)).size > 1 && new Set(p.cells.map((c) => Math.floor(c / s.size))).size > 1);
+        if (difficulty === 'easy') expect(bent).toBe(false);
+        // Every piece is a connected path whose arrow continues its lead segment.
+        s.pieces.forEach((p) => {
+          for (let k = 1; k < p.cells.length; k++) {
+            const a = p.cells[k - 1];
+            const b = p.cells[k];
+            expect(Math.abs((a % s.size) - (b % s.size)) + Math.abs(Math.floor(a / s.size) - Math.floor(b / s.size))).toBe(1);
+          }
+        });
+      }
+    }
+    console.log(`arrow fill ratio ${(covered / cells).toFixed(4)}`);
+    expect(covered / cells).toBeGreaterThan(0.98);
+  });
+
+  it('slides a whole piece off only when every cell has a clear path', () => {
+    const grid = [0, 0, null, null, 1, null, null, null, null];
+    expect(pathClear(grid, 3, [0, 1], 1, 0)).toBe(true); // bar moving right: own cells don't block
+    expect(pathClear(grid, 3, [0, 1], 2, 0)).toBe(false); // moving down: cell 1 hits piece 1 at index 4
   });
 });
 
@@ -205,11 +248,111 @@ describe('Pocket Sudoku', () => {
     }
   });
 
-  it('chill tap cycles only through digits that fit', () => {
+  it('chill tap cycles every digit (fits first) then blank, and the value stays put', () => {
     const s = sudokuEngine.create(rngFromCode('MEOW', 'sudoku'), { mode: '6x6', difficulty: 'easy' });
     const empty = s.values.findIndex((v) => v === 0);
+    const order = cycleOrder(s, empty);
+    expect([...order].sort()).toEqual([1, 2, 3, 4, 5, 6]);
     const once = cycleCell(s, empty)!;
-    expect(once.values[empty]).toBeGreaterThan(0);
-    expect(conflicts(once).has(empty)).toBe(false);
+    expect(once.values[empty]).toBe(order[0]);
+    expect(conflicts(once).has(empty)).toBe(false); // first tap = a digit that fits
+    let cur = once;
+    const seen = [cur.values[empty]];
+    for (let k = 0; k < 6; k++) {
+      cur = cycleCell(cur, empty)!;
+      seen.push(cur.values[empty]);
+    }
+    expect(seen).toEqual([...order, 0]); // 6 digits, then blank
+    expect(cycleCell(cur, empty)!.values[empty]).toBe(order[0]); // and around again
+    expect(cycleCell(s, s.givens.indexOf(true))).toBeNull(); // givens never change
+  });
+});
+
+describe('Bento Blocks', () => {
+  it('endless: deals a 3-piece tray, places, clears full rows / compartments, refills deterministically', () => {
+    const a = bentoEngine.create(rngFromCode('ABCD', 'bento'), { mode: 'endless', difficulty: 'medium' }) as EndlessState;
+    const b = bentoEngine.create(rngFromCode('ABCD', 'bento'), { mode: 'endless', difficulty: 'medium' }) as EndlessState;
+    expect(a.tray.filter(Boolean).length).toBe(3);
+    expect(a).toEqual(b);
+    expect(new Set(a.comp).size).toBe(9);
+    // Fill row 0 except one cell, then drop a monomino in → the row clears.
+    const cells = a.cells.slice();
+    for (let x = 1; x < 8; x++) cells[x] = 0;
+    const s: EndlessState = { ...a, cells, tray: [{ id: 99, shape: 0, kind: 1 }, a.tray[1], a.tray[2]] };
+    const res = placeEndless(s, 0, 0, 0)!;
+    expect(res.groups).toBeGreaterThanOrEqual(1);
+    expect(res.next.cells.slice(0, 8).every((c) => c === null)).toBe(true);
+    expect(res.next.combo).toBe(1);
+    expect(fullGroups(res.next.cells, res.next.comp, 8).length).toBe(0);
+  });
+
+  it('endless: autopilot plays a long run without illegal moves', () => {
+    let s = bentoEngine.create(rngFromCode('ZZ99', 'bento'), { mode: 'endless', difficulty: 'easy' }) as EndlessState;
+    let placed = 0;
+    for (let i = 0; i < 120 && bentoEngine.status(s) === 'playing'; i++) {
+      const move = bestEndlessMove(s)!;
+      expect(fitsAt(s.cells, 8, SHAPES[s.tray[move.slot]!.shape], move.x, move.y)).toBe(true);
+      s = placeEndless(s, move.slot, move.x, move.y)!.next;
+      placed++;
+    }
+    expect(placed).toBeGreaterThan(30);
+    expect(s.clears).toBeGreaterThan(0);
+  });
+
+  it('puzzle: pieces exactly tile the irregular box and hints solve it', () => {
+    for (const difficulty of ['easy', 'medium', 'hard'] as const) {
+      for (const code of SEEDS) {
+        let s = bentoEngine.create(rngFromCode(code, `bento-p-${difficulty}`), { mode: 'puzzle', difficulty }) as PuzzleState;
+        const area = s.inside.filter(Boolean).length;
+        expect(s.pieces.reduce((n, p) => n + p.cells.length, 0)).toBe(area);
+        expect(s.inside.some((v) => !v) || difficulty === 'easy').toBe(true);
+        for (let guard = 0; guard < 40 && !puzzleSolved(s); guard++) s = puzzleHint(s)!.next;
+        expect(puzzleSolved(s), `${code}/${difficulty}`).toBe(true);
+        expect(bentoEngine.status(s)).toBe('won');
+      }
+    }
+  });
+});
+
+describe('Cafe Fizz', () => {
+  it('rotates all six drinks through the menu and stays solvable', () => {
+    const seen = new Set<number>();
+    for (const code of SEEDS) {
+      const s = drinkEngine.create(rngFromCode(code, 'fizz'), { difficulty: 'medium' });
+      expect(s.palette.length).toBe(5);
+      s.palette.forEach((p) => seen.add(p));
+      expect(solve(s.tubes, 4, true, 60000)).toBeTruthy();
+    }
+    expect(drinkEngine.create(rngFromCode('ABCD', 'fizz'), { difficulty: 'hard' }).palette.length).toBe(6);
+    expect(seen.size).toBe(6);
+  });
+});
+
+describe('Share codes & Daily modes', () => {
+  it('parses channel-prefixed and bare codes', () => {
+    expect(parseShareCode('03-WMT7')).toEqual({ channel: 3, seed: 'WMT7', opts: '' });
+    expect(parseShareCode(' 11 k9p2-9m ')).toEqual({ channel: 11, seed: 'K9P2', opts: '9M' });
+    expect(parseShareCode('08K9P2')).toEqual({ channel: 8, seed: 'K9P2', opts: '' });
+    expect(parseShareCode('WMT7')).toEqual({ channel: null, seed: 'WMT7', opts: '' });
+    expect(parseShareCode('03-W0T7')).toBeNull();
+    expect(formatShareCode(4, '8FNY')).toBe('04-8FNY');
+  });
+
+  it('round-trips options through the suffix (defaults stay short)', () => {
+    expect(encodeOptions(sudokuEngine, sudokuEngine.defaultOptions)).toBe('');
+    const code = encodeOptions(sudokuEngine, { mode: '9x9', difficulty: 'medium' } as const);
+    expect(code).toBe('9M');
+    expect(decodeOptions(sudokuEngine, code)).toEqual({ mode: '9x9', difficulty: 'medium' });
+    expect(decodeOptions(bentoEngine, encodeOptions(bentoEngine, { mode: 'puzzle', difficulty: 'hard' } as const))).toEqual({ mode: 'puzzle', difficulty: 'hard' });
+    expect(decodeOptions(sudokuEngine, 'ZZ')).toBeNull();
+  });
+
+  it('channels are unique 03–11 and daily modes are deterministic per date', () => {
+    expect(GAMES.map((g) => g.channel)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    const day = new Date(2026, 10, 27);
+    for (const g of GAMES) {
+      expect(dailyModeFor(g.id, day)).toBe(dailyModeFor(g.id, new Date(2026, 10, 27, 22)));
+      expect(g.dailyModes).toContain(dailyModeFor(g.id, day));
+    }
   });
 });

@@ -8,7 +8,7 @@ import { findHint, isComplete, smartPour, topRun } from '@/games/shared/sortCore
 import { useElementSize } from '@/hooks/useElementSize';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
-import { DRINKS, drinkEngine, POUR_ALL, type DrinkDef } from './engine';
+import { drinkEngine, drinkFor, POUR_ALL, type DrinkDef } from './engine';
 
 const art = artManifest.games['drink-sort'];
 
@@ -32,26 +32,33 @@ function CoasterFallback() {
 }
 
 function layerFx(d: DrinkDef): CSSProperties {
+  const sheen = 'linear-gradient(90deg, rgb(255 255 255 / 0.10) 0%, rgb(255 255 255 / 0.22) 18%, transparent 34%, transparent 78%, rgb(0 0 0 / 0.18) 100%)';
   switch (d.fx) {
-    case 'cream':
-      return { backgroundImage: `radial-gradient(120% 60% at 30% 20%, ${d.light} 0%, transparent 60%)` };
-    case 'speckle':
-      return { backgroundImage: `radial-gradient(${d.light} 1px, transparent 1.4px)`, backgroundSize: '7px 7px' };
+    case 'cola':
+      // Near-black cola: a crisp silver rim on top so it reads against the dark counter.
+      return { backgroundImage: `${sheen}, linear-gradient(180deg, ${d.light}55 0 2px, transparent 2px)`, boxShadow: `inset 0 2px 0 ${d.light}, inset 0 0 0 1px rgb(213 217 225 / 0.28)` };
     case 'spark':
-      return { backgroundImage: `radial-gradient(#ffffffcc 1px, transparent 1.5px), radial-gradient(${d.light} 1.5px, transparent 2px)`, backgroundSize: '11px 13px, 8px 9px', backgroundPosition: '0 0, 4px 5px' };
-    case 'crema':
-      return { backgroundImage: `linear-gradient(180deg, ${d.light} 0 14%, transparent 14%)` };
-    case 'mist':
-      return { backgroundImage: `radial-gradient(80% 50% at 70% 40%, ${d.light}cc 0%, transparent 70%)` };
-    case 'pulp':
-      return { backgroundImage: `radial-gradient(ellipse 2px 1px, ${d.light} 70%, transparent 75%)`, backgroundSize: '6px 6px' };
+      return {
+        backgroundImage: `${sheen}, radial-gradient(#ffc2d6 1px, transparent 1.6px), radial-gradient(${d.light} 1.2px, transparent 1.8px)`,
+        backgroundSize: '100% 100%, 11px 13px, 9px 10px',
+        backgroundPosition: '0 0, 0 0, 4px 5px',
+      };
+    case 'shimmer':
+      return {
+        backgroundImage: `${sheen}, linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.5) 45%, transparent 58%)`,
+        backgroundSize: '100% 100%, 260% 100%',
+        animation: 'water-shimmer 3.6s linear infinite',
+        opacity: 0.92,
+      };
     case 'fizz':
     default:
-      return {};
+      return { backgroundImage: sheen };
   }
 }
 
-function Tumbler({ items, capacity, width, selected, hinted, onTap, shake, complete }: { items: number[]; capacity: number; width: number; selected: boolean; hinted: boolean; onTap: () => void; shake: number; complete: boolean }) {
+const BUBBLE_COLOR: Record<DrinkDef['fx'], string | null> = { fizz: 'rgb(255 255 255 / 0.75)', cola: '#d5d9e1', spark: '#ffd166', shimmer: null };
+
+function Tumbler({ items, resolve, capacity, width, selected, hinted, onTap, shake, complete }: { items: number[]; resolve: (k: number) => DrinkDef; capacity: number; width: number; selected: boolean; hinted: boolean; onTap: () => void; shake: number; complete: boolean }) {
   const height = width * 2.05;
   // Group contiguous layers so pours animate as one growing/shrinking block.
   const segments: { kind: number; count: number }[] = [];
@@ -61,13 +68,13 @@ function Tumbler({ items, capacity, width, selected, hinted, onTap, shake, compl
     else segments.push({ kind: k, count: 1 });
   });
   const unit = 82 / capacity; // % of glass height usable for liquid
-  const topDrink = items.length ? DRINKS[items[items.length - 1]] : null;
+  const topDrink = items.length ? resolve(items[items.length - 1]) : null;
 
   return (
     <button
       type="button"
       onClick={onTap}
-      aria-label={items.length ? `Tumbler: ${items.map((k) => DRINKS[k].name).reverse().join(', ')} (top first)` : 'Empty tumbler'}
+      aria-label={items.length ? `Tumbler: ${items.map((k) => resolve(k).name).reverse().join(', ')} (top first)` : 'Empty tumbler'}
       className={cx('relative flex flex-col items-center transition-transform duration-200', selected && '-translate-y-3')}
       style={{ width }}
     >
@@ -79,15 +86,23 @@ function Tumbler({ items, capacity, width, selected, hinted, onTap, shake, compl
         >
           <div className="absolute inset-x-0 bottom-0 flex flex-col-reverse" style={{ height: '100%' }}>
             {segments.map((seg, i) => {
-              const d = DRINKS[seg.kind];
+              const d = resolve(seg.kind);
+              const bubble = BUBBLE_COLOR[d.fx];
               return (
-                <div key={i} className="relative w-full overflow-hidden transition-[height] duration-300 ease-out" style={{ height: `${seg.count * unit}%`, background: d.color, ...layerFx(d) }}>
-                  {d.fx === 'fizz' &&
+                <div key={i} className="relative w-full overflow-hidden transition-[height] duration-300 ease-out" style={{ height: `${seg.count * unit}%`, backgroundColor: d.color, ...layerFx(d) }}>
+                  {bubble &&
                     [15, 40, 65, 82].map((x, b) => (
                       <span
                         key={b}
-                        className="absolute bottom-0 h-1 w-1 rounded-full bg-white/70"
-                        style={{ left: `${x}%`, animation: `soda-rise ${1.6 + b * 0.35}s linear ${b * 0.4}s infinite` }}
+                        className="absolute bottom-0 rounded-full"
+                        style={{
+                          left: `${x}%`,
+                          width: d.fx === 'spark' && b % 2 ? 3 : 4,
+                          height: d.fx === 'spark' && b % 2 ? 3 : 4,
+                          background: d.fx === 'spark' && b % 2 ? '#ffc2d6' : bubble,
+                          boxShadow: d.fx === 'spark' ? `0 0 4px ${bubble}` : undefined,
+                          animation: `soda-rise ${1.6 + b * 0.35}s linear ${b * 0.4}s infinite`,
+                        }}
                       />
                     ))}
                   {i < segments.length - 1 && <span className="absolute inset-x-0 top-0 h-px bg-black/20" />}
@@ -108,7 +123,7 @@ function Tumbler({ items, capacity, width, selected, hinted, onTap, shake, compl
         <div className="absolute right-[10%] top-[3%] w-[26%] rotate-12 opacity-95">
           <ArtSlot art={art.cupSticker} fallback={<StickerFallback />} badge={false} className="rounded-full" />
         </div>
-        {complete && <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-game-accent2 px-1.5 text-[10px] font-bold text-white animate-pop-in">✓</span>}
+        {complete && <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-game-accent2 px-1.5 text-[10px] font-black text-game-bg animate-pop-in">✓</span>}
       </div>
       <div className="relative -mt-2 w-[118%]" style={{ height: width * 1.18 * 0.34 }}>
         <div className="absolute inset-x-0 top-0 origin-top" style={{ transform: 'scaleY(0.34)' }}>
@@ -156,22 +171,23 @@ export default function DrinkSort() {
     } else toast('No pours left — try Undo', { icon: 'bulb' });
   };
 
-  const inPlay = new Set(state.tubes.flat());
+  const resolve = (k: number) => drinkFor(state, k);
   const rowsOfTubes = Array.from({ length: rows }, (_, r) => state.tubes.map((t, i) => ({ t, i })).slice(r * perRow, (r + 1) * perRow));
 
   return (
     <MiniGameShell session={session} onHint={onHint}>
       <div className="flex h-full flex-col">
         {/* Menu board legend */}
-        <div className="mx-3 mt-2 flex flex-wrap justify-center gap-x-2.5 gap-y-1 rounded-xl bg-game-ink px-3 py-1.5 text-[10px] font-semibold text-game-surface shadow-lift">
-          {DRINKS.map((d, k) =>
-            inPlay.has(k) ? (
-              <span key={d.id} className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full ring-1 ring-white/60" style={{ background: d.color }} />
+        <div className="mx-3 mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1 rounded-xl bg-black/40 px-3 py-1.5 text-[10.5px] font-semibold text-game-ink shadow-lift ring-1 ring-white/10 backdrop-blur-sm">
+          {state.palette.map((p, k) => {
+            const d = drinkFor(state, k);
+            return (
+              <span key={p} className="flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-full ring-1 ring-white/70" style={{ background: d.color, boxShadow: d.fx === 'cola' ? 'inset 0 1px 0 #d5d9e1' : undefined }} />
                 {d.name}
               </span>
-            ) : null,
-          )}
+            );
+          })}
         </div>
         <div ref={boardRef} className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-3 pb-4">
           {board.width > 0 &&
@@ -181,6 +197,7 @@ export default function DrinkSort() {
                   <Tumbler
                     key={i}
                     items={t}
+                    resolve={resolve}
                     capacity={state.capacity}
                     width={tumblerW}
                     selected={lifted === i}

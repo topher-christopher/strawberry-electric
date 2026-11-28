@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MiniGameShell } from '@/components/MiniGameShell';
 import { ArtSlot } from '@/components/ArtSlot';
+import { UniversalCardBack } from '@/components/fallbacks/CardBackArt';
 import { toast } from '@/components/ui/Toast';
 import { artManifest } from '@/config/artManifest';
 import { useGameSession } from '@/games/useGameSession';
@@ -12,15 +13,37 @@ import { cx } from '@/utils/format';
 import { SLOTS, canPlay, cardsLeft, drawStock, isExposed, playCard, playableSlots, tripeaksEngine } from './engine';
 
 const art = artManifest.games.tripeaks;
-const FACE = { bg: '#fff8ec', ink: '#3a1f3d', red: '#e0475b', font: '"DM Serif Display", Georgia, serif' };
+const FACE = { bg: '#fffdf8', ink: '#2f2622', red: '#c8402f', font: '"DM Serif Display", Georgia, serif' };
 
-function SunsetBack() {
+/** Fine-line geometric mandala; the parent turns it once every 120s. */
+function Mandala({ size }: { size: number }) {
   return (
-    <div className="absolute inset-0" style={{ borderRadius: 'inherit', background: 'linear-gradient(180deg, #ffcf8b 0%, #ff8f78 45%, #d9638f 70%, #6d4c8f 100%)', boxShadow: 'inset 0 0 0 2px #fff8ec' }}>
-      <div className="absolute left-1/2 top-[34%] h-[30%] w-[52%] -translate-x-1/2 rounded-t-full bg-[#ffe9a8]" />
-      <div className="absolute inset-x-[14%] top-[64%] h-px bg-white/70" />
-      <div className="absolute inset-x-[22%] top-[72%] h-px bg-white/50" />
-    </div>
+    <svg viewBox="-100 -100 200 200" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="0.55" aria-hidden="true">
+      {[18, 32, 50, 68, 86, 96].map((r) => (
+        <circle key={r} r={r} />
+      ))}
+      {Array.from({ length: 12 }, (_, i) => (
+        <ellipse key={`p${i}`} cx="0" cy="-41" rx="9" ry="23" transform={`rotate(${i * 30})`} />
+      ))}
+      {Array.from({ length: 12 }, (_, i) => (
+        <ellipse key={`q${i}`} cx="0" cy="-41" rx="4" ry="14" transform={`rotate(${i * 30 + 15})`} />
+      ))}
+      {Array.from({ length: 24 }, (_, i) => (
+        <ellipse key={`s${i}`} cx="0" cy="-77" rx="3.6" ry="9" transform={`rotate(${i * 15})`} />
+      ))}
+      <rect x="-48" y="-48" width="96" height="96" transform="rotate(22.5)" />
+      <rect x="-48" y="-48" width="96" height="96" transform="rotate(67.5)" />
+      {Array.from({ length: 16 }, (_, i) => (
+        <line key={`l${i}`} x1="0" y1="-18" x2="0" y2="-32" transform={`rotate(${i * 22.5})`} />
+      ))}
+      {Array.from({ length: 36 }, (_, i) => (
+        <circle key={`d${i}`} cx="0" cy="-91" r="1.1" transform={`rotate(${i * 10})`} />
+      ))}
+      <circle r="6" />
+      {Array.from({ length: 8 }, (_, i) => (
+        <path key={`k${i}`} d="M0 -6L3 -12L0 -18L-3 -12Z" transform={`rotate(${i * 45})`} />
+      ))}
+    </svg>
   );
 }
 
@@ -67,6 +90,7 @@ export default function TriPeaks() {
   const wasteX = board.width / 2 - pileW / 2;
   const stockX = wasteX - pileW - 26;
   const tableauTop = Math.max(10, (bottomY - tableauH) / 2 - 12);
+  const mandalaSize = Math.min(board.width * 1.05, board.height * 0.95, 640);
 
   const placed = useMemo<Placed[]>(() => {
     if (!board.width) return [];
@@ -116,29 +140,39 @@ export default function TriPeaks() {
   const multiplierScale = scaleFor(board.width, pileW);
 
   return (
-    <MiniGameShell
-      session={session}
-      onHint={onHint}
-      hudChip={{ label: 'Streak', value: `×${state.streak}`, highlight: state.streak >= 5 }}
-      actions={[{ id: 'draw', label: 'Draw', icon: 'stack', onClick: draw, disabled: state.stock.length === 0 || Boolean(session.result), badge: state.stock.length }]}
-    >
+    <MiniGameShell session={session} onHint={onHint} hudChip={{ label: 'Streak', value: `×${state.streak}`, highlight: state.streak >= 5 }}>
       <div ref={boardRef} className="relative h-full w-full overflow-hidden">
-        {/* Palm silhouettes for the postcard */}
-        <svg className="pointer-events-none absolute bottom-0 left-0 h-[36%] w-full opacity-25" viewBox="0 0 400 140" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-          <path d="M0 140V110c40-10 80-6 120 4s90 12 140 0 100-14 140-4v30z" fill="#3a1f3d" />
-          <path d="M60 140c4-30 6-55 2-80M62 60c-14-8-30-6-40 4M62 60c14-10 30-10 42-2M62 60c-6-12-18-18-30-16M62 60c8-12 20-16 32-12" stroke="#3a1f3d" strokeWidth="4" fill="none" strokeLinecap="round" />
-          <path d="M330 140c-3-26-4-46 0-70M330 70c-12-6-26-4-34 4M330 70c12-8 26-8 36-1M330 70c-5-10-15-15-26-13" stroke="#3a1f3d" strokeWidth="3.5" fill="none" strokeLinecap="round" />
-        </svg>
+        {/* Calm stone backdrop: a fine-line mandala turning once every two minutes */}
+        {board.width > 0 && (
+          <div
+            className="pointer-events-none absolute text-game-ink opacity-[0.11]"
+            style={{ left: board.width / 2 - mandalaSize / 2, top: tableauTop + tableauH / 2 - mandalaSize / 2, width: mandalaSize, height: mandalaSize }}
+          >
+            <div className="mandala-spin h-full w-full">
+              <Mandala size={mandalaSize} />
+            </div>
+          </div>
+        )}
 
         {board.width > 0 && (
           <>
-            <div className="absolute rounded-lg border-2 border-dashed border-white/50" style={{ left: stockX, top: bottomY, width: pileW, height: pileH }} />
-            <div className="absolute text-center font-crt text-sm text-white/90 drop-shadow" style={{ left: stockX, top: bottomY + pileH + 2, width: pileW }}>
-              {state.stock.length} left
+            <div className="absolute grid place-items-center rounded-lg border-2 border-dashed border-game-muted/50 font-crt text-sm text-game-muted" style={{ left: stockX, top: bottomY, width: pileW, height: pileH }}>
+              {state.stock.length === 0 && 'empty'}
             </div>
-            <div className="absolute text-center font-crt text-sm text-white/90 drop-shadow" style={{ left: wasteX, top: bottomY + pileH + 2, width: pileW }}>
+            <div className="absolute text-center font-crt text-sm text-game-muted" style={{ left: wasteX, top: bottomY + pileH + 3, width: pileW }}>
               {cardsLeft(state)} to go
             </div>
+            {state.stock.length > 0 && (
+              <button
+                type="button"
+                onClick={draw}
+                className="absolute z-[150] whitespace-nowrap rounded-full bg-game-ink px-2 py-0.5 font-crt text-[15px] leading-tight text-game-surface shadow-[0_2px_6px_rgba(0,0,0,0.35)] ring-2 ring-game-surface"
+                style={{ left: stockX + pileW - 18, top: bottomY - 11 }}
+                aria-label={`${state.stock.length} cards left in the deck. Tap to draw`}
+              >
+                {state.stock.length} left
+              </button>
+            )}
           </>
         )}
 
@@ -163,7 +197,7 @@ export default function TriPeaks() {
                   width={cardW}
                   face={FACE}
                   dimmed={p.dim}
-                  back={<ArtSlot art={art.cardBack} fallback={<SunsetBack />} fill badge={p.zone === 'stock' && p.card.id === state.stock[state.stock.length - 1]?.id} badgePosition="tl" />}
+                  back={<UniversalCardBack art={art.cardBack} badge={p.zone === 'stock' && p.card.id === state.stock[state.stock.length - 1]?.id} />}
                 />
               </div>
             </button>
@@ -171,7 +205,7 @@ export default function TriPeaks() {
         })}
 
         {pop && board.width > 0 && (
-          <span key={pop.n} className="pointer-events-none absolute z-[400] font-display text-xl text-white drop-shadow-[0_2px_0_rgba(58,31,61,0.6)] animate-float-up" style={{ left: wasteX + pileW / 2, top: bottomY - 6 }}>
+          <span key={pop.n} className="pointer-events-none absolute z-[400] font-display text-xl text-game-accent [text-shadow:0_2px_0_rgb(var(--g-surface))] animate-float-up" style={{ left: wasteX + pileW / 2, top: bottomY - 6 }}>
             {pop.text}
           </span>
         )}

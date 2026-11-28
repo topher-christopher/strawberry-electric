@@ -21,6 +21,8 @@ export interface SaveFile<S = unknown> {
   seconds: number;
   counted: boolean;
   updatedAt: number;
+  /** Shareable channel-prefixed code for this board, e.g. `03-WMT7` (v1.1+). */
+  shareCode?: string;
 }
 
 export function slotKey(gameId: GameId, variant?: string): string {
@@ -86,6 +88,20 @@ export function listSaves(gameId: GameId): SaveFile[] {
 
 export function latestSave(gameId: GameId): SaveFile | null {
   return listSaves(gameId)[0] ?? null;
+}
+
+/** Remove saves belonging to games that no longer exist (e.g. v1.0's Stamps tape). */
+export function purgeSavesExcept(validIds: readonly string[]): void {
+  const ls = safeStorage();
+  if (!ls) return;
+  const stale: string[] = [];
+  for (let i = 0; i < ls.length; i++) {
+    const key = ls.key(i);
+    if (!key?.startsWith(PREFIX)) continue;
+    const gameId = key.slice(PREFIX.length).split(':')[0];
+    if (!validIds.includes(gameId)) stale.push(key);
+  }
+  stale.forEach((k) => ls.removeItem(k));
 }
 
 export function clearAllSaves(): void {

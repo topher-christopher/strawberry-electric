@@ -48,8 +48,14 @@ export type PosterId = (typeof POSTER_IDS)[number];
 export const CAN_IDS = ['original', 'voltage-berry', 'kiwi-shock', 'midnight-plum'] as const;
 export type CanId = (typeof CAN_IDS)[number];
 
-export const TOPPER_IDS = ['topper-1', 'topper-2'] as const;
+export const TOPPER_IDS = ['topper-cans', 'topper-1', 'topper-2'] as const;
 export type TopperId = (typeof TOPPER_IDS)[number];
+
+const TOPPER_LABELS: Record<TopperId, string> = {
+  'topper-cans': 'TV topper — Strawberry Electric cans (2 upright + 1 empty on its side)',
+  'topper-1': 'TV topper #1 — bunny-ear antenna',
+  'topper-2': 'TV topper #2 — lava lamp',
+};
 
 const posters = Object.fromEntries(
   POSTER_IDS.map((id) => [id, art('Room · Posters', `room.posters.${id}`, `${ROOM}/posters/${id}.png`, '3:4', `Wall poster (${id.replace('poster-', '').replace('-', ' ')})`)]),
@@ -60,7 +66,7 @@ const cans = Object.fromEntries(
 ) as Record<CanId, ArtEntry>;
 
 const toppers = Object.fromEntries(
-  TOPPER_IDS.map((id) => [id, art('Room · TV Toppers', `room.toppers.${id}`, `${ROOM}/toppers/${id}.png`, '1:1', `TV topper ${id.replace('topper-', '#')}`)]),
+  TOPPER_IDS.map((id) => [id, art('Room · TV Toppers', `room.toppers.${id}`, `${ROOM}/toppers/${id}.png`, '1:1', TOPPER_LABELS[id])]),
 ) as Record<TopperId, ArtEntry>;
 
 /* ------------------------------------------------------------------ */
@@ -82,15 +88,24 @@ function numbered(game: GameId, title: string, base: string, count: number, aspe
   );
 }
 
+/**
+ * Art shared by several games. The universal Strawberry Electric card back is
+ * used by Spider (03) and TriPeaks (06) unless a game-specific `card-back.png`
+ * is dropped into that game's own folder.
+ */
+export const sharedArt = {
+  cardBack: art('Shared · Card games', 'games.shared.card-back', `${G}/shared/card-back.png`, '5:7', 'Universal card back (Spider + TriPeaks)'),
+};
+
 export const gameArt = {
   'spider-solitaire': {
     ...shelf('spider-solitaire', 'Spider Solitaire'),
-    cardBack: art('Spider Solitaire', 'games.spider-solitaire.card-back', `${G}/spider-solitaire/card-back.png`, '5:7', 'Card back'),
+    cardBack: art('Spider Solitaire', 'games.spider-solitaire.card-back', `${G}/spider-solitaire/card-back.png`, '5:7', 'Card back (overrides the universal one)'),
   },
   'drink-sort': {
-    ...shelf('drink-sort', 'Café & Fizz Sort'),
-    cupSticker: art('Café & Fizz Sort', 'games.drink-sort.cup-sticker', `${G}/drink-sort/cup-sticker.png`, '1:1', 'Tumbler sticker'),
-    coasterArt: art('Café & Fizz Sort', 'games.drink-sort.coaster-art', `${G}/drink-sort/coaster-art.png`, '1:1', 'Coaster art'),
+    ...shelf('drink-sort', 'Cafe Fizz'),
+    cupSticker: art('Cafe Fizz', 'games.drink-sort.cup-sticker', `${G}/drink-sort/cup-sticker.png`, '1:1', 'Tumbler sticker'),
+    coasterArt: art('Cafe Fizz', 'games.drink-sort.coaster-art', `${G}/drink-sort/coaster-art.png`, '1:1', 'Coaster art'),
   },
   'zen-tile-match': {
     ...shelf('zen-tile-match', 'Zen Tile Match'),
@@ -98,16 +113,16 @@ export const gameArt = {
   },
   tripeaks: {
     ...shelf('tripeaks', 'TriPeaks Solitaire'),
-    cardBack: art('TriPeaks Solitaire', 'games.tripeaks.card-back', `${G}/tripeaks/card-back.png`, '5:7', 'Card back'),
+    cardBack: art('TriPeaks Solitaire', 'games.tripeaks.card-back', `${G}/tripeaks/card-back.png`, '5:7', 'Card back (overrides the universal one)'),
     streakBadge: art('TriPeaks Solitaire', 'games.tripeaks.streak-badge', `${G}/tripeaks/streak-badge.png`, '1:1', 'Streak badge'),
   },
   'arrow-tap-away': {
     ...shelf('arrow-tap-away', 'Arrow Tap-Away'),
     reveals: numbered('arrow-tap-away', 'Arrow Tap-Away', 'reveal', 3, '1:1', 'Secret reveal'),
   },
-  'symbol-sort': {
-    ...shelf('symbol-sort', 'Symbol Stack Sort'),
-    symbols: numbered('symbol-sort', 'Symbol Stack Sort', 'symbol', 6, '1:1', 'Stamp symbol'),
+  'bento-blocks': {
+    ...shelf('bento-blocks', 'Bento Blocks'),
+    garnishes: numbered('bento-blocks', 'Bento Blocks', 'garnish', 4, '1:1', 'Food / garnish block'),
   },
   'pop-them': {
     ...shelf('pop-them', 'Pop Them!'),
@@ -127,6 +142,7 @@ export const gameArt = {
 export const artManifest = {
   room: { posters, cans, toppers },
   games: gameArt,
+  shared: sharedArt,
 } as const;
 
 /** Flat list of every art slot (used by the Settings checklist). */

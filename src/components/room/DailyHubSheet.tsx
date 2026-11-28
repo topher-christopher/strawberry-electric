@@ -1,0 +1,186 @@
+/**
+ * Today's Daily Tape Hub (tap the 🔥 streak pill). Every game gets one Daily
+ * Tape per calendar day — same seed and same mode on every device — and this
+ * sheet tracks today's score per game, ★ NEW RECORD runs, and the combined
+ * total, with a shareable "Be Kind, Rewind" Daily receipt.
+ */
+import { GAMES, GAMES_BY_ID } from '@/config/gamesRegistry';
+import { GAME_IDS, type GameId } from '@/config/gameIds';
+import { Sheet } from '@/components/ui/Sheet';
+import { Icon } from '@/components/ui/Icon';
+import { GameMotif } from '@/components/fallbacks/GameMotif';
+import { useArcadeStore, type DailyEntry } from '@/store/useArcadeStore';
+import { dailySeedCode, dayKey } from '@/utils/seededRandom';
+import { dailyModeFor } from '@/utils/daily';
+import { formatNumber, cx } from '@/utils/format';
+import { ReceiptCard, ReceiptRule, copyReceipt, shareText } from './ReceiptCard';
+
+function useToday() {
+  const today = dayKey();
+  const entries = useArcadeStore((s) => s.dailyScores[today]) ?? {};
+  const streak = useArcadeStore((s) => s.days.streak);
+  const played = GAME_IDS.filter((id) => entries[id]);
+  const total = played.reduce((sum, id) => sum + (entries[id]?.score ?? 0), 0);
+  return { entries: entries as Partial<Record<GameId, DailyEntry>>, streak, played, total };
+}
+
+function prettyDate(d = new Date()): string {
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+interface HubProps {
+  open: boolean;
+  onClose: () => void;
+  onPlayDaily: (id: GameId) => void;
+  onShareReceipt: () => void;
+}
+
+export function DailyHubSheet({ open, onClose, onPlayDaily, onShareReceipt }: HubProps) {
+  const { entries, streak, played, total } = useToday();
+  const records = played.filter((id) => entries[id]?.newRecord).length;
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      tall
+      title={
+        <span className="flex items-center gap-2 font-display text-base tracking-wide">
+          <Icon name="flame" className="text-orange-400" /> Today&apos;s Daily Tapes
+        </span>
+      }
+      footer={
+        <button type="button" onClick={onShareReceipt} className="mb-1 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-room-accent text-base font-bold text-white shadow-key active:translate-y-px">
+          <Icon name="share" /> Share Daily Receipt
+        </button>
+      }
+    >
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label={prettyDate()} value={`🔥 ${streak}`} sub={`day streak`} />
+        <Stat label="Played" value={`${played.length}/${GAME_IDS.length}`} sub={played.length === GAME_IDS.length ? 'all done!' : 'daily tapes'} />
+        <Stat label="Daily total" value={formatNumber(total)} sub={records ? `★ ${records} new record${records > 1 ? 's' : ''}` : 'combined score'} highlight={records > 0} />
+      </div>
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-room-ink/10">
+        <div className="h-full rounded-full bg-gradient-to-r from-orange-400 to-room-accent transition-[width] duration-500" style={{ width: `${(played.length / GAME_IDS.length) * 100}%` }} />
+      </div>
+      <p className="mt-1.5 text-[11px] text-room-muted">
+        Same tape on every device today · code <span className="font-mono font-bold tracking-wider text-room-ink">{dailySeedCode()}</span>. Play all nine to fill the receipt.
+      </p>
+
+      <ol className="mt-3 space-y-2 pb-2">
+        {GAMES.map((g) => {
+          const entry = entries[g.id];
+          const mode = entry?.mode || dailyModeFor(g.id).label;
+          return (
+            <li key={g.id} className={cx('flex items-center gap-2.5 rounded-2xl p-2.5 ring-1', entry?.newRecord ? 'bg-[#ffd166]/10 ring-[#ffd166]/60' : 'bg-room-ink/5 ring-room-line/60')}>
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl" style={{ background: g.theme.bg }}>
+                <GameMotif id={g.id} size={32} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[15px] font-bold leading-tight">{g.title}</div>
+                <div className="truncate text-xs text-room-muted">Mode: {mode}</div>
+              </div>
+              {entry ? (
+                <button type="button" onClick={() => onPlayDaily(g.id)} className="flex shrink-0 flex-col items-end gap-0.5 text-right" aria-label={`${g.title}: ${entry.score} today. Tap to replay the Daily Tape`}>
+                  <span className="font-crt text-[22px] leading-none tabular-nums">{formatNumber(entry.score)}</span>
+                  {entry.newRecord ? (
+                    <span className="daily-record rounded-full bg-[#ffd166] px-1.5 py-px text-[10px] font-black uppercase tracking-wide text-[#3b2a00]">★ New record!</span>
+                  ) : (
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-room-muted">{entry.cleared ? 'cleared ✓' : 'played'}</span>
+                  )}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onPlayDaily(g.id)}
+                  className="flex h-10 shrink-0 items-center gap-1 rounded-xl bg-room-ink px-3 text-xs font-bold text-room-panel shadow-key active:translate-y-px"
+                >
+                  <Icon name="play" size={12} /> Play Daily
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </Sheet>
+  );
+}
+
+function Stat({ label, value, sub, highlight }: { label: string; value: string; sub: string; highlight?: boolean }) {
+  return (
+    <div className={cx('rounded-2xl px-2 py-2.5 text-center ring-1', highlight ? 'bg-[#ffd166]/10 ring-[#ffd166]/60' : 'bg-room-ink/5 ring-room-line/60')}>
+      <div className="truncate text-[10px] font-bold uppercase tracking-wider text-room-muted">{label}</div>
+      <div className="font-crt text-[24px] leading-none tabular-nums">{value}</div>
+      <div className={cx('mt-0.5 truncate text-[10px]', highlight ? 'font-bold text-[#ffd166]' : 'text-room-muted')}>{sub}</div>
+    </div>
+  );
+}
+
+export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { entries, streak, played, total } = useToday();
+  const date = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+
+  const text = [
+    `🍓⚡ Strawberry Electric — Daily Tapes ${dayKey()}`,
+    `🔥 ${streak}-day streak · ${played.length}/${GAME_IDS.length} tapes`,
+    ...GAME_IDS.map((id) => {
+      const e = entries[id];
+      return `${e ? (e.newRecord ? '★' : '▶') : '·'} ${GAMES_BY_ID[id].title} (${e?.mode || dailyModeFor(id).label}) — ${e ? formatNumber(e.score) : '—'}`;
+    }),
+    `TOTAL DAILY SCORE: ${formatNumber(total)}`,
+  ].join('\n');
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Daily receipt"
+      footer={
+        <div className="mb-1 flex gap-2">
+          <button type="button" onClick={() => copyReceipt(text)} className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-room-ink/10 active:translate-y-px" aria-label="Copy as text">
+            <Icon name="copy" />
+          </button>
+          <button type="button" onClick={() => shareText(text)} className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-room-accent text-base font-bold text-white shadow-key active:translate-y-px">
+            <Icon name="share" /> Share
+          </button>
+        </div>
+      }
+    >
+      <p className="mb-3 text-xs text-room-muted">Screenshot the receipt, or share it as text.</p>
+      <ReceiptCard title="DAILY TAPE RECEIPT" date={date}>
+        <div className="flex justify-between text-[16px] leading-none">
+          <span>STREAK</span>
+          <span>🔥 {streak} DAY{streak === 1 ? '' : 'S'}</span>
+        </div>
+        <div className="mt-1 flex justify-between text-[16px] leading-none">
+          <span>TAPES RENTED</span>
+          <span>
+            {played.length}/{GAME_IDS.length}
+          </span>
+        </div>
+        <ReceiptRule />
+        <ol className="space-y-1.5">
+          {GAMES.map((g) => {
+            const e = entries[g.id];
+            return (
+              <li key={g.id} className={cx('flex items-start gap-2', !e && 'opacity-45')}>
+                <span className="w-6 shrink-0 text-[15px] leading-tight">{String(g.channel).padStart(2, '0')}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[16px] leading-none">{g.title.toUpperCase()}</span>
+                  <span className="block truncate text-[13px] leading-tight opacity-70">MODE: {(e?.mode || dailyModeFor(g.id).label).toUpperCase()}</span>
+                  {e?.newRecord && <span className="text-[13px] leading-none text-[#c2185b]">★ NEW RECORD</span>}
+                </span>
+                <span className="shrink-0 text-right text-[17px] leading-none tabular-nums">{e ? formatNumber(e.score) : '—'}</span>
+              </li>
+            );
+          })}
+        </ol>
+        <ReceiptRule />
+        <div className="flex items-baseline justify-between text-[19px] leading-none">
+          <span>TOTAL DAILY SCORE</span>
+          <span className="tabular-nums">{formatNumber(total)}</span>
+        </div>
+      </ReceiptCard>
+    </Sheet>
+  );
+}

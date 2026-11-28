@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { artManifest, type PosterId, type TopperId } from '@/config/artManifest';
 import { ArtSlot } from '@/components/ArtSlot';
 import { PosterArt, TopperArt } from '@/components/fallbacks/RoomArt';
+import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
 
 export function WallPoster({ id, width, decorating, onTap, tilt = 0 }: { id: PosterId; width: number; decorating: boolean; onTap: () => void; tilt?: number }) {
@@ -26,14 +27,24 @@ export function WallPoster({ id, width, decorating, onTap, tilt = 0 }: { id: Pos
 }
 
 export function TvTopper({ id, size, decorating, onTap }: { id: TopperId | null; size: number; decorating: boolean; onTap: () => void }) {
+  const [fizz, setFizz] = useState(0);
   if (!id && !decorating) return null;
+  // Outside Decorate mode the cans topper is a toy: tap for fizz.
+  const toy = !decorating && id === 'topper-cans';
   return (
     <button
       type="button"
-      onClick={onTap}
-      disabled={!decorating}
-      aria-label={decorating ? 'Swap TV topper' : undefined}
-      className={cx('relative block', decorating && 'active:scale-95')}
+      onClick={() => {
+        if (toy) {
+          feedback('pop');
+          setFizz((n) => n + 1);
+          return;
+        }
+        onTap();
+      }}
+      disabled={!decorating && !toy}
+      aria-label={decorating ? 'Swap TV topper' : toy ? 'Strawberry Electric cans — tap for fizz' : undefined}
+      className={cx('relative block', (decorating || toy) && 'active:scale-95')}
       style={{ width: size, height: size }}
     >
       {id ? (
@@ -41,8 +52,19 @@ export function TvTopper({ id, size, decorating, onTap }: { id: TopperId | null;
       ) : (
         <div className="grid h-full w-full place-items-center rounded-xl border-2 border-dashed border-room-ink/40 text-[10px] font-bold uppercase text-room-ink/60">Topper</div>
       )}
+      {fizz > 0 && <Fizz key={fizz} />}
       {decorating && <DecorHint />}
     </button>
+  );
+}
+
+function Fizz() {
+  return (
+    <span className="pointer-events-none absolute inset-0">
+      {[-8, -3, 2, 7, 0, 5, -5, 9].map((dx, i) => (
+        <span key={i} className="fizz-bubble" style={{ left: `${(i < 4 ? 18 : 40) + dx * 1.5}%`, bottom: '62%', animationDelay: `${i * 60}ms`, ['--dx' as string]: `${dx}px` }} />
+      ))}
+    </span>
   );
 }
 

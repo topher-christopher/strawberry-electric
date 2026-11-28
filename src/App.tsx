@@ -5,6 +5,8 @@ import { LivingRoom } from '@/components/room/LivingRoom';
 import { Toaster } from '@/components/ui/Toast';
 import { useArcadeStore } from '@/store/useArcadeStore';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { purgeSavesExcept } from '@/store/saves';
+import { GAME_IDS } from '@/config/gameIds';
 
 const THEME_COLOR = { 'late-night': '#120d1f', afternoon: '#f3d9bd' } as const;
 
@@ -22,6 +24,9 @@ export default function App() {
   useEffect(() => {
     document.documentElement.toggleAttribute('data-reduce-motion', reduced);
   }, [reduced]);
+
+  // v1.1 replaced the Stamps tape (channel 08) with Bento Blocks: drop orphaned boards.
+  useEffect(() => purgeSavesExcept(GAME_IDS), []);
 
   return (
     <>

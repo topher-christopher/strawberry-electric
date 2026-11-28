@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MiniGameShell } from '@/components/MiniGameShell';
-import { ArtSlot } from '@/components/ArtSlot';
+import { UniversalCardBack } from '@/components/fallbacks/CardBackArt';
+import { BERRY_BODY, EmblemLineArt } from '@/components/fallbacks/Emblem';
 import { toast } from '@/components/ui/Toast';
 import { artManifest } from '@/config/artManifest';
 import { useGameSession } from '@/games/useGameSession';
@@ -15,17 +16,26 @@ const PAD = 6;
 const GAP = 3;
 const FACE = { bg: '#fffdf6', ink: '#16251f', red: '#c8323f', font: '"DM Serif Display", Georgia, serif' };
 
-function SpiderBack() {
+/**
+ * A strawberry-and-bolt stamped into the felt: the same line art drawn three
+ * times — shadow edge up-left, highlight edge down-right, a faint base — reads
+ * as a soft debossed indent without competing with the cards.
+ */
+function FeltWatermark({ size }: { size: number }) {
   return (
-    <div
-      className="absolute inset-0"
-      style={{
-        background:
-          'repeating-linear-gradient(45deg, rgb(242 193 78 / 0.28) 0 1.5px, transparent 1.5px 6px), repeating-linear-gradient(-45deg, rgb(242 193 78 / 0.28) 0 1.5px, transparent 1.5px 6px), linear-gradient(160deg, #237a58 0%, #0f3f2e 100%)',
-        boxShadow: 'inset 0 0 0 2px #f4efe1, inset 0 0 0 3.5px #0f3f2e',
-        borderRadius: 'inherit',
-      }}
-    />
+    <svg viewBox="-12 -8 124 120" width={size} height={size} className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" aria-hidden="true">
+      <circle cx="50" cy="56" r="56" fill="rgb(0 0 0 / 0.045)" />
+      <circle cx="50" cy="56" r="56" fill="none" stroke="rgb(0 0 0 / 0.18)" strokeWidth="1.5" transform="translate(-0.9 -0.9)" />
+      <circle cx="50" cy="56" r="56" fill="none" stroke="rgb(255 255 255 / 0.06)" strokeWidth="1.5" transform="translate(0.9 0.9)" />
+      <path d={BERRY_BODY} fill="rgb(0 0 0 / 0.05)" />
+      <g transform="translate(-1.1 -1.1)">
+        <EmblemLineArt stroke="rgb(0 0 0 / 0.24)" strokeWidth={2.3} />
+      </g>
+      <g transform="translate(1.1 1.1)">
+        <EmblemLineArt stroke="rgb(255 255 255 / 0.085)" strokeWidth={2.3} />
+      </g>
+      <EmblemLineArt stroke="rgb(0 0 0 / 0.08)" strokeWidth={2.3} />
+    </svg>
   );
 }
 
@@ -149,6 +159,11 @@ export default function SpiderSolitaire() {
       actions={[{ id: 'deal', label: 'Deal', icon: 'stack', onClick: deal, disabled: dealsLeft === 0 || Boolean(session.result), badge: dealsLeft }]}
     >
       <div ref={boardRef} className="relative h-full w-full overflow-hidden">
+        {board.width > 0 && (
+          <div className="absolute inset-x-0 bottom-0" style={{ top: topH }}>
+            <FeltWatermark size={Math.min(board.width * 0.74, (board.height - topH) * 0.7, 420)} />
+          </div>
+        )}
         {/* Foundation & stock slots */}
         {board.width > 0 &&
           Array.from({ length: 8 }, (_, r) => (
@@ -188,7 +203,7 @@ export default function SpiderSolitaire() {
                   card={p.card}
                   width={cardW}
                   face={FACE}
-                  back={<ArtSlot art={artManifest.games['spider-solitaire'].cardBack} fallback={<SpiderBack />} fill badge={p.card.id === topStockId} badgePosition="tl" />}
+                  back={<UniversalCardBack art={artManifest.games['spider-solitaire'].cardBack} badge={p.card.id === topStockId} />}
                 />
               </div>
             </button>

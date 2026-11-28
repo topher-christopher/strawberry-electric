@@ -208,15 +208,30 @@ export function eraseCell(state: SudokuState, i: number): SudokuState | null {
   return { ...state, values, notes };
 }
 
-/** Chill-mode one-tap: cycle the cell through the digits that currently fit. */
+/**
+ * Chill-mode tap order for a cell: digits that currently fit first (smart
+ * one-tap), then every remaining digit, so each tap reliably shows a new value
+ * and all of 1–n are reachable. Peers only — the cell's own value never
+ * changes the order, so repeated taps walk one stable cycle.
+ */
+export function cycleOrder(state: SudokuState, i: number): number[] {
+  const fits = maskDigits(candidateMask(state.values, geometry(state.n), i), state.n);
+  const rest: number[] = [];
+  for (let d = 1; d <= state.n; d++) if (!fits.includes(d)) rest.push(d);
+  return [...fits, ...rest];
+}
+
+/**
+ * Chill-mode one-tap: blank → best fit → … → every other digit → blank.
+ * (v1.0 only cycled digits that fit, so a cell with a single fit flipped
+ * between that digit and blank — it looked like it flashed and vanished.)
+ */
 export function cycleCell(state: SudokuState, i: number): SudokuState | null {
   if (state.givens[i]) return null;
-  const geo = geometry(state.n);
-  const options = maskDigits(candidateMask(state.values, geo, i), state.n);
-  const current = state.values[i];
-  if (!options.length && !current) return null;
-  const next = options.find((d) => d > current) ?? 0;
-  return setValue(state, i, next) ?? state;
+  const order = cycleOrder(state, i);
+  const pos = order.indexOf(state.values[i]);
+  const next = pos === -1 ? order[0] : pos + 1 < order.length ? order[pos + 1] : 0;
+  return setValue(state, i, next);
 }
 
 export function cellOptions(state: SudokuState, i: number): number[] {

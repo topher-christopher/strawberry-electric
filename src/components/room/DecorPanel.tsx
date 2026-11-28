@@ -35,7 +35,7 @@ export function DecorPanel({ progress }: { progress: ProgressSummary }) {
       <div className="rounded-xl bg-black/35 p-2 shadow-[inset_0_6px_14px_rgba(0,0,0,0.6)]">
         <div className="mb-1.5 flex items-center justify-between px-1 text-[11px] font-bold uppercase tracking-wider text-white/80">
           <span>Collection {owned}/{total}</span>
-          <span className="normal-case tracking-normal text-white/55">Tap posters & topper in the room to swap</span>
+          <span className="truncate normal-case tracking-normal text-white/55">Tap posters & topper in the room to swap</span>
         </div>
         <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
           {POSTERS.map((p) => (
@@ -75,7 +75,7 @@ export function DecorPanel({ progress }: { progress: ProgressSummary }) {
                 progress={progress}
                 unlockAll={unlockAll}
                 equipped={unlocked}
-                equippedLabel="On stand"
+                equippedLabel="Collected"
                 thumb={unlocked ? <ArtSlot art={artManifest.room.cans[c.id]} fallback={<CanArt id={c.id} />} badge={false} fit="contain" className="h-full" /> : <div className="h-full" style={{ aspectRatio: '1 / 2' }}><CanArt id={c.id} locked /></div>}
               />
             );

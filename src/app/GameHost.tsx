@@ -3,7 +3,7 @@ import { getGame, FONT_CLASS, type GameMeta } from '@/config/gamesRegistry';
 import type { GameId } from '@/config/gameIds';
 import { GameLaunchContext, type LaunchIntent } from '@/games/launch';
 import { listSaves, clearSave } from '@/store/saves';
-import { themeStyle } from '@/components/shell/theme';
+import { themeStyle, useGameTheme } from '@/components/shell/theme';
 import { consumeIntent, exitToRoom } from './router';
 
 const RELOAD_FLAG = 'strawberry-electric:chunk-reload';
@@ -34,8 +34,9 @@ function lazyGame(id: GameId) {
 }
 
 function TuningScreen({ meta }: { meta: GameMeta }) {
+  const theme = useGameTheme(meta.theme);
   return (
-    <div className="fixed inset-0 grid place-items-center bg-game-bg text-game-ink" style={themeStyle(meta.theme)}>
+    <div className="fixed inset-0 grid place-items-center bg-game-bg text-game-ink" style={themeStyle(theme)}>
       <div className="text-center">
         <div className="font-crt text-2xl tracking-widest text-game-muted animate-pulse-soft">CH {String(meta.channel).padStart(2, '0')} · TUNING…</div>
         <div className={`mt-2 text-3xl ${FONT_CLASS[meta.theme.font]}`}>{meta.title}</div>

@@ -9,17 +9,18 @@ in the app under **Settings → Art slot checklist**, and the source of truth is
 | --- | --- | --- |
 | `room/posters/` | `poster-left-1.png`, `poster-left-2.png`, `poster-right-1.png`, `poster-right-2.png` | 3:4 |
 | `room/cans/` | `can-original.png`, `can-voltage-berry.png`, `can-kiwi-shock.png`, `can-midnight-plum.png` | 1:2 |
-| `room/toppers/` | `topper-1.png`, `topper-2.png` | 1:1 |
+| `room/toppers/` | `topper-cans.png` (2 upright Strawberry Electric cans + 1 empty on its side), `topper-1.png`, `topper-2.png` | 1:1 |
 | `games/<game-id>/` | `spine.png` (4:1), `tv-preview.png` (16:10) | — |
-| `games/spider-solitaire/` | `card-back.png` | 5:7 |
+| `games/shared/` | `card-back.png` — universal back for Spider + TriPeaks | 5:7 |
+| `games/spider-solitaire/` | `card-back.png` (optional override of the shared back) | 5:7 |
 | `games/drink-sort/` | `cup-sticker.png`, `coaster-art.png` | 1:1 |
 | `games/zen-tile-match/` | `tile-1.png` … `tile-8.png` | 1:1 |
-| `games/tripeaks/` | `card-back.png` (5:7), `streak-badge.png` (1:1) | — |
+| `games/tripeaks/` | `card-back.png` (5:7, optional override), `streak-badge.png` (1:1) | — |
 | `games/arrow-tap-away/` | `reveal-1.png` … `reveal-3.png` | 1:1 |
-| `games/symbol-sort/` | `symbol-1.png` … `symbol-6.png` (white/light glyph on transparent works best) | 1:1 |
+| `games/bento-blocks/` | `garnish-1.png` … `garnish-4.png` (tamago, salmon, edamame, sakura food icons; transparent PNG) | 1:1 |
 | `games/pop-them/` | `stamp-1.png` … `stamp-4.png` (black ink on transparent) | 1:1 |
 | `games/ten-crush/` | `clear-doodle.png` | 4:3 |
 | `games/sudoku/` | `board-frame.png` (1:1), `doodle-1.png` … `doodle-6.png` (1:1) | — |
 
-Tips: transparent PNGs look best for cans, toppers, stamps, symbols and doodles.
+Tips: transparent PNGs look best for cans, toppers, stamps, garnishes and doodles.
 Use 2× the on-screen size (e.g. 512×512 for tiles) for crisp phone screens.

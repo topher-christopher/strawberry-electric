@@ -1,9 +1,10 @@
 /**
  * MiniGameShell — the shared frame around every mini-game.
  *
- * Top HUD (glanceable): Room button, title + seed, Score / Moves / Time / Best.
- * Bottom action bar (thumb zone): Undo, Hint, game-specific actions, New Deal.
- * Overlays: How-to (first launch), New Deal / seed sheet, Victory with
+ * Top HUD (glanceable): Room button, title + seed, Dark Mode + How-to buttons,
+ * Score / Moves / Time / Best.
+ * Bottom action bar (thumb zone): Undo, Hint, game-specific actions, Options.
+ * Overlays: How-to (first launch), Game Options sheet, Victory with
  * personal-best comparison and last-5-runs trend.
  */
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
@@ -14,10 +15,10 @@ import { useGameLaunch } from '@/games/launch';
 import { useArcadeStore } from '@/store/useArcadeStore';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { HudTimer } from './shell/HudTimer';
-import { NewGameSheet } from './shell/NewGameSheet';
+import { GameOptionsSheet } from './shell/GameOptionsSheet';
 import { HowToSheet } from './shell/HowToSheet';
 import { VictoryOverlay } from './shell/VictoryOverlay';
-import { themeStyle } from './shell/theme';
+import { themeStyle, useGameTheme } from './shell/theme';
 import { feedback } from '@/utils/feedback';
 import { cx, formatNumber } from '@/utils/format';
 
@@ -63,20 +64,32 @@ export function MiniGameShell<S, O extends GameOptions>({
   const highScore = useArcadeStore((s) => s.stats[gameId].highScore);
   const seenHowTo = useArcadeStore((s) => s.seenHowTo.includes(gameId));
   const markHowToSeen = useArcadeStore((s) => s.markHowToSeen);
+  const dark = useArcadeStore((s) => s.settings.gameDark);
+  const setSetting = useArcadeStore((s) => s.setSetting);
 
-  const [newOpen, setNewOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(!seenHowTo);
   const [resultHidden, setResultHidden] = useState(false);
 
-  const style = useMemo(() => themeStyle(meta.theme), [meta.theme]);
+  const theme = useGameTheme(meta.theme);
+  const style = useMemo(() => themeStyle(theme), [theme]);
 
-  // Expose the theme tokens to portaled sheets/overlays too.
+  // Expose the theme tokens to portaled sheets/overlays too, and tint the
+  // browser/status bar to match the game while it's open.
   useLayoutEffect(() => {
     const root = document.documentElement;
     const entries = Object.entries(style) as [string, string][];
     entries.forEach(([k, v]) => root.style.setProperty(k, v));
-    return () => entries.forEach(([k]) => root.style.removeProperty(k));
-  }, [style]);
+    root.toggleAttribute('data-game-dark', dark);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    const prevColor = meta?.getAttribute('content') ?? null;
+    meta?.setAttribute('content', theme.surface);
+    return () => {
+      entries.forEach(([k]) => root.style.removeProperty(k));
+      root.removeAttribute('data-game-dark');
+      if (prevColor) meta?.setAttribute('content', prevColor);
+    };
+  }, [style, dark, theme.surface]);
 
   useEffect(() => {
     setResultHidden(false);
@@ -99,19 +112,20 @@ export function MiniGameShell<S, O extends GameOptions>({
     { id: 'undo', label: 'Undo', icon: 'undo', onClick: session.undo, disabled: !session.canUndo },
     ...(onHint ? [{ id: 'hint', label: 'Hint', icon: 'bulb' as IconName, onClick: onHint, disabled: Boolean(session.result) }] : []),
     ...actions,
-    { id: 'new', label: 'New', icon: 'shuffle', onClick: () => setNewOpen(true) },
+    { id: 'options', label: 'Options', icon: 'sliders', onClick: () => setOptionsOpen(true) },
   ];
 
   return (
     <div
-      className="fixed inset-0 flex flex-col overflow-hidden bg-game-bg text-game-ink"
+      className="fixed inset-0 flex flex-col overflow-hidden bg-game-bg text-game-ink transition-colors duration-300"
       style={style}
       onPointerDownCapture={session.markActive}
       data-game={gameId}
+      data-dark={dark ? '' : undefined}
     >
       {/* ── HUD ─────────────────────────────────────────────── */}
-      <header className="relative z-20 shrink-0 bg-game-surface/95 pt-[env(safe-area-inset-top)] shadow-[0_1px_0_rgb(var(--g-line))] backdrop-blur">
-        <div className="mx-auto flex h-12 max-w-[560px] items-center gap-2 px-2">
+      <header className="relative z-20 shrink-0 bg-game-surface/95 pt-[env(safe-area-inset-top)] shadow-[0_1px_0_rgb(var(--g-line))] backdrop-blur transition-colors duration-300">
+        <div className="mx-auto flex h-12 max-w-[560px] items-center gap-1.5 px-2 md:max-w-[720px]">
           <button
             type="button"
             onClick={() => {
@@ -127,19 +141,32 @@ export function MiniGameShell<S, O extends GameOptions>({
             <div className={cx('truncate text-[17px]', fontClass)}>{meta.title}</div>
             <button
               type="button"
-              onClick={() => setNewOpen(true)}
+              onClick={() => setOptionsOpen(true)}
               className="mx-auto flex items-center gap-1 font-crt text-[13px] uppercase tracking-wider text-game-muted"
-              aria-label={`Seed ${session.seedCode}. Open new deal options`}
+              aria-label={`Seed code ${session.shareCode}. Open game options`}
             >
-              CH {String(meta.channel).padStart(2, '0')} · {session.daily ? 'Daily ' : 'Seed '}
-              <span className="tracking-[0.2em] text-game-ink">{session.seedCode}</span>
+              {session.daily ? 'Daily · ' : 'Seed '}
+              <span className="tracking-[0.14em] text-game-ink">{session.shareCode}</span>
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              feedback('tap');
+              setSetting('gameDark', !dark);
+            }}
+            className={cx('grid h-10 w-10 place-items-center rounded-full ring-1 transition-colors active:scale-95', dark ? 'bg-game-accent/15 text-game-accent ring-game-accent/50' : 'bg-game-bg ring-game-line')}
+            aria-label={dark ? 'Dark Mode on — switch to the light palette' : 'Switch to low-glare Dark Mode'}
+            aria-pressed={dark}
+            title="Dark Mode"
+          >
+            <Icon name={dark ? 'moon' : 'sun'} size={19} />
+          </button>
           <button type="button" onClick={() => setHowOpen(true)} className="grid h-10 w-10 place-items-center rounded-full bg-game-bg ring-1 ring-game-line active:scale-95" aria-label="How to play">
             <Icon name="help" size={20} />
           </button>
         </div>
-        <div className="mx-auto grid max-w-[560px] grid-cols-4 gap-1.5 px-2 pb-2">
+        <div className="mx-auto grid max-w-[560px] grid-cols-4 gap-1.5 px-2 pb-2 md:max-w-[720px]">
           <HudChip label="Score" value={formatNumber(session.score)} />
           <HudChip label="Moves" value={formatNumber(session.moves)} />
           {hudChip ? <HudChip label={hudChip.label} value={hudChip.value} highlight={hudChip.highlight} /> : <HudChip label="Time" value={<HudTimer timer={session.timer} />} />}
@@ -147,11 +174,11 @@ export function MiniGameShell<S, O extends GameOptions>({
         </div>
       </header>
 
-      {topSlot && <div className="relative z-10 mx-auto w-full max-w-[560px] shrink-0 px-2 pt-2">{topSlot}</div>}
+      {topSlot && <div className="relative z-10 mx-auto w-full max-w-[560px] shrink-0 px-2 pt-2 md:max-w-[720px]">{topSlot}</div>}
 
       {/* ── Board ───────────────────────────────────────────── */}
-      <main className="relative min-h-0 flex-1" style={{ background: meta.theme.backdrop }}>
-        <div className="mx-auto h-full w-full max-w-[560px]">{children}</div>
+      <main className="relative min-h-0 flex-1 transition-[background] duration-300" style={{ background: theme.backdrop ?? theme.bg }}>
+        <div className="mx-auto h-full w-full max-w-[560px] md:max-w-[720px]">{children}</div>
         {stuck && (
           <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center px-4">
             <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-game-ink px-4 py-2 text-sm font-semibold text-game-surface shadow-lift animate-fade-up">
@@ -170,7 +197,7 @@ export function MiniGameShell<S, O extends GameOptions>({
 
       {/* ── Thumb-zone action bar ───────────────────────────── */}
       <nav className="relative z-20 shrink-0 bg-game-surface/95 pb-[max(env(safe-area-inset-bottom),6px)] shadow-[0_-1px_0_rgb(var(--g-line))] backdrop-blur" aria-label="Game actions">
-        <div className="mx-auto flex max-w-[560px] items-stretch justify-around gap-1 px-2 pt-1.5">
+        <div className="mx-auto flex max-w-[560px] items-stretch justify-around gap-1 px-2 pt-1.5 md:max-w-[720px]">
           {bottomActions.map((a) => (
             <button
               key={a.id}
@@ -197,12 +224,13 @@ export function MiniGameShell<S, O extends GameOptions>({
         </div>
       </nav>
 
-      <NewGameSheet
-        open={newOpen}
-        onClose={() => setNewOpen(false)}
+      <GameOptionsSheet
+        open={optionsOpen}
+        onClose={() => setOptionsOpen(false)}
+        meta={meta}
         engine={session.engine as never}
         options={session.options}
-        seedCode={session.seedCode}
+        shareCode={session.shareCode}
         daily={session.daily}
         onStart={(p) => session.newGame(p)}
       />

@@ -5,6 +5,7 @@
 import type { CanId, PosterId, TopperId } from '@/config/artManifest';
 import { useId } from 'react';
 import { CANS } from '@/config/decorCatalog';
+import { EmblemGroup } from './Emblem';
 
 /** Unique, selector-safe SVG id prefix (duplicate ids break gradients in hidden copies). */
 function useSvgId(): string {
@@ -160,8 +161,57 @@ export function PosterArt({ id }: { id: PosterId }) {
   }
 }
 
+/** One branded Strawberry Electric can (20×46) drawn at the origin. */
+function BrandedCan({ shade, empty }: { shade: string; empty?: boolean }) {
+  return (
+    <g>
+      <rect x="0" y="4" width="20" height="42" rx="3.5" fill={empty ? '#e9356a' : '#ff3d6e'} />
+      <rect x="0" y="17" width="20" height="13" fill={empty ? '#ffd9e4' : '#ffe3ec'} />
+      {/* emblem badge */}
+      <circle cx="10" cy="23.5" r="5.6" fill="#3b1238" />
+      <EmblemGroup transform="translate(5.2 17.9) scale(0.096)" outline="#3b1238" />
+      <text x="10" y="40.5" textAnchor="middle" fontFamily="Bungee, Impact, sans-serif" fontSize="4.6" fill="#fff">SE</text>
+      <rect x="0" y="4" width="20" height="42" rx="3.5" fill={`url(#${shade})`} />
+      <rect x="1.5" y="0.8" width="17" height="4.4" rx="1.6" fill="#d7dae2" />
+      <rect x="6.5" y="0" width="7" height="2" rx="1" fill={empty ? '#9aa0ad' : '#eef0f4'} />
+      {empty && <path d="M3 12c3 1.5 5 1 7-.6M12 36c2.5-1 4.6-.4 6 1" stroke="#7a0f2d" strokeOpacity="0.55" strokeWidth="1.1" fill="none" strokeLinecap="round" />}
+    </g>
+  );
+}
+
+function CansTopper({ u }: { u: string }) {
+  const shade = `${u}-can-shade`;
+  return (
+    <svg viewBox="0 0 100 100" style={full}>
+      <defs>
+        <linearGradient id={shade} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#000" stopOpacity="0.32" />
+          <stop offset="0.3" stopColor="#fff" stopOpacity="0.4" />
+          <stop offset="0.45" stopColor="#fff" stopOpacity="0" />
+          <stop offset="0.85" stopColor="#000" stopOpacity="0.1" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.38" />
+        </linearGradient>
+      </defs>
+      {/* contact shadow */}
+      <ellipse cx="54" cy="97.5" rx="44" ry="3" fill="#000" opacity="0.3" />
+      {/* two upright, full cans */}
+      <g transform="translate(13 31) scale(1.3) rotate(-4 10 46)">
+        <BrandedCan shade={shade} />
+      </g>
+      <g transform="translate(41 29) scale(1.3) rotate(3 10 46)">
+        <BrandedCan shade={shade} />
+      </g>
+      {/* one empty can lying on its side in front, opening toward the right */}
+      <g transform="translate(98 72) rotate(90) scale(1.3)">
+        <BrandedCan shade={shade} empty />
+      </g>
+    </svg>
+  );
+}
+
 export function TopperArt({ id }: { id: TopperId }) {
   const u = useSvgId();
+  if (id === 'topper-cans') return <CansTopper u={u} />;
   if (id === 'topper-1') {
     return (
       <svg viewBox="0 0 100 100" style={full}>

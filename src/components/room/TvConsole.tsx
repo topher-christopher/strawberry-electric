@@ -1,119 +1,149 @@
 /**
- * The TV stand top: the Strawberry Electric can collection (tap for fizz) and
- * the 3-button retro remote (RESUME · NEW SEED · HIGH SCORES).
+ * The media console top: a front-loading Strawberry Electric VCR deck.
+ *
+ *  ┌ brand · 4-HEAD HI-FI ───────────────┬───────────────────┐
+ *  │ [ tape slot ················ ] [⏏] │ [SEED][SURF][OFF] │
+ *  │ [ CH 03 ▶   ·   ● HI-FI         ]   │                   │
+ *  └─────────────────────────────────────┴───────────────────┘
+ *
+ * The slot element is exposed through `slotRef` so the room can fly tapes in
+ * and eject them out of it. SEED opens the seed launcher, SURF channel-surfs to
+ * a random tape, OFF ejects and drops the CRT into Zen Mode.
  */
-import { useState } from 'react';
-import { artManifest } from '@/config/artManifest';
-import { CANS, isUnlocked, ruleLabel, ruleProgress, type ProgressSummary } from '@/config/decorCatalog';
-import { ArtSlot } from '@/components/ArtSlot';
-import { CanArt } from '@/components/fallbacks/RoomArt';
-import { toast } from '@/components/ui/Toast';
+import type { Ref } from 'react';
+import type { GameId } from '@/config/gameIds';
+import { getGame, channelLabel } from '@/config/gamesRegistry';
+import { Icon } from '@/components/ui/Icon';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
 
 interface Props {
-  progress: ProgressSummary;
-  unlockAll: boolean;
-  canResume: boolean;
-  resumeLabel: string;
-  onResume: () => void;
-  onNewSeed: () => void;
-  onHighScores: () => void;
+  /** Tape currently in the deck. */
+  loadedId: GameId | null;
+  /** Tape flying into the slot right now. */
+  loadingId: GameId | null;
+  zen: boolean;
+  slotRef: Ref<HTMLDivElement>;
+  onEject: () => void;
+  onSeed: () => void;
+  onSurf: () => void;
+  onOff: () => void;
 }
 
-export function TvConsole({ progress, unlockAll, canResume, resumeLabel, onResume, onNewSeed, onHighScores }: Props) {
-  return (
-    <div className="relative z-10 flex items-end justify-between gap-3 px-4 pb-1.5 pt-1">
-      <CanRow progress={progress} unlockAll={unlockAll} />
-      <RetroRemote canResume={canResume} resumeLabel={resumeLabel} onResume={onResume} onNewSeed={onNewSeed} onHighScores={onHighScores} />
-    </div>
-  );
-}
+const KEYS = [
+  { id: 'seed', label: 'SEED', sub: 'enter code', cap: '#2dd4bf', capDark: '#0f766e' },
+  { id: 'surf', label: 'SURF', sub: 'random', cap: '#facc15', capDark: '#a16207' },
+  { id: 'off', label: 'OFF', sub: 'zen mode', cap: '#fb4d6d', capDark: '#9f1239' },
+] as const;
 
-function CanRow({ progress, unlockAll }: { progress: ProgressSummary; unlockAll: boolean }) {
-  const [fizzing, setFizzing] = useState<Record<string, number>>({});
+export function TvConsole({ loadedId, loadingId, zen, slotRef, onEject, onSeed, onSurf, onOff }: Props) {
+  const loaded = loadedId ? getGame(loadedId) : null;
+  const handlers = { seed: onSeed, surf: onSurf, off: onOff };
 
   return (
-    <div className="flex items-end gap-1.5" aria-label="Strawberry Electric can collection">
-      {CANS.map((can, i) => {
-        const unlocked = isUnlocked(can.rule, progress, unlockAll);
-        const p = ruleProgress(can.rule, progress);
-        return (
-          <button
-            key={can.id}
-            type="button"
-            className={cx('relative w-[22px] origin-bottom transition-transform sm:w-[26px]', unlocked ? 'active:scale-110' : 'opacity-90')}
-            style={{ transform: `rotate(${[-4, 2, -1, 5][i]}deg)` }}
-            aria-label={unlocked ? `${can.name} — ${can.flavor}` : `Locked can: ${ruleLabel(can.rule)}`}
-            onClick={() => {
-              if (!unlocked) {
-                feedback('invalid');
-                toast(`🔒 ${ruleLabel(can.rule)} (${p.current}/${p.target})`, { icon: 'lock' });
-                return;
-              }
-              feedback('pop');
-              setFizzing((f) => ({ ...f, [can.id]: (f[can.id] ?? 0) + 1 }));
-              toast(`${can.name} · ${can.flavor}`, { icon: 'sparkle' });
-            }}
-          >
-            {unlocked ? (
-              <ArtSlot art={artManifest.room.cans[can.id]} fallback={<CanArt id={can.id} />} fit="contain" badge={i === 0} badgePosition="tl" />
+    <div className="relative z-10 px-3 pb-2 pt-1.5">
+      <div
+        className="relative flex items-stretch gap-2 rounded-[12px] px-2.5 pb-2 pt-1.5"
+        style={{
+          background: 'linear-gradient(180deg, #3d3946 0%, #26232d 48%, #1a181f 100%)',
+          boxShadow: 'inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 -2px 0 rgb(0 0 0 / 0.5), 0 8px 14px -6px rgb(0 0 0 / 0.7)',
+        }}
+        aria-label="Strawberry Electric VCR"
+      >
+        {/* ── Transport: slot, eject, display ───────────────── */}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex items-baseline justify-between gap-1 whitespace-nowrap font-display text-[8px] uppercase leading-none tracking-wider text-white/40">
+            <span className="truncate">
+              <span className="text-[#ff4f8b]/80">Strawberry</span> <span className="text-[#5fe4ff]/70">⚡VCR</span>
+            </span>
+            <span className="font-crt text-[10px] tracking-[0.12em] text-white/35">4-HEAD</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {/* Tape slot */}
+            <div
+              ref={slotRef}
+              className="relative h-[24px] min-w-0 flex-1 overflow-hidden rounded-[4px] bg-black shadow-[inset_0_2px_4px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.12)]"
+              aria-label={loaded ? `${loaded.title} is loaded` : 'Tape slot (empty)'}
+            >
+              {/* A sliver of the loaded tape behind the flap */}
+              {loaded && (
+                <div className="absolute inset-x-[6%] bottom-0 h-[7px] rounded-t-[2px] bg-[#151318]" style={{ boxShadow: `inset 0 2px 0 ${loaded.theme.accent}` }}>
+                  <div className="absolute inset-x-[18%] top-[2px] h-[2px] rounded-full opacity-80" style={{ background: loaded.theme.bg }} />
+                </div>
+              )}
+              {/* Spring flap */}
+              <div
+                className={cx('absolute inset-x-[3%] top-[3px] rounded-[2px] transition-[height] duration-200', loadingId ? 'h-[4px]' : loaded ? 'h-[12px]' : 'h-[15px]')}
+                style={{ background: 'linear-gradient(180deg, #34303b 0%, #24212a 100%)', boxShadow: '0 1px 0 rgb(0 0 0 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.08)' }}
+              />
+              <span
+                className={cx('absolute right-1 top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full', loaded ? 'bg-[#5dff8a] shadow-[0_0_6px_#5dff8a]' : 'bg-[#1d3a26]')}
+                title={loaded ? 'Tape loaded' : 'No tape'}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                feedback('tap');
+                onEject();
+              }}
+              disabled={!loadedId && !loadingId}
+              className="grid h-[26px] w-[34px] shrink-0 place-items-center rounded-[5px] text-white/85 shadow-key transition active:translate-y-px active:shadow-none disabled:opacity-40"
+              style={{ background: 'linear-gradient(180deg, #57525f 0%, #3b3742 100%)' }}
+              aria-label="Eject tape"
+            >
+              <Icon name="eject" size={15} />
+            </button>
+          </div>
+          {/* Fluorescent display */}
+          <div className="flex h-[19px] items-center justify-between gap-2 rounded-[4px] bg-[#071009] px-2 font-crt text-[15px] leading-none shadow-[inset_0_1px_3px_rgba(0,0,0,0.9)]">
+            {loaded ? (
+              <span className="flex min-w-0 items-center gap-1.5 text-[#5dff8a] [text-shadow:0_0_6px_rgb(93_255_138/0.7)]">
+                CH {channelLabel(loaded.channel)}
+                <span className="animate-pulse-soft">▶</span>
+                <span className="truncate text-[13px] text-[#5dff8a]/75">{loaded.shortTitle.toUpperCase()}</span>
+              </span>
+            ) : loadingId ? (
+              <span className="text-[#5dff8a] [text-shadow:0_0_6px_rgb(93_255_138/0.7)]">LOADING…</span>
+            ) : zen ? (
+              <span className="text-[#c69cff] [text-shadow:0_0_6px_rgb(198_156_255/0.7)]">ZEN · SCREENSAVER</span>
             ) : (
-              <div style={{ aspectRatio: '1 / 2' }}>
-                <CanArt id={can.id} locked />
-              </div>
+              <span className="vcr-blink text-[#ffb547] [text-shadow:0_0_6px_rgb(255_181_71/0.7)]">12:00</span>
             )}
-            {fizzing[can.id] ? <Fizz key={fizzing[can.id]} /> : null}
-            <span className="absolute -bottom-1 left-1/2 h-1 w-[120%] -translate-x-1/2 rounded-full bg-black/30 blur-[1px]" />
-          </button>
-        );
-      })}
-    </div>
-  );
-}
+            <span className={cx('shrink-0 rounded-[2px] px-1 text-[11px] leading-[13px] tracking-wider', loaded ? 'bg-[#5dff8a] text-[#062010] shadow-[0_0_8px_#5dff8a]' : 'text-[#2c5a39] ring-1 ring-[#1d3a26]')}>
+              HI-FI
+            </span>
+          </div>
+        </div>
 
-function Fizz() {
-  return (
-    <span className="pointer-events-none absolute inset-0">
-      {[-8, -3, 2, 7, 0, 5].map((dx, i) => (
-        <span key={i} className="fizz-bubble" style={{ left: `${40 + dx * 2}%`, animationDelay: `${i * 70}ms`, ['--dx' as string]: `${dx}px` }} />
-      ))}
-    </span>
-  );
-}
+        <div className="w-px self-stretch bg-black/50 shadow-[1px_0_0_rgba(255,255,255,0.08)]" aria-hidden="true" />
 
-function RetroRemote({ canResume, resumeLabel, onResume, onNewSeed, onHighScores }: { canResume: boolean; resumeLabel: string; onResume: () => void; onNewSeed: () => void; onHighScores: () => void }) {
-  const buttons = [
-    { label: 'Resume', sub: resumeLabel, color: '#3ddc84', onClick: onResume, disabled: !canResume },
-    { label: 'New seed', sub: 'shuffle', color: '#ffd166', onClick: onNewSeed, disabled: false },
-    { label: 'Hi-scores', sub: 'records', color: '#ff4f8b', onClick: onHighScores, disabled: false },
-  ];
-  return (
-    <div
-      className="relative flex items-center gap-1.5 rounded-[18px] py-1.5 pl-3 pr-1.5 shadow-[0_6px_12px_-4px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.12)]"
-      style={{ background: 'linear-gradient(180deg, #2f2c36 0%, #1b1920 100%)' }}
-      aria-label="TV remote"
-    >
-      <span className="absolute left-1 top-1/2 h-4 w-1.5 -translate-y-1/2 rounded-full bg-[#4a1020] shadow-[0_0_4px_#ff3d6e88]" aria-hidden="true" />
-      {buttons.map((b) => (
-        <button
-          key={b.label}
-          type="button"
-          disabled={b.disabled}
-          onClick={() => {
-            feedback('tap');
-            b.onClick();
-          }}
-          className="group flex min-h-[46px] w-[58px] flex-col items-center justify-center gap-0.5 rounded-xl disabled:opacity-40"
-        >
-          <span
-            className="block h-[18px] w-[34px] rounded-full shadow-key transition-transform group-active:translate-y-px group-active:shadow-none"
-            style={{ background: `radial-gradient(circle at 40% 30%, #ffffffaa 0%, ${b.color} 45%, ${b.color} 100%)` }}
-          />
-          <span className="font-crt text-[12px] uppercase leading-none tracking-wide text-white/85">{b.label}</span>
-          <span className="max-w-[56px] truncate font-crt text-[10px] uppercase leading-none text-white/45">{b.sub}</span>
-        </button>
-      ))}
+        {/* ── Hardware keys: SEED · SURF · OFF ────────────────── */}
+        <div className="flex shrink-0 items-stretch gap-1" role="group" aria-label="Console buttons">
+          {KEYS.map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              onClick={() => {
+                feedback('tap');
+                handlers[k.id]();
+              }}
+              className="group flex min-h-[54px] w-[50px] flex-col items-center justify-center gap-1 rounded-lg active:bg-white/5"
+              aria-label={k.id === 'seed' ? 'Seed launcher' : k.id === 'surf' ? 'Channel surf to a random tape' : 'Off — eject and Zen Mode'}
+            >
+              <span
+                className="block h-[18px] w-[38px] rounded-[5px] transition-transform group-active:translate-y-[2px]"
+                style={{
+                  background: `linear-gradient(180deg, ${k.cap} 0%, ${k.cap} 55%, ${k.capDark} 100%)`,
+                  boxShadow: `0 3px 0 ${k.capDark}, 0 4px 6px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.55)`,
+                }}
+              />
+              <span className="font-crt text-[14px] leading-none tracking-wider text-white/90">{k.label}</span>
+              <span className="font-crt text-[10px] uppercase leading-none text-white/40">{k.sub}</span>
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

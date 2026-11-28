@@ -201,6 +201,18 @@ const PATHS = {
       <path d="M12 7v5l3 2" />
     </>
   ),
+  eject: (
+    <>
+      <path d="M12 5l7.5 8.5h-15z" fill="currentColor" />
+      <path d="M4.5 18.5h15" />
+    </>
+  ),
+  power: (
+    <>
+      <path d="M12 3v8" />
+      <path d="M6.6 6.8a7.5 7.5 0 1 0 10.8 0" />
+    </>
+  ),
   shuffle: (
     <>
       <path d="M16 3h5v5" />

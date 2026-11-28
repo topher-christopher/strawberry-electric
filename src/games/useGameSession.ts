@@ -7,11 +7,15 @@
  * they call `session.apply(nextState)` for every move.
  */
 import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { getGame } from '@/config/gamesRegistry';
 import { arcade, type MetricReport, type RunOutcome } from '@/store/useArcadeStore';
 import { clearSave, latestSave, readSave, slotKey, writeSave, type SaveFile } from '@/store/saves';
 import { dailySeedCode, randomSeedCode, rngFromCode } from '@/utils/seededRandom';
+import { dailyModeFor } from '@/utils/daily';
+import { formatShareCode } from '@/utils/shareCode';
 import { feedback } from '@/utils/feedback';
 import { useGameLaunch, type LaunchIntent } from './launch';
+import { decodeOptions, encodeOptions } from './shareCode';
 import type { GameEngine, GameOptions } from './types';
 
 export interface RunResult {
@@ -51,6 +55,8 @@ export interface NewGameParams<O extends GameOptions> {
   restart?: boolean;
   /** Switching variant (e.g. Sudoku mode): resume that variant's save if one exists. */
   resumeIfSaved?: boolean;
+  /** Option suffix from a channel-prefixed share code; overrides `options` with defaults + suffix. */
+  shareOpts?: string;
 }
 
 export interface RunTimerHandle {
@@ -63,6 +69,8 @@ export interface GameSession<S, O extends GameOptions> {
   state: S;
   options: O;
   seedCode: string;
+  /** Shareable channel-prefixed code for this exact board, e.g. `03-WMT7` or `11-K9P2-9M`. */
+  shareCode: string;
   daily: boolean;
   moves: number;
   score: number;
@@ -137,6 +145,19 @@ function slotFor<S, O extends GameOptions>(engine: GameEngine<S, O>, options: O)
   return slotKey(engine.id, engine.variantOf?.(options));
 }
 
+export function shareCodeFor<S, O extends GameOptions>(engine: GameEngine<S, O>, options: O, seedCode: string): string {
+  return formatShareCode(getGame(engine.id).channel, seedCode, encodeOptions(engine, options));
+}
+
+/** Today's Daily Tape options: game defaults + the date's daily mode (identical on every device). */
+function dailyOptions<S, O extends GameOptions>(engine: GameEngine<S, O>): O {
+  return resolveOptions(engine, dailyModeFor(engine.id).options);
+}
+
+function sharedOptions<S, O extends GameOptions>(engine: GameEngine<S, O>, suffix: string): O {
+  return resolveOptions(engine, decodeOptions(engine, suffix) as Partial<GameOptions> | null);
+}
+
 function saltFor(engineId: string, options: GameOptions): string {
   const opts = Object.keys(options)
     .sort()
@@ -189,8 +210,8 @@ function initialSession<S, O extends GameOptions>(engine: GameEngine<S, O>, inte
     if (resumed) return resumed;
     return { data: deal(engine, options, randomSeedCode(), false, 0), seconds: 0 };
   }
-  const options = resolveOptions(engine, lastOptions, intent.options);
   if (intent.daily) {
+    const options = dailyOptions(engine);
     const today = dailySeedCode();
     const existing = readSave(slotFor(engine, options));
     if (existing?.daily && existing.seedCode === today) {
@@ -199,6 +220,7 @@ function initialSession<S, O extends GameOptions>(engine: GameEngine<S, O>, inte
     }
     return { data: deal(engine, options, today, true, 0), seconds: 0 };
   }
+  const options = intent.shareOpts !== undefined ? sharedOptions(engine, intent.shareOpts) : resolveOptions(engine, lastOptions, intent.options);
   return { data: deal(engine, options, intent.seedCode ?? randomSeedCode(), false, 0), seconds: 0 };
 }
 
@@ -235,6 +257,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
       seconds: timer.get(),
       counted: d.counted,
       updatedAt: Date.now(),
+      shareCode: shareCodeFor(engine, d.options, d.seedCode),
     });
   }, [engine, timer]);
 
@@ -298,6 +321,8 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
         seedCode: d.seedCode,
         daily: d.daily,
         metrics: final.metrics,
+        shareCode: shareCodeFor(engine, d.options, d.seedCode),
+        dailyMode: d.daily ? dailyModeFor(engine.id).label : undefined,
       });
       clearSave(d.slot);
       feedback(outcome.isNewHighScore ? 'highscore' : cleared ? 'win' : 'clear');
@@ -346,7 +371,12 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
       const d = dataRef.current;
       if (!d) return;
       flushActivity();
-      const options = resolveOptions(engine, d.options, params.options as GameOptions | undefined);
+      const isDaily = !params.restart && Boolean(params.daily);
+      const options = isDaily
+        ? dailyOptions(engine)
+        : params.shareOpts !== undefined
+          ? sharedOptions(engine, params.shareOpts)
+          : resolveOptions(engine, d.options, params.options as GameOptions | undefined);
       if (params.resumeIfSaved) {
         persistNow();
         const resumed = fromSave(engine, readSave(slotFor(engine, options)), d.dealKey + 1);
@@ -360,13 +390,14 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
       } else if (!d.result) {
         clearSave(d.slot); // abandoning the current run
       }
-      const seedCode = params.restart ? d.seedCode : params.daily ? dailySeedCode() : params.seedCode ?? randomSeedCode();
-      const daily = params.restart ? d.daily : Boolean(params.daily);
+      const seedCode = params.restart ? d.seedCode : isDaily ? dailySeedCode() : params.seedCode ?? randomSeedCode();
+      const daily = params.restart ? d.daily : isDaily;
       const next = deal(engine, options, seedCode, daily, d.dealKey + 1);
       clearSave(next.slot);
       timer.reset(0, false);
       commit(next);
-      arcade().setLastOptions(engine.id, options);
+      // The Daily Tape's mode is the day's pick, not a preference — keep the player's own options.
+      if (!daily) arcade().setLastOptions(engine.id, options);
       feedback('deal');
     },
     [engine, timer, commit, persistNow, flushActivity],
@@ -382,6 +413,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
     state: d.state,
     options: d.options,
     seedCode: d.seedCode,
+    shareCode: shareCodeFor(engine, d.options, d.seedCode),
     daily: d.daily,
     moves: d.moves,
     score: engine.score(d.state),

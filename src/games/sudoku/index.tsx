@@ -32,12 +32,12 @@ function readPrefs(): Prefs {
 function FrameFallback() {
   return (
     <svg viewBox="0 0 200 200" className="h-full w-full" preserveAspectRatio="none">
-      <rect x="2" y="2" width="196" height="196" rx="8" fill="#fffdf7" stroke="#cfd6e3" strokeWidth="2" />
+      <rect x="2" y="2" width="196" height="196" rx="8" strokeWidth="2" style={{ fill: 'rgb(var(--g-surface))', stroke: 'rgb(var(--g-line))' }} />
       {Array.from({ length: 9 }, (_, i) => (
-        <circle key={i} cx={20 + i * 20} cy="7" r="2.6" fill="#f6f2e8" stroke="#8792a6" strokeWidth="1" />
+        <circle key={i} cx={20 + i * 20} cy="7" r="2.6" strokeWidth="1" style={{ fill: 'rgb(var(--g-bg))', stroke: 'rgb(var(--g-muted))' }} />
       ))}
-      <path d="M176 182c6-6 10-2 14-8" stroke="#e86f51" strokeWidth="1.6" fill="none" strokeLinecap="round" />
-      <path d="M10 186l8-8M14 190l8-8" stroke="#3d6bd8" strokeWidth="1.2" strokeLinecap="round" opacity="0.6" />
+      <path d="M176 182c6-6 10-2 14-8" strokeWidth="1.6" fill="none" strokeLinecap="round" style={{ stroke: 'rgb(var(--g-accent-2))' }} />
+      <path d="M10 186l8-8M14 190l8-8" strokeWidth="1.2" strokeLinecap="round" opacity="0.6" style={{ stroke: 'rgb(var(--g-accent))' }} />
     </svg>
   );
 }
@@ -159,7 +159,7 @@ export default function PocketSudoku() {
               { id: 'notes', label: notesMode ? 'Notes on' : 'Notes', icon: 'pencil', onClick: () => setNotesMode((m) => !m), active: notesMode },
               { id: 'erase', label: 'Erase', icon: 'eraser', onClick: erase, disabled: selected === null },
             ]
-          : [{ id: 'doodles', label: prefs.doodles ? 'Doodles' : '1–6', icon: 'sparkle', onClick: () => updatePrefs({ doodles: !prefs.doodles }), active: prefs.doodles }]
+          : [{ id: 'doodles', label: prefs.doodles ? 'Patterns' : '1–6', icon: 'sparkle', onClick: () => updatePrefs({ doodles: !prefs.doodles }), active: prefs.doodles }]
       }
       topSlot={
         <div className="flex items-center gap-2">
@@ -277,7 +277,9 @@ export default function PocketSudoku() {
                 })}
               </div>
             ) : (
-              <p className="text-center font-serif text-sm italic text-game-muted">Tap a square to cycle through what fits · tap again to change it</p>
+              <p className="px-4 text-center font-serif text-sm italic text-game-muted">
+                Tap a square: best fits first, then every {prefs.doodles ? 'doodle' : 'number'}, then blank · it stays until you tap again
+              </p>
             )}
           </>
         )}

@@ -8,17 +8,18 @@ bests and which games you actually play the most.
 | Tape | Game | One-tap move |
 | --- | --- | --- |
 | CH 03 | **Spider Solitaire** (1 or 2 suits) | tap a card, its run auto-moves |
-| CH 04 | **Café & Fizz Sort** | tap a tumbler, Smart Pour picks the glass |
+| CH 04 | **Cafe Fizz** | tap a tumbler, Smart Pour picks the glass |
 | CH 05 | **Zen Tile Match** | tap a tile, it slides onto the 7-slot tray |
 | CH 06 | **TriPeaks Solitaire** | tap any card ±1 from the pile |
-| CH 07 | **Arrow Tap-Away** | tap an arrow, it zips off and reveals a sketch |
-| CH 08 | **Symbol Stack Sort** | tap a tube, the top stamp hops to its match |
+| CH 07 | **Arrow Tap-Away** (bars, L and zig-zag blocks) | tap a block, the whole piece slides off and reveals a sketch |
+| CH 08 | **Bento Blocks** (Endless 8×8 / Bento Puzzle) | tap a piece, tap the box — it snaps into the smartest spot |
 | CH 09 | **Pop Them!** | tap a cluster to pop it |
 | CH 10 | **Ten Crush** | tap a digit and its only partner auto-pairs |
 | CH 11 | **Pocket Sudoku** (Chill 6×6 / Classic 9×9) | tap a cell to cycle through what fits |
 
-Every game has free Undo, Hints, autosave/resume, a shareable 4-character seed code,
-a shared **Daily Tape**, and a victory screen comparing you to your personal best.
+Every game has free Undo, Hints, autosave/resume, Dark Mode, a shareable seed code (`03-WMT7`:
+channel + seed — type it on the VCR's SEED key and that tape loads straight into the board),
+a shared **Daily Tape** per day (tracked in the 🔥 Daily hub), and a victory screen comparing you to your personal best.
 
 ## Run it
 
@@ -36,10 +37,23 @@ npm run preview    # serve the production build (offline mode works here)
 
 Requires Node 16.14+ (Node 20 LTS recommended).
 
-## Put it on a phone
-`dist/` is a static site that works from any sub-path, so you can deploy it on GitHub Pages,
-Netlify, Vercel or Cloudflare Pages. Open it once on the phone, then **Share → Add to Home Screen**.
-It launches full-screen and runs fully offline after that first visit.
+## Test it on an iPad / phone
+- **Same Wi-Fi (quickest):** `npm run dev:host`, then open the `Network:` URL it prints (e.g. `http://192.168.1.20:5173`) in Safari on the iPad.
+- **Debug over the cable:** iPad Settings → Apps → Safari → Advanced → Web Inspector on, plug into the Mac, then Mac Safari → Develop → *(your iPad)* → the page.
+- Over plain `http://` on the LAN, iOS disables the service worker, clipboard and Share sheet (copy/share fall back to showing the text). For the full installable offline app, use the GitHub Pages URL (below).
+
+## Put it on a phone or iPad
+Every push to `main` builds, tests and publishes the arcade to GitHub Pages
+(`.github/workflows/deploy-pages.yml`):
+
+**https://topher-christopher.github.io/strawberry-electric/**
+
+Open it once in Safari, then **Share → Add to Home Screen**. It launches full-screen and runs fully
+offline after that first visit; new versions arrive the next time it's opened online.
+One-time setup: **Settings → Pages → Source: GitHub Actions**.
+The repo is public, so the site is too — including any art dropped into `public/assets/`.
+
+`dist/` is a plain static site that works from any sub-path, so Netlify, Vercel or Cloudflare Pages work as well.
 
 ## Add your own art
 Drop images into `public/assets/` using the filenames in
