@@ -1,0 +1,161 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { allArtEntries, type ArtEntry } from '@/config/artManifest';
+import { Sheet } from '@/components/ui/Sheet';
+import { Toggle, Segmented } from '@/components/ui/Controls';
+import { Icon } from '@/components/ui/Icon';
+import { toast } from '@/components/ui/Toast';
+import { useArtStatus } from '@/components/ArtSlot';
+import { useArcadeStore, ARCADE_STORAGE_KEY, type LightingMode } from '@/store/useArcadeStore';
+import { clearAllSaves } from '@/store/saves';
+import { cx } from '@/utils/format';
+
+export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const settings = useArcadeStore((s) => s.settings);
+  const setSetting = useArcadeStore((s) => s.setSetting);
+  const resetAllStats = useArcadeStore((s) => s.resetAllStats);
+  const importData = useArcadeStore((s) => s.importData);
+  const [checklistOpen, setChecklistOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const exportData = () => {
+    const raw = localStorage.getItem(ARCADE_STORAGE_KEY) ?? '{}';
+    const blob = new Blob([raw], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `strawberry-electric-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast('Backup saved', { icon: 'download', tone: 'success' });
+  };
+
+  const onImport = async (file: File | undefined) => {
+    if (!file) return;
+    const ok = importData(await file.text());
+    toast(ok ? 'Stats restored from backup' : "That file isn't a Strawberry Electric backup", { tone: ok ? 'success' : 'warn' });
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} tall title={<span className="flex items-center gap-2"><Icon name="sliders" /> Settings</span>}>
+      <Section title="TV & feel">
+        <div className="py-2">
+          <div className="mb-1.5 text-[15px] font-semibold">Room lighting</div>
+          <Segmented<LightingMode>
+            value={settings.lighting}
+            onChange={(v) => setSetting('lighting', v)}
+            options={[
+              { value: 'late-night', label: '🌙 Late-Night Glow' },
+              { value: 'afternoon', label: '☀️ 90s Afternoon' },
+            ]}
+          />
+        </div>
+        <Toggle checked={settings.muted} onChange={(v) => setSetting('muted', v)} label="TV Mode (mute sound effects)" description="On by default so nothing talks over your show or audiobook." />
+        <Toggle checked={settings.haptics} onChange={(v) => setSetting('haptics', v)} label="Haptic taps" description="Tiny vibrations on supported phones." />
+        <Toggle checked={settings.reduceMotion} onChange={(v) => setSetting('reduceMotion', v)} label="Reduce motion" description="Calms the screensaver, confetti and slides." />
+      </Section>
+
+      <Section title="Room & art">
+        <Toggle checked={settings.unlockAllDecor} onChange={(v) => setSetting('unlockAllDecor', v)} label="Unlock all decor" description="Skip the collecting and decorate freely." />
+        <Toggle checked={settings.showArtFilenames} onChange={(v) => setSetting('showArtFilenames', v)} label="Show art slot filenames" description="Corner badges name the PNG that replaces each placeholder." />
+        <button type="button" onClick={() => setChecklistOpen((o) => !o)} className="flex min-h-[52px] w-full items-center justify-between py-2 text-left">
+          <span>
+            <span className="block text-[15px] font-semibold">Art slot checklist</span>
+            <span className="block text-xs opacity-65">Every drop-in image, its filename, aspect ratio and status.</span>
+          </span>
+          <Icon name="back" className={cx('transition-transform', checklistOpen ? 'rotate-90' : '-rotate-90')} />
+        </button>
+        {checklistOpen && <ArtChecklist />}
+      </Section>
+
+      <Section title="Your data">
+        <p className="mb-2 text-xs leading-snug opacity-65">Everything lives on this device only. Export a backup before clearing browser data or switching phones.</p>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={exportData} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-room-ink/10 font-semibold active:translate-y-px">
+            <Icon name="download" size={18} /> Export
+          </button>
+          <button type="button" onClick={() => fileRef.current?.click()} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-room-ink/10 font-semibold active:translate-y-px">
+            <Icon name="upload" size={18} /> Import
+          </button>
+          <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onImport(e.target.files?.[0])} />
+        </div>
+        {confirmReset ? (
+          <div className="mt-2 rounded-xl bg-red-500/10 p-3 ring-1 ring-red-500/40">
+            <p className="text-sm font-semibold">Erase all stats, high scores, unlocks and saved boards? This can't be undone.</p>
+            <div className="mt-2 flex gap-2">
+              <button type="button" onClick={() => setConfirmReset(false)} className="h-11 flex-1 rounded-xl bg-room-ink/10 font-semibold">
+                Keep them
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resetAllStats();
+                  clearAllSaves();
+                  setConfirmReset(false);
+                  toast('Fresh start — all stats cleared', { icon: 'trash' });
+                }}
+                className="h-11 flex-1 rounded-xl bg-red-500 font-semibold text-white"
+              >
+                Erase everything
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setConfirmReset(true)} className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl font-semibold text-red-500 ring-1 ring-red-500/40 active:translate-y-px">
+            <Icon name="trash" size={18} /> Reset all stats
+          </button>
+        )}
+      </Section>
+
+      <p className="pb-4 pt-2 text-center font-crt text-sm tracking-widest text-room-muted">STRAWBERRY ELECTRIC · v{__APP_VERSION__} · PHASE 1</p>
+    </Sheet>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mb-4">
+      <h3 className="mb-1 text-xs font-bold uppercase tracking-[0.2em] text-room-muted">{title}</h3>
+      <div className="divide-y divide-room-line/50 rounded-2xl bg-room-ink/5 px-4 ring-1 ring-room-line/50">{children}</div>
+    </section>
+  );
+}
+
+function ArtChecklist() {
+  const entries = allArtEntries();
+  const groups = entries.reduce<Record<string, ArtEntry[]>>((acc, e) => {
+    (acc[e.group] ??= []).push(e);
+    return acc;
+  }, {});
+  return (
+    <div className="space-y-3 py-3">
+      <p className="text-xs leading-snug opacity-70">
+        Drop PNGs into <code className="rounded bg-black/20 px-1">public/</code> at the paths below, then rebuild/redeploy. Green = your art is live.
+      </p>
+      {Object.entries(groups).map(([group, list]) => (
+        <div key={group}>
+          <div className="mb-1 text-[11px] font-bold uppercase tracking-wider opacity-70">{group}</div>
+          <ul className="space-y-1">
+            {list.map((e) => (
+              <ChecklistRow key={e.id} entry={e} />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ChecklistRow({ entry }: { entry: ArtEntry }) {
+  const status = useArtStatus(entry);
+  return (
+    <li className="flex items-center gap-2 rounded-lg bg-black/10 px-2 py-1.5">
+      <span className={cx('h-2.5 w-2.5 shrink-0 rounded-full', status === 'ok' ? 'bg-emerald-400' : status === 'loading' ? 'bg-amber-300' : 'bg-room-muted/50')} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-semibold">{entry.label}</span>
+        <span className="block truncate font-mono text-[10px] opacity-70">public/{entry.path}</span>
+      </span>
+      <span className="shrink-0 rounded bg-black/20 px-1.5 font-mono text-[10px]">{entry.aspect}</span>
+    </li>
+  );
+}

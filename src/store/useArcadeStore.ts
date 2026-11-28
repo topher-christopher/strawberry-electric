@@ -1,0 +1,418 @@
+/**
+ * Arcade store — everything that persists between sessions except in-progress
+ * boards (those live in `saves.ts` so analytics don't get rewritten every move).
+ *
+ * Persisted to localStorage under `strawberry-electric:arcade`.
+ */
+import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
+import { GAME_IDS, type GameId } from '@/config/gameIds';
+import type { PosterId, TopperId } from '@/config/artManifest';
+import type { ProgressSummary } from '@/config/decorCatalog';
+import { dayKey } from '@/utils/seededRandom';
+
+/* ------------------------------------------------------------------ */
+/* Types                                                               */
+/* ------------------------------------------------------------------ */
+
+export type MetricFormat = 'int' | 'time';
+export type MetricDirection = 'higher' | 'lower';
+
+/** A game-specific personal-best metric reported at the end of a run. */
+export interface MetricReport {
+  key: string;
+  label: string;
+  value: number;
+  better: MetricDirection;
+  format: MetricFormat;
+}
+
+export interface BestMetric extends Omit<MetricReport, 'key'> {
+  at: number;
+}
+
+export interface RunRecord {
+  score: number;
+  moves: number;
+  seconds: number;
+  cleared: boolean;
+  at: number;
+  isNewHighScore: boolean;
+  seedCode: string;
+  daily: boolean;
+}
+
+export interface GameStats {
+  /** Times the game was opened from the room. */
+  launches: number;
+  /** Deals actually started (first move made). Drives "Most Played". */
+  timesPlayed: number;
+  timesCleared: number;
+  totalMoves: number;
+  totalSecondsPlayed: number;
+  highScore: number;
+  bestMetrics: Record<string, BestMetric>;
+  /** Newest first, capped at RECENT_RUNS_CAP. */
+  recentRuns: RunRecord[];
+  lastPlayedAt: number | null;
+  clearStreak: number;
+  bestClearStreak: number;
+  /** Last options picked in the New Deal sheet (difficulty, mode…). */
+  lastOptions: Record<string, string> | null;
+}
+
+export type LightingMode = 'late-night' | 'afternoon';
+
+export interface Settings {
+  lighting: LightingMode;
+  /** TV Mode — all SFX muted (default on). */
+  muted: boolean;
+  haptics: boolean;
+  showArtFilenames: boolean;
+  unlockAllDecor: boolean;
+  reduceMotion: boolean;
+}
+
+export interface DecorState {
+  posterLeft: PosterId;
+  posterRight: PosterId;
+  topper: TopperId | null;
+}
+
+export interface RunReport {
+  score: number;
+  moves: number;
+  seconds: number;
+  cleared: boolean;
+  seedCode: string;
+  daily: boolean;
+  metrics: MetricReport[];
+}
+
+export interface RunOutcome {
+  isNewHighScore: boolean;
+  previousHighScore: number;
+  improvedMetrics: string[];
+  previousMetrics: Record<string, BestMetric>;
+  recentRuns: RunRecord[];
+  stats: GameStats;
+}
+
+interface ArcadeData {
+  schemaVersion: number;
+  stats: Record<GameId, GameStats>;
+  settings: Settings;
+  decor: DecorState;
+  newHighScoreCount: number;
+  days: { last: string | null; streak: number; best: number };
+  /** dayKey → games whose Daily Tape was cleared that day (last 14 days kept). */
+  dailyCleared: Record<string, GameId[]>;
+  seenHowTo: GameId[];
+  seenUnlocks: string[];
+  selectedGameId: GameId | null;
+  lastPlayedGameId: GameId | null;
+}
+
+interface ArcadeActions {
+  registerLaunch: (id: GameId) => void;
+  registerPlay: (id: GameId) => void;
+  addActivity: (id: GameId, moves: number, seconds: number) => void;
+  recordRun: (id: GameId, report: RunReport) => RunOutcome;
+  setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+  setDecor: (patch: Partial<DecorState>) => void;
+  setLastOptions: (id: GameId, options: Record<string, string>) => void;
+  selectGame: (id: GameId | null) => void;
+  markHowToSeen: (id: GameId) => void;
+  markUnlocksSeen: (ids: string[]) => void;
+  resetAllStats: () => void;
+  importData: (raw: unknown) => boolean;
+}
+
+export type ArcadeState = ArcadeData & ArcadeActions;
+
+/* ------------------------------------------------------------------ */
+/* Defaults                                                            */
+/* ------------------------------------------------------------------ */
+
+export const RECENT_RUNS_CAP = 10;
+const SCHEMA_VERSION = 1;
+export const ARCADE_STORAGE_KEY = 'strawberry-electric:arcade';
+
+export function emptyStats(): GameStats {
+  return {
+    launches: 0,
+    timesPlayed: 0,
+    timesCleared: 0,
+    totalMoves: 0,
+    totalSecondsPlayed: 0,
+    highScore: 0,
+    bestMetrics: {},
+    recentRuns: [],
+    lastPlayedAt: null,
+    clearStreak: 0,
+    bestClearStreak: 0,
+    lastOptions: null,
+  };
+}
+
+function defaultData(): ArcadeData {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    stats: Object.fromEntries(GAME_IDS.map((id) => [id, emptyStats()])) as Record<GameId, GameStats>,
+    settings: {
+      lighting: 'late-night',
+      muted: true,
+      haptics: true,
+      showArtFilenames: false,
+      unlockAllDecor: false,
+      reduceMotion: false,
+    },
+    decor: { posterLeft: 'poster-left-1', posterRight: 'poster-right-1', topper: null },
+    newHighScoreCount: 0,
+    days: { last: null, streak: 0, best: 0 },
+    dailyCleared: {},
+    seenHowTo: [],
+    seenUnlocks: [],
+    selectedGameId: null,
+    lastPlayedGameId: null,
+  };
+}
+
+/** Deep-ish merge so stats for newly added games/settings always get defaults. */
+function hydrate(persisted: Partial<ArcadeData> | undefined): ArcadeData {
+  const base = defaultData();
+  if (!persisted || typeof persisted !== 'object') return base;
+  const stats = { ...base.stats };
+  for (const id of GAME_IDS) {
+    const p = persisted.stats?.[id];
+    if (p) stats[id] = { ...emptyStats(), ...p, bestMetrics: { ...(p.bestMetrics ?? {}) }, recentRuns: [...(p.recentRuns ?? [])] };
+  }
+  return {
+    ...base,
+    ...persisted,
+    schemaVersion: SCHEMA_VERSION,
+    stats,
+    settings: { ...base.settings, ...(persisted.settings ?? {}) },
+    decor: { ...base.decor, ...(persisted.decor ?? {}) },
+    days: { ...base.days, ...(persisted.days ?? {}) },
+    dailyCleared: { ...(persisted.dailyCleared ?? {}) },
+    seenHowTo: [...(persisted.seenHowTo ?? [])],
+    seenUnlocks: [...(persisted.seenUnlocks ?? [])],
+  };
+}
+
+function previousDayKey(today: string): string {
+  const [y, m, d] = today.split('-').map(Number);
+  return dayKey(new Date(y, m - 1, d - 1));
+}
+
+function touchDay(days: ArcadeData['days']): ArcadeData['days'] {
+  const today = dayKey();
+  if (days.last === today) return days;
+  const streak = days.last === previousDayKey(today) ? days.streak + 1 : 1;
+  return { last: today, streak, best: Math.max(days.best, streak) };
+}
+
+function isBetter(value: number, prev: BestMetric | undefined, better: MetricDirection): boolean {
+  if (!prev) return true;
+  return better === 'higher' ? value > prev.value : value < prev.value;
+}
+
+/* ------------------------------------------------------------------ */
+/* Store                                                               */
+/* ------------------------------------------------------------------ */
+
+export const useArcadeStore = create<ArcadeState>()(
+  persist(
+    (set, get) => ({
+      ...defaultData(),
+
+      registerLaunch: (id) =>
+        set((s) => ({
+          lastPlayedGameId: id,
+          selectedGameId: id,
+          stats: { ...s.stats, [id]: { ...s.stats[id], launches: s.stats[id].launches + 1, lastPlayedAt: Date.now() } },
+        })),
+
+      registerPlay: (id) =>
+        set((s) => ({
+          days: touchDay(s.days),
+          lastPlayedGameId: id,
+          stats: { ...s.stats, [id]: { ...s.stats[id], timesPlayed: s.stats[id].timesPlayed + 1, lastPlayedAt: Date.now() } },
+        })),
+
+      addActivity: (id, moves, seconds) => {
+        if (moves <= 0 && seconds <= 0) return;
+        set((s) => ({
+          stats: {
+            ...s.stats,
+            [id]: {
+              ...s.stats[id],
+              totalMoves: s.stats[id].totalMoves + Math.max(0, moves),
+              totalSecondsPlayed: s.stats[id].totalSecondsPlayed + Math.max(0, seconds),
+            },
+          },
+        }));
+      },
+
+      recordRun: (id, report) => {
+        const s = get();
+        const prev = s.stats[id];
+        const score = Math.max(0, Math.round(report.score));
+        const isNewHighScore = score > prev.highScore;
+        const bestMetrics = { ...prev.bestMetrics };
+        const improvedMetrics: string[] = [];
+        for (const m of report.metrics) {
+          if (isBetter(m.value, bestMetrics[m.key], m.better)) {
+            if (bestMetrics[m.key]) improvedMetrics.push(m.key);
+            bestMetrics[m.key] = { label: m.label, value: m.value, better: m.better, format: m.format, at: Date.now() };
+          }
+        }
+        const run: RunRecord = {
+          score,
+          moves: report.moves,
+          seconds: Math.round(report.seconds),
+          cleared: report.cleared,
+          at: Date.now(),
+          isNewHighScore,
+          seedCode: report.seedCode,
+          daily: report.daily,
+        };
+        const clearStreak = report.cleared ? prev.clearStreak + 1 : 0;
+        const stats: GameStats = {
+          ...prev,
+          timesCleared: prev.timesCleared + (report.cleared ? 1 : 0),
+          highScore: Math.max(prev.highScore, score),
+          bestMetrics,
+          recentRuns: [run, ...prev.recentRuns].slice(0, RECENT_RUNS_CAP),
+          clearStreak,
+          bestClearStreak: Math.max(prev.bestClearStreak, clearStreak),
+          lastPlayedAt: Date.now(),
+        };
+
+        let dailyCleared = s.dailyCleared;
+        if (report.daily && report.cleared) {
+          const today = dayKey();
+          const keep = Object.keys(dailyCleared).sort().slice(-13);
+          dailyCleared = Object.fromEntries(keep.map((k) => [k, dailyCleared[k]]));
+          dailyCleared[today] = Array.from(new Set([...(dailyCleared[today] ?? []), id]));
+        }
+
+        set({
+          stats: { ...s.stats, [id]: stats },
+          newHighScoreCount: s.newHighScoreCount + (isNewHighScore ? 1 : 0),
+          days: touchDay(s.days),
+          dailyCleared,
+        });
+
+        return {
+          isNewHighScore,
+          previousHighScore: prev.highScore,
+          improvedMetrics,
+          previousMetrics: prev.bestMetrics,
+          recentRuns: stats.recentRuns,
+          stats,
+        };
+      },
+
+      setSetting: (key, value) => set((s) => ({ settings: { ...s.settings, [key]: value } })),
+
+      setDecor: (patch) => set((s) => ({ decor: { ...s.decor, ...patch } })),
+
+      setLastOptions: (id, options) =>
+        set((s) => ({ stats: { ...s.stats, [id]: { ...s.stats[id], lastOptions: { ...options } } } })),
+
+      selectGame: (id) => set({ selectedGameId: id }),
+
+      markHowToSeen: (id) => set((s) => (s.seenHowTo.includes(id) ? s : { seenHowTo: [...s.seenHowTo, id] })),
+
+      markUnlocksSeen: (ids) => set((s) => ({ seenUnlocks: Array.from(new Set([...s.seenUnlocks, ...ids])) })),
+
+      resetAllStats: () =>
+        set((s) => {
+          const fresh = defaultData();
+          return { ...fresh, settings: s.settings, decor: fresh.decor };
+        }),
+
+      importData: (raw) => {
+        try {
+          const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          const data = (parsed && typeof parsed === 'object' && 'state' in parsed ? (parsed as { state: unknown }).state : parsed) as Partial<ArcadeData>;
+          if (!data || typeof data !== 'object' || !data.stats) return false;
+          set(hydrate(data));
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    }),
+    {
+      name: ARCADE_STORAGE_KEY,
+      version: SCHEMA_VERSION,
+      storage: createJSONStorage(() => localStorage),
+      partialize: (s): ArcadeData => ({
+        schemaVersion: s.schemaVersion,
+        stats: s.stats,
+        settings: s.settings,
+        decor: s.decor,
+        newHighScoreCount: s.newHighScoreCount,
+        days: s.days,
+        dailyCleared: s.dailyCleared,
+        seenHowTo: s.seenHowTo,
+        seenUnlocks: s.seenUnlocks,
+        selectedGameId: s.selectedGameId,
+        lastPlayedGameId: s.lastPlayedGameId,
+      }),
+      merge: (persisted, current) => ({ ...current, ...hydrate(persisted as Partial<ArcadeData>) }),
+    },
+  ),
+);
+
+/* ------------------------------------------------------------------ */
+/* Derived selectors                                                   */
+/* ------------------------------------------------------------------ */
+
+export function selectProgress(s: Pick<ArcadeData, 'stats' | 'newHighScoreCount' | 'days'>): ProgressSummary {
+  let totalClears = 0;
+  let totalPlays = 0;
+  let distinctGamesCleared = 0;
+  for (const id of GAME_IDS) {
+    const st = s.stats[id];
+    totalClears += st.timesCleared;
+    totalPlays += st.timesPlayed;
+    if (st.timesCleared > 0) distinctGamesCleared++;
+  }
+  return { totalClears, totalPlays, distinctGamesCleared, newHighScores: s.newHighScoreCount, bestDayStreak: s.days.best };
+}
+
+/** Games ranked Most → Least played (ties broken by time played, then recency). */
+export function rankGames(stats: Record<GameId, GameStats>): GameId[] {
+  return [...GAME_IDS].sort((a, b) => {
+    const A = stats[a];
+    const B = stats[b];
+    return (
+      B.timesPlayed - A.timesPlayed ||
+      B.totalSecondsPlayed - A.totalSecondsPlayed ||
+      (B.lastPlayedAt ?? 0) - (A.lastPlayedAt ?? 0) ||
+      GAME_IDS.indexOf(a) - GAME_IDS.indexOf(b)
+    );
+  });
+}
+
+export function favoriteGame(stats: Record<GameId, GameStats>): GameId | null {
+  const top = rankGames(stats)[0];
+  return stats[top].timesPlayed > 0 ? top : null;
+}
+
+/** Positive = improving. Compares the newest run to the average of the 4 before it. */
+export function improvementTrend(runs: RunRecord[]): number {
+  const last5 = runs.slice(0, 5);
+  if (last5.length < 2) return 0;
+  const [latest, ...rest] = last5;
+  const avg = rest.reduce((sum, r) => sum + r.score, 0) / rest.length;
+  if (avg === 0) return latest.score > 0 ? 1 : 0;
+  return (latest.score - avg) / avg;
+}
+
+/** Non-hook accessor for code outside React (feedback, sessions). */
+export const arcade = () => useArcadeStore.getState();

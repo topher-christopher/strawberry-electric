@@ -25,3 +25,11 @@
 ## Code & Sync Conventions
 - **Framework:** React + TypeScript + Vite + Tailwind CSS.
 - **End-of-Task Rule:** Before finishing any prompt, run `npx tsc --noEmit` and `npm run build` to verify zero errors, and update `STATUS.md` with completed changes and the current folder tree.
+## Architecture Map (Phase 1 as built)
+- **Routing:** `src/app/router.ts` (hash routes `#/` and `#/play/<gameId>`) → `src/app/GameHost.tsx` lazy-loads `src/games/<id>/index.tsx`.
+- **Game contract:** every game = a pure `engine.ts` implementing `GameEngine` (`src/games/types.ts`) + an `index.tsx` view that calls `useGameSession(engine)` and renders inside `<MiniGameShell>`. Never mutate engine state — return new objects so Undo snapshots work. Commit every move with `session.apply(next)`.
+- **Adding a game:** id in `src/config/gameIds.ts` → art in `artManifest.ts` → entry in `gamesRegistry.ts` → `src/games/<id>/` → tests in `src/games/engines.test.ts`.
+- **Persistence:** stats/settings/decor in `src/store/useArcadeStore.ts` (zustand `persist`, key `strawberry-electric:arcade`, bump `SCHEMA_VERSION` + extend `hydrate()` when the shape changes); boards in `src/store/saves.ts` (bump the engine's `saveVersion` when its state shape changes).
+- **Theming:** hub colors are `room-*` Tailwind tokens (CSS variables swapped by `[data-light]` in `src/index.css`); game colors are `game-*` tokens set from each registry theme by `MiniGameShell`.
+- **Art:** `vite.config.ts` builds `virtual:art-files` from `public/assets/`; `<ArtSlot>` only loads files that exist and accepts PNG/WebP/JPG with the manifest's filename.
+- **Tooling:** Node 16 is installed locally, so Vite 4 / Vitest 0.34 / Tailwind 3 are pinned. Run `npm test` for engine tests alongside the End-of-Task Rule.

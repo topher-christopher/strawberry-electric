@@ -1,0 +1,134 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import type { GameMeta } from '@/config/gamesRegistry';
+import { FONT_CLASS } from '@/config/gamesRegistry';
+import type { RunResult } from '@/games/useGameSession';
+import { Confetti } from '@/components/ui/Confetti';
+import { RunBars } from '@/components/ui/RunBars';
+import { Icon } from '@/components/ui/Icon';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { formatMetric, formatNumber, formatTime, cx } from '@/utils/format';
+
+function useCountUp(target: number, enabled: boolean, ms = 900): number {
+  const [value, setValue] = useState(enabled ? 0 : target);
+  useEffect(() => {
+    if (!enabled) {
+      setValue(target);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / ms);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setValue(Math.round(target * eased));
+      if (t < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, enabled, ms]);
+  return value;
+}
+
+interface Props {
+  meta: GameMeta;
+  result: RunResult;
+  onPlayAgain: () => void;
+  onRoom: () => void;
+  onViewBoard: () => void;
+  art?: ReactNode;
+}
+
+export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onViewBoard, art }: Props) {
+  const reduced = useReducedMotion();
+  const score = useCountUp(result.score, !reduced);
+  const { outcome } = result;
+  const headline = outcome.isNewHighScore ? 'New high score!' : result.cleared ? 'Cleared!' : 'Game over';
+  const prevBest = outcome.previousHighScore;
+  const confettiColors = [meta.theme.accent, meta.theme.accent2, '#ffffff', meta.theme.ink, '#ffd166'];
+
+  return createPortal(
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/45 backdrop-blur-[3px] animate-fade-up sm:items-center" role="dialog" aria-modal="true" aria-label={headline}>
+      {(outcome.isNewHighScore || result.cleared) && <Confetti colors={confettiColors} count={outcome.isNewHighScore ? 170 : 90} />}
+      <div className="relative mx-auto w-full max-w-[460px] rounded-t-[28px] bg-game-surface px-5 pb-[max(env(safe-area-inset-bottom),16px)] pt-5 text-game-ink shadow-2xl ring-1 ring-game-line animate-sheet-up sm:rounded-[28px]">
+        <div className="text-center">
+          <div className={cx('text-xs font-bold uppercase tracking-[0.25em] text-game-muted')}>{meta.title}{result.daily ? ' · Daily Tape' : ''}</div>
+          <h2 className={cx('mt-1 text-3xl leading-none', FONT_CLASS[meta.theme.font], outcome.isNewHighScore && 'text-game-accent')}>
+            {outcome.isNewHighScore && <Icon name="sparkle" size={22} className="-mt-1 mr-1 inline" />}
+            {headline}
+          </h2>
+        </div>
+
+        {art && <div className="mx-auto mt-3 w-full max-w-[260px] overflow-hidden rounded-2xl ring-1 ring-game-line">{art}</div>}
+
+        <div className="mt-4 flex items-end justify-between gap-4 rounded-2xl bg-game-bg/80 px-4 py-3 ring-1 ring-game-line">
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-game-muted">Score</div>
+            <div className="font-display text-4xl leading-none tabular-nums">{formatNumber(score)}</div>
+            <div className="mt-1 text-xs font-semibold text-game-muted">
+              {outcome.isNewHighScore
+                ? prevBest > 0
+                  ? `Beat your best by ${formatNumber(result.score - prevBest)}`
+                  : 'First score on the board!'
+                : `Best ${formatNumber(prevBest)} · ${formatNumber(prevBest - result.score + 1)} to beat`}
+            </div>
+          </div>
+          <div className="text-game-accent">
+            <div className="mb-1 text-right text-[10px] font-bold uppercase tracking-wider text-game-muted">Last 5</div>
+            <RunBars runs={outcome.recentRuns} height={40} barClass="bg-game-accent" />
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <Stat label="Time" value={formatTime(result.seconds)} />
+          <Stat label="Moves" value={formatNumber(result.moves)} />
+          <Stat label="Clears" value={formatNumber(outcome.stats.timesCleared)} />
+        </div>
+
+        {result.metrics.length > 0 && (
+          <ul className="mt-3 space-y-1">
+            {result.metrics.map((m) => {
+              const improved = outcome.improvedMetrics.includes(m.key) || !outcome.previousMetrics[m.key];
+              const best = outcome.stats.bestMetrics[m.key];
+              return (
+                <li key={m.key} className="flex items-center justify-between rounded-xl px-3 py-1.5 text-sm ring-1 ring-game-line">
+                  <span className="font-semibold">{m.label}</span>
+                  <span className="flex items-center gap-2 tabular-nums">
+                    {formatMetric(m.value, m.format)}
+                    {improved ? (
+                      <span className="rounded-full bg-game-accent px-2 py-0.5 text-[10px] font-bold uppercase text-game-onAccent">New best</span>
+                    ) : (
+                      best && <span className="text-xs text-game-muted">best {formatMetric(best.value, best.format)}</span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        <div className="mt-4 flex gap-2">
+          <button type="button" onClick={onRoom} className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-game-bg ring-1 ring-game-line active:translate-y-px" aria-label="Back to room">
+            <Icon name="home" />
+          </button>
+          <button type="button" onClick={onViewBoard} className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-game-bg ring-1 ring-game-line active:translate-y-px" aria-label="View the final board">
+            <Icon name="grid" />
+          </button>
+          <button type="button" onClick={onPlayAgain} className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-game-accent text-lg font-bold text-game-onAccent shadow-key active:translate-y-px">
+            <Icon name="play" /> Play again
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-game-bg/70 py-2 ring-1 ring-game-line">
+      <div className="text-[10px] font-bold uppercase tracking-wider text-game-muted">{label}</div>
+      <div className="text-lg font-bold tabular-nums">{value}</div>
+    </div>
+  );
+}
