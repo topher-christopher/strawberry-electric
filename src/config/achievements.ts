@@ -34,6 +34,9 @@ export const TROPHIES: Trophy[] = [
   { id: 'daily-sweep', name: 'Perfect Day', desc: `Play all ${GAME_IDS.length} Daily Tapes in one day`, emoji: '🌈', target: GAME_IDS.length, current: (c) => c.dailyBestDay },
   { id: 'records-5', name: 'Record Breaker', desc: 'Set 5 new high scores', emoji: '⭐', target: 5, current: (c) => c.progress.newHighScores },
   { id: 'records-25', name: 'Unbeatable', desc: 'Set 25 new high scores', emoji: '👑', target: 25, current: (c) => c.progress.newHighScores },
+  { id: 'solo-1', name: 'Figured It Out', desc: 'Clear a tape without a single hint', emoji: '🧠', target: 1, current: (c) => c.progress.hintFreeClears },
+  { id: 'solo-25', name: 'No Peeking', desc: '25 clears with no hints', emoji: '🙈', target: 25, current: (c) => c.progress.hintFreeClears },
+  { id: 'solo-all', name: 'Big Brain', desc: `A hint-free clear on all ${GAME_IDS.length} tapes`, emoji: '🎓', target: GAME_IDS.length, current: (c) => c.progress.hintFreeGames },
   { id: 'bento-combo', name: 'Bento Master', desc: 'Hit a ×4 combo in Bento Blocks', emoji: '🍱', target: 4, current: (c) => c.bestCombo },
 ];
 

@@ -4,12 +4,15 @@
  *
  * Persisted to localStorage under `strawberry-electric:arcade`.
  */
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { GAME_IDS, isGameId, type GameId } from '@/config/gameIds';
-import type { PosterId, TopperId } from '@/config/artManifest';
-import type { ProgressSummary } from '@/config/decorCatalog';
+import { POSTER_IDS, TOPPER_IDS, type PosterId, type TopperId } from '@/config/artManifest';
+import { WALL_STRINGS, isHolidaySeason, type DecorState, type ProgressSummary } from '@/config/decorCatalog';
 import { dayKey } from '@/utils/seededRandom';
+
+export type { DecorState } from '@/config/decorCatalog';
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -42,6 +45,8 @@ export interface RunRecord {
   daily: boolean;
   /** Shareable channel-prefixed code, e.g. `03-WMT7` (v1.1+). */
   shareCode?: string;
+  /** Hints used during the run (v1.2+; missing on older runs). */
+  hints?: number;
 }
 
 /** Today's best Daily Tape result for one game (Daily hub + Daily receipt). */
@@ -53,6 +58,10 @@ export interface DailyEntry {
   /** Daily mode label, e.g. `9×9 Classic`. */
   mode: string;
   at: number;
+  /** Hints used on the run behind `score` (v1.2+). */
+  hints?: number;
+  /** A daily run that day was cleared without any hints. */
+  hintFree?: boolean;
 }
 
 export interface GameStats {
@@ -70,6 +79,10 @@ export interface GameStats {
   lastPlayedAt: number | null;
   clearStreak: number;
   bestClearStreak: number;
+  /** Clears finished without a single hint (v1.2+). */
+  hintFreeClears: number;
+  /** Lifetime hints used (v1.2+). */
+  totalHints: number;
   /** Last options picked in the New Deal sheet (difficulty, mode…). */
   lastOptions: Record<string, string> | null;
 }
@@ -88,12 +101,6 @@ export interface Settings {
   gameDark: boolean;
 }
 
-export interface DecorState {
-  posterLeft: PosterId;
-  posterRight: PosterId;
-  topper: TopperId | null;
-}
-
 export interface RunReport {
   score: number;
   moves: number;
@@ -102,6 +109,8 @@ export interface RunReport {
   seedCode: string;
   daily: boolean;
   metrics: MetricReport[];
+  /** Hints used during the run. */
+  hints: number;
   shareCode?: string;
   /** Daily mode label when `daily` is true. */
   dailyMode?: string;
@@ -157,8 +166,11 @@ export type ArcadeState = ArcadeData & ArcadeActions;
 /* ------------------------------------------------------------------ */
 
 export const RECENT_RUNS_CAP = 10;
-/** v2 (v1.1): gameDark setting, dailyScores, cans topper default, Stamps → Bento Blocks. */
-const SCHEMA_VERSION = 2;
+/**
+ * v2 (v1.1): gameDark setting, dailyScores, cans topper default, Stamps → Bento Blocks.
+ * v3 (v1.2): hint stats (hintFreeClears/totalHints, run + daily hints), second poster/topper slots, wall string.
+ */
+const SCHEMA_VERSION = 3;
 const DAYS_KEPT = 14;
 export const ARCADE_STORAGE_KEY = 'strawberry-electric:arcade';
 
@@ -175,7 +187,31 @@ export function emptyStats(): GameStats {
     lastPlayedAt: null,
     clearStreak: 0,
     bestClearStreak: 0,
+    hintFreeClears: 0,
+    totalHints: 0,
     lastOptions: null,
+  };
+}
+
+export function defaultDecor(): DecorState {
+  return { posterLeft: 'poster-left-1', posterRight: 'poster-right-1', posterLeft2: null, posterRight2: null, topper: 'topper-cans', topper2: null, wallString: 'lights' };
+}
+
+/** Keeps only known ids (an unknown id from an import or a removed item becomes empty). */
+function cleanDecor(p: Partial<DecorState> | undefined): DecorState {
+  const base = defaultDecor();
+  if (!p || typeof p !== 'object') return base;
+  const poster = (v: unknown, fallback: PosterId | null): PosterId | null => (v === null ? null : typeof v === 'string' && (POSTER_IDS as readonly string[]).includes(v) ? (v as PosterId) : fallback);
+  const topper = (v: unknown, fallback: TopperId | null): TopperId | null => (v === null ? null : typeof v === 'string' && (TOPPER_IDS as readonly string[]).includes(v) ? (v as TopperId) : fallback);
+  const wallString = WALL_STRINGS.some((w) => w.id === p.wallString) ? (p.wallString as DecorState['wallString']) : base.wallString;
+  return {
+    posterLeft: poster(p.posterLeft, base.posterLeft),
+    posterRight: poster(p.posterRight, base.posterRight),
+    posterLeft2: poster(p.posterLeft2, null),
+    posterRight2: poster(p.posterRight2, null),
+    topper: topper(p.topper, null),
+    topper2: topper(p.topper2, null),
+    wallString,
   };
 }
 
@@ -192,7 +228,7 @@ function defaultData(): ArcadeData {
       reduceMotion: false,
       gameDark: false,
     },
-    decor: { posterLeft: 'poster-left-1', posterRight: 'poster-right-1', topper: 'topper-cans' },
+    decor: defaultDecor(),
     newHighScoreCount: 0,
     days: { last: null, streak: 0, best: 0 },
     dailyCleared: {},
@@ -227,7 +263,7 @@ function hydrate(persisted: Partial<ArcadeData> | undefined): ArcadeData {
     schemaVersion: SCHEMA_VERSION,
     stats,
     settings: { ...base.settings, ...(persisted.settings ?? {}) },
-    decor: { ...base.decor, ...(persisted.decor ?? {}) },
+    decor: cleanDecor({ ...base.decor, ...(persisted.decor ?? {}) }),
     days: { ...base.days, ...(persisted.days ?? {}) },
     dailyCleared,
     dailyScores,
@@ -329,7 +365,9 @@ export const useArcadeStore = create<ArcadeState>()(
           seedCode: report.seedCode,
           daily: report.daily,
           shareCode: report.shareCode,
+          hints: report.hints,
         };
+        const hintFree = report.cleared && report.hints === 0;
         const clearStreak = report.cleared ? prev.clearStreak + 1 : 0;
         const stats: GameStats = {
           ...prev,
@@ -339,6 +377,8 @@ export const useArcadeStore = create<ArcadeState>()(
           recentRuns: [run, ...prev.recentRuns].slice(0, RECENT_RUNS_CAP),
           clearStreak,
           bestClearStreak: Math.max(prev.bestClearStreak, clearStreak),
+          hintFreeClears: prev.hintFreeClears + (hintFree ? 1 : 0),
+          totalHints: prev.totalHints + Math.max(0, report.hints),
           lastPlayedAt: Date.now(),
         };
 
@@ -353,12 +393,15 @@ export const useArcadeStore = create<ArcadeState>()(
           }
           dailyScores = keepRecentDays(dailyScores);
           const prevEntry = dailyScores[today]?.[id];
+          const beatsPrev = !prevEntry || score > prevEntry.score;
           const entry: DailyEntry = {
             score: Math.max(prevEntry?.score ?? 0, score),
             newRecord: Boolean(prevEntry?.newRecord) || isNewHighScore,
             cleared: Boolean(prevEntry?.cleared) || report.cleared,
             mode: report.dailyMode ?? prevEntry?.mode ?? '',
             at: Date.now(),
+            hints: beatsPrev ? report.hints : prevEntry?.hints,
+            hintFree: Boolean(prevEntry?.hintFree) || hintFree,
           };
           dailyScores[today] = { ...(dailyScores[today] ?? {}), [id]: entry };
           if (!prevEntry) {
@@ -447,17 +490,40 @@ export const useArcadeStore = create<ArcadeState>()(
 /* Derived selectors                                                   */
 /* ------------------------------------------------------------------ */
 
-export function selectProgress(s: Pick<ArcadeData, 'stats' | 'newHighScoreCount' | 'days'>): ProgressSummary {
+export function selectProgress(s: Pick<ArcadeData, 'stats' | 'newHighScoreCount' | 'days' | 'dailyStats'>, now = new Date()): ProgressSummary {
   let totalClears = 0;
   let totalPlays = 0;
   let distinctGamesCleared = 0;
+  let hintFreeClears = 0;
+  let hintFreeGames = 0;
   for (const id of GAME_IDS) {
     const st = s.stats[id];
     totalClears += st.timesCleared;
     totalPlays += st.timesPlayed;
+    hintFreeClears += st.hintFreeClears;
     if (st.timesCleared > 0) distinctGamesCleared++;
+    if (st.hintFreeClears > 0) hintFreeGames++;
   }
-  return { totalClears, totalPlays, distinctGamesCleared, newHighScores: s.newHighScoreCount, bestDayStreak: s.days.best };
+  return {
+    totalClears,
+    totalPlays,
+    distinctGamesCleared,
+    newHighScores: s.newHighScoreCount,
+    bestDayStreak: s.days.best,
+    hintFreeClears,
+    hintFreeGames,
+    dailyPlayed: s.dailyStats.played,
+    holidaySeason: isHolidaySeason(now),
+  };
+}
+
+/** React hook: the derived progress summary (unlocks, trophies), memoized on its inputs. */
+export function useProgress(): ProgressSummary {
+  const stats = useArcadeStore((s) => s.stats);
+  const newHighScoreCount = useArcadeStore((s) => s.newHighScoreCount);
+  const days = useArcadeStore((s) => s.days);
+  const dailyStats = useArcadeStore((s) => s.dailyStats);
+  return useMemo(() => selectProgress({ stats, newHighScoreCount, days, dailyStats }), [stats, newHighScoreCount, days, dailyStats]);
 }
 
 /** Games ranked Most → Least played (ties broken by time played, then recency). */

@@ -16,11 +16,17 @@ import { formatShareCode } from '@/utils/shareCode';
 import { feedback } from '@/utils/feedback';
 import { useGameLaunch, type LaunchIntent } from './launch';
 import { decodeOptions, encodeOptions } from './shareCode';
+import { hintBonus, type HintBonus } from './hints';
 import type { GameEngine, GameOptions } from './types';
 
 export interface RunResult {
   cleared: boolean;
+  /** Final score, including the hint bonus. */
   score: number;
+  /** The game's own score before the hint bonus. */
+  baseScore: number;
+  hints: number;
+  hintBonus: HintBonus;
   moves: number;
   seconds: number;
   metrics: MetricReport[];
@@ -42,6 +48,8 @@ interface SessionData<S, O extends GameOptions> {
   state: S;
   history: Snapshot<S>[];
   moves: number;
+  /** Hints revealed this run (Undo never rewinds it). */
+  hints: number;
   counted: boolean;
   result: RunResult | null;
   dealKey: number;
@@ -73,12 +81,16 @@ export interface GameSession<S, O extends GameOptions> {
   shareCode: string;
   daily: boolean;
   moves: number;
+  /** Hints used this run. */
+  hints: number;
   score: number;
   canUndo: boolean;
   result: RunResult | null;
   /** Increments on every new deal / resume — key local UI state on it. */
   dealKey: number;
   apply: (next: S, opts?: { countMove?: boolean }) => void;
+  /** Call whenever the Hint button actually reveals something (before any `apply`). */
+  noteHint: () => void;
   undo: () => void;
   newGame: (params?: NewGameParams<O>) => void;
   timer: RunTimerHandle;
@@ -176,6 +188,7 @@ function deal<S, O extends GameOptions>(engine: GameEngine<S, O>, options: O, se
     state: engine.create(rng, options),
     history: [],
     moves: 0,
+    hints: 0,
     counted: false,
     result: null,
     dealKey,
@@ -194,6 +207,7 @@ function fromSave<S, O extends GameOptions>(engine: GameEngine<S, O>, save: Save
       state: save.state as S,
       history: (save.history ?? []) as Snapshot<S>[],
       moves: save.moves,
+      hints: typeof save.hints === 'number' ? save.hints : 0,
       counted: save.counted,
       result: null,
       dealKey,
@@ -254,6 +268,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
       state: d.state,
       history: d.history.slice(-SAVED_HISTORY_CAP),
       moves: d.moves,
+      hints: d.hints,
       seconds: timer.get(),
       counted: d.counted,
       updatedAt: Date.now(),
@@ -312,10 +327,14 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
       timer.running = false;
       const seconds = timer.get();
       const final = engine.finalize(d.state, { seconds, moves: d.moves, options: d.options, cleared });
+      const baseScore = Math.max(0, Math.round(final.score));
+      const bonus = hintBonus(d.hints, baseScore);
+      const score = baseScore + bonus.points;
       flushActivity();
       const outcome = arcade().recordRun(engine.id, {
-        score: final.score,
+        score,
         moves: d.moves,
+        hints: d.hints,
         seconds,
         cleared,
         seedCode: d.seedCode,
@@ -328,7 +347,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
       feedback(outcome.isNewHighScore ? 'highscore' : cleared ? 'win' : 'clear');
       return {
         ...d,
-        result: { cleared, score: Math.max(0, Math.round(final.score)), moves: d.moves, seconds, metrics: final.metrics, outcome, seedCode: d.seedCode, daily: d.daily },
+        result: { cleared, score, baseScore, hints: d.hints, hintBonus: bonus, moves: d.moves, seconds, metrics: final.metrics, outcome, seedCode: d.seedCode, daily: d.daily },
       };
     },
     [engine, timer, flushActivity],
@@ -356,6 +375,16 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
     },
     [engine, timer, commit, endRun],
   );
+
+  // Asking again for the same board doesn't count twice.
+  const lastHinted = useRef<S | null>(null);
+  const noteHint = useCallback(() => {
+    const d = dataRef.current;
+    if (!d || d.result || lastHinted.current === d.state) return;
+    lastHinted.current = d.state;
+    timer.lastInput = Date.now();
+    commit({ ...d, hints: d.hints + 1 });
+  }, [commit, timer]);
 
   const undo = useCallback(() => {
     const d = dataRef.current;
@@ -416,11 +445,13 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
     shareCode: shareCodeFor(engine, d.options, d.seedCode),
     daily: d.daily,
     moves: d.moves,
+    hints: d.hints,
     score: engine.score(d.state),
     canUndo: d.history.length > 0 && !d.result,
     result: d.result,
     dealKey: d.dealKey,
     apply,
+    noteHint,
     undo,
     newGame,
     timer,

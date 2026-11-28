@@ -14,6 +14,9 @@ import { GAMES } from '@/config/gamesRegistry';
 import { popEngine, popGroup, remainingTiles } from './pop-them/engine';
 import { canPair, pairCells, addRows, type TenCell } from './ten-crush/engine';
 import { sudokuEngine, countSolutions, geometry, cycleCell, cycleOrder, conflicts } from './sudoku/engine';
+import { hintBonus, hintTier } from './hints';
+import { equipPoster, equipTopper, isHolidaySeason, ruleProgress, isUnlocked, type DecorState, type ProgressSummary } from '@/config/decorCatalog';
+import { arcade, defaultDecor, selectProgress } from '@/store/useArcadeStore';
 
 const SEEDS = ['ABCD', 'ZZ99', 'MEOW', 'K7Q2', 'HJKP'];
 
@@ -354,5 +357,52 @@ describe('Share codes & Daily modes', () => {
       expect(dailyModeFor(g.id, day)).toBe(dailyModeFor(g.id, new Date(2026, 10, 27, 22)));
       expect(g.dailyModes).toContain(dailyModeFor(g.id, day));
     }
+  });
+});
+
+describe('Hints & decor', () => {
+  it('rewards hint-free and light-hint runs', () => {
+    expect(hintTier(0)).toBe('free');
+    expect(hintTier(2)).toBe('light');
+    expect(hintTier(3)).toBe('heavy');
+    expect(hintBonus(0, 1000)).toMatchObject({ pct: 25, points: 250 });
+    expect(hintBonus(1, 1000)).toMatchObject({ pct: 10, points: 100 });
+    expect(hintBonus(5, 1000)).toMatchObject({ pct: 0, points: 0 });
+    expect(hintBonus(0, 0).points).toBe(0);
+  });
+
+  it('tracks hint-free clears and daily hints in the store', () => {
+    const before = arcade().stats.sudoku;
+    arcade().recordRun('sudoku', { score: 500, moves: 10, seconds: 60, cleared: true, seedCode: 'ABCD', daily: false, metrics: [], hints: 0 });
+    arcade().recordRun('sudoku', { score: 300, moves: 12, seconds: 80, cleared: true, seedCode: 'ABCE', daily: false, metrics: [], hints: 3 });
+    const after = arcade().stats.sudoku;
+    expect(after.hintFreeClears).toBe(before.hintFreeClears + 1);
+    expect(after.totalHints).toBe(before.totalHints + 3);
+    expect(after.recentRuns[0].hints).toBe(3);
+    const p = selectProgress(arcade(), new Date(2026, 6, 1));
+    expect(p.hintFreeClears).toBeGreaterThanOrEqual(1);
+    expect(p.hintFreeGames).toBeGreaterThanOrEqual(1);
+    expect(p.holidaySeason).toBe(false);
+  });
+
+  it('swaps posters/toppers instead of hanging one twice', () => {
+    const d: DecorState = { ...defaultDecor(), posterLeft2: 'poster-sonic' };
+    expect(equipPoster(d, 'posterLeft', 'poster-sonic')).toEqual({ posterLeft: 'poster-sonic', posterLeft2: 'poster-left-1' });
+    expect(equipPoster(d, 'posterRight2', 'poster-487')).toEqual({ posterRight2: 'poster-487' });
+    expect(equipPoster(d, 'posterLeft', null)).toEqual({ posterLeft: null });
+    expect(equipTopper(d, 'topper2', 'topper-cans')).toEqual({ topper2: 'topper-cans', topper: null });
+  });
+
+  it('holiday decor is free in season and kept after enough clears', () => {
+    expect(isHolidaySeason(new Date(2026, 10, 28))).toBe(true);
+    expect(isHolidaySeason(new Date(2027, 0, 6))).toBe(true);
+    expect(isHolidaySeason(new Date(2027, 0, 7))).toBe(false);
+    expect(isHolidaySeason(new Date(2026, 10, 14))).toBe(false);
+    const base: ProgressSummary = { totalClears: 3, totalPlays: 5, distinctGamesCleared: 1, newHighScores: 0, bestDayStreak: 1, hintFreeClears: 0, hintFreeGames: 0, dailyPlayed: 0, holidaySeason: false };
+    const rule = { kind: 'seasonal', n: 20 } as const;
+    expect(isUnlocked(rule, base, false)).toBe(false);
+    expect(isUnlocked(rule, { ...base, holidaySeason: true }, false)).toBe(true);
+    expect(isUnlocked(rule, { ...base, totalClears: 20 }, false)).toBe(true);
+    expect(ruleProgress({ kind: 'hint-free', n: 15 }, { ...base, hintFreeClears: 4 })).toEqual({ done: false, current: 4, target: 15 });
   });
 });

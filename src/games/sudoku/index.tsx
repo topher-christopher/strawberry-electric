@@ -139,6 +139,7 @@ export default function PocketSudoku() {
     setFlash(res.index);
     window.setTimeout(() => setFlash(null), 900);
     feedback('select');
+    session.noteHint();
     session.apply(res.next);
   };
 

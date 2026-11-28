@@ -115,6 +115,7 @@ export default function TenCrush() {
   const onHint = () => {
     if (anyPair) {
       setHint(anyPair);
+      session.noteHint();
       feedback('tap');
     } else if (state.addsLeft > 0) toast('No pairs — tap + Rows', { icon: 'bulb' });
   };

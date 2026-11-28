@@ -169,6 +169,7 @@ export default function ArrowTapAway() {
     const [best] = freePieces(state);
     if (best) {
       setHint(best.id);
+      session.noteHint();
       feedback('tap');
     }
   };

@@ -10,7 +10,7 @@
  */
 import type { GameId } from './gameIds';
 
-export type AspectRatio = '1:1' | '1:2' | '3:4' | '4:1' | '4:3' | '5:7' | '16:10';
+export type AspectRatio = '1:1' | '1:2' | '3:4' | '4:1' | '4:3' | '4:5' | '5:7' | '16:10';
 
 export interface ArtEntry {
   /** Stable id, e.g. `room.posters.poster-left-1`. */
@@ -42,24 +42,66 @@ export function aspectToCss(aspect: AspectRatio): string {
 
 const ROOM = 'assets/room';
 
-export const POSTER_IDS = ['poster-left-1', 'poster-left-2', 'poster-right-1', 'poster-right-2'] as const;
+export const POSTER_IDS = [
+  'poster-left-1',
+  'poster-left-2',
+  'poster-right-1',
+  'poster-right-2',
+  'poster-christmas',
+  'poster-mario-bros',
+  'poster-sonic',
+  'poster-baby-goats',
+  'poster-mario-party',
+  'poster-waluigi',
+  'poster-dk-jamboree',
+  'poster-jurassic-park',
+  'poster-487',
+] as const;
 export type PosterId = (typeof POSTER_IDS)[number];
+
+const POSTER_LABELS: Record<PosterId, string> = {
+  'poster-left-1': 'Wall poster — Neon Sunset',
+  'poster-left-2': 'Wall poster — Midnight Movie',
+  'poster-right-1': 'Wall poster — Strawberry Wave',
+  'poster-right-2': 'Wall poster — Arcade Champ',
+  'poster-christmas': 'Wall poster — Christmas (Merry & Bright)',
+  'poster-mario-bros': 'Wall poster — Mario Bros. pixel art',
+  'poster-sonic': 'Wall poster — Sonic',
+  'poster-baby-goats': 'Wall poster — baby goats',
+  'poster-mario-party': 'Wall poster — Mario Party',
+  'poster-waluigi': 'Wall poster — Waluigi',
+  'poster-dk-jamboree': 'Wall poster — Donkey Kong Jamboree',
+  'poster-jurassic-park': 'Wall poster — Jurassic Park',
+  'poster-487': 'Wall poster — just the number 487',
+};
 
 export const CAN_IDS = ['original', 'voltage-berry', 'kiwi-shock', 'midnight-plum'] as const;
 export type CanId = (typeof CAN_IDS)[number];
 
-export const TOPPER_IDS = ['topper-cans', 'topper-1', 'topper-2'] as const;
+export const TOPPER_IDS = ['topper-cans', 'topper-1', 'topper-2', 'topper-xmas-tree', 'topper-camera', 'topper-dinos', 'topper-beanies', 'topper-gamecube'] as const;
 export type TopperId = (typeof TOPPER_IDS)[number];
 
 const TOPPER_LABELS: Record<TopperId, string> = {
   'topper-cans': 'TV topper — Strawberry Electric cans (2 upright + 1 empty on its side)',
   'topper-1': 'TV topper #1 — bunny-ear antenna',
   'topper-2': 'TV topper #2 — lava lamp',
+  'topper-xmas-tree': 'TV topper — little Charlie Brown Christmas tree (one red ornament, blue blanket)',
+  'topper-camera': 'TV topper — retro film camera + stacked 35mm film rolls',
+  'topper-dinos': 'TV topper — stack of dinosaur figurine toys',
+  'topper-beanies': 'TV topper — pile of Beanie Babies',
+  'topper-gamecube': 'TV topper — GameCube',
 };
 
+/** Photos clipped to the Film Photo String (instant-film frames, 4:5). */
+export const STRING_PHOTO_COUNT = 6;
+
 const posters = Object.fromEntries(
-  POSTER_IDS.map((id) => [id, art('Room · Posters', `room.posters.${id}`, `${ROOM}/posters/${id}.png`, '3:4', `Wall poster (${id.replace('poster-', '').replace('-', ' ')})`)]),
+  POSTER_IDS.map((id) => [id, art('Room · Posters', `room.posters.${id}`, `${ROOM}/posters/${id}.png`, '3:4', POSTER_LABELS[id])]),
 ) as Record<PosterId, ArtEntry>;
+
+const stringPhotos: ArtEntry[] = Array.from({ length: STRING_PHOTO_COUNT }, (_, i) =>
+  art('Room · Film Photo String', `room.string.photo-${i + 1}`, `${ROOM}/string/photo-${i + 1}.png`, '4:5', `Clothespin photo ${i + 1} (your own pictures!)`),
+);
 
 const cans = Object.fromEntries(
   CAN_IDS.map((id) => [id, art('Room · Cans', `room.cans.${id}`, `${ROOM}/cans/can-${id}.png`, '1:2', `Strawberry Electric can — ${id.replace('-', ' ')}`)]),
@@ -140,7 +182,7 @@ export const gameArt = {
 };
 
 export const artManifest = {
-  room: { posters, cans, toppers },
+  room: { posters, cans, toppers, stringPhotos },
   games: gameArt,
   shared: sharedArt,
 } as const;

@@ -11,12 +11,11 @@
  * (then the CRT tunes in); swapping, SURF, Eject and OFF pop the old tape out
  * so it tumbles off the bottom of the screen (see TapeFlights).
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GAME_IDS, type GameId } from '@/config/gameIds';
-import { CANS, POSTERS, TOPPERS, LEFT_POSTERS, RIGHT_POSTERS, isUnlocked } from '@/config/decorCatalog';
-import type { TopperId } from '@/config/artManifest';
+import { SLOT_LABELS, allUnlockables, isUnlocked, slotRule, type DecorSlot } from '@/config/decorCatalog';
 import { launchGame } from '@/app/router';
-import { useArcadeStore, selectProgress } from '@/store/useArcadeStore';
+import { useArcadeStore, useProgress } from '@/store/useArcadeStore';
 import { listSaves } from '@/store/saves';
 import { useElementSize } from '@/hooks/useElementSize';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -24,10 +23,10 @@ import { feedback } from '@/utils/feedback';
 import { toast } from '@/components/ui/Toast';
 import { RoomTopBar } from './RoomTopBar';
 import { CrtTv } from './CrtTv';
-import { WallPoster, TvTopper, StringLights, WallClock } from './WallDecor';
+import { WallPoster, TvTopper, WallString, WallClock } from './WallDecor';
 import { TvConsole } from './TvConsole';
 import { VhsShelf } from './VhsShelf';
-import { DecorPanel } from './DecorPanel';
+import { DecorPanel, type PanelTab } from './DecorPanel';
 import { BottomDock, type RoomTab } from './BottomDock';
 import { StatsSheet } from './StatsSheet';
 import { ShareCardSheet } from './ShareCardSheet';
@@ -49,6 +48,7 @@ export function LivingRoom() {
   const [sheet, setSheet] = useState<SheetId>(null);
   const [zen, setZen] = useState(false);
   const [loadingId, setLoadingId] = useState<GameId | null>(null);
+  const [decorTab, setDecorTab] = useState<PanelTab>('posterLeft');
   const loadingRef = useRef<GameId | null>(null);
   const slotRef = useRef<HTMLDivElement>(null);
   const flights = useRef<TapeFlightsHandle>(null);
@@ -58,15 +58,11 @@ export function LivingRoom() {
   const unlockAll = useArcadeStore((s) => s.settings.unlockAllDecor);
   const decor = useArcadeStore((s) => s.decor);
   const selectedId = useArcadeStore((s) => s.selectedGameId);
-  const stats = useArcadeStore((s) => s.stats);
-  const newHighScoreCount = useArcadeStore((s) => s.newHighScoreCount);
-  const days = useArcadeStore((s) => s.days);
   const seenUnlocks = useArcadeStore((s) => s.seenUnlocks);
   const selectGame = useArcadeStore((s) => s.selectGame);
-  const setDecor = useArcadeStore((s) => s.setDecor);
   const markUnlocksSeen = useArcadeStore((s) => s.markUnlocksSeen);
 
-  const progress = useMemo(() => selectProgress({ stats, newHighScoreCount, days }), [stats, newHighScoreCount, days]);
+  const progress = useProgress();
 
   // Which tapes have an in-progress board (read once per visit to the room).
   const [savedIds] = useState(() => new Set(GAME_IDS.filter((id) => listSaves(id).length > 0)));
@@ -74,11 +70,12 @@ export function LivingRoom() {
   // Celebrate decor unlocked since the last visit.
   useEffect(() => {
     if (unlockAll) return;
-    const fresh = [...POSTERS, ...TOPPERS, ...CANS].filter((i) => i.rule.kind !== 'default' && isUnlocked(i.rule, progress, false) && !seenUnlocks.includes(i.id));
+    const fresh = allUnlockables().filter((i) => i.rule.kind !== 'default' && isUnlocked(i.rule, progress, false) && !seenUnlocks.includes(i.id));
     if (fresh.length === 0) return;
     const t = window.setTimeout(() => {
       feedback('unlock');
-      fresh.slice(0, 2).forEach((i) => toast(`Unlocked: ${i.name}!`, { icon: 'sparkle', tone: 'success' }));
+      if (fresh.length > 2) toast(`${fresh.length} new decor unlocks — tap Decorate!`, { icon: 'sparkle', tone: 'success' });
+      else fresh.forEach((i) => toast(`Unlocked: ${i.name}!`, { icon: 'sparkle', tone: 'success' }));
       markUnlocksSeen(fresh.map((i) => i.id));
     }, 500);
     return () => window.clearTimeout(t);
@@ -176,29 +173,22 @@ export function LivingRoom() {
   };
 
   // ── Decor ───────────────────────────────────────────────────────
-  const cyclePoster = (side: 'left' | 'right') => {
-    const pool = (side === 'left' ? LEFT_POSTERS : RIGHT_POSTERS).filter((p) => isUnlocked(POSTERS.find((x) => x.id === p)!.rule, progress, unlockAll));
-    const current = side === 'left' ? decor.posterLeft : decor.posterRight;
-    if (pool.length < 2) {
-      feedback('invalid');
-      const locked = POSTERS.find((p) => (side === 'left' ? LEFT_POSTERS : RIGHT_POSTERS).includes(p.id) && !pool.includes(p.id));
-      toast(locked ? `More posters unlock as you play — “${locked.name}” is next` : 'Only one poster here so far', { icon: 'lock' });
-      return;
-    }
+  // Room spots grow with milestones: Double Stack (2nd TV-top spot), Gallery Wall (2nd poster per wall).
+  const slotOpen = (slot: DecorSlot) => isUnlocked(slotRule(slot), progress, unlockAll);
+  const topper2Open = slotOpen('topper2');
+  const galleryOpen = slotOpen('posterLeft2');
+  const pickSlot = (slot: DecorSlot) => {
     feedback('select');
-    const next = pool[(pool.indexOf(current) + 1) % pool.length];
-    setDecor(side === 'left' ? { posterLeft: next } : { posterRight: next });
+    setDecorTab(slot);
   };
-
-  const cycleTopper = () => {
-    const pool: (TopperId | null)[] = [null, ...TOPPERS.filter((t) => isUnlocked(t.rule, progress, unlockAll)).map((t) => t.id)];
-    feedback('select');
-    setDecor({ topper: pool[(pool.indexOf(decor.topper) + 1) % pool.length] });
-  };
+  const slotProps = (slot: DecorSlot) => ({ decorating, active: decorating && decorTab === slot, label: SLOT_LABELS[slot], onTap: () => pickSlot(slot) });
+  const showLeft2 = galleryOpen && (Boolean(decor.posterLeft2) || decorating);
+  const showRight2 = galleryOpen && (Boolean(decor.posterRight2) || decorating);
+  const showTopper2 = topper2Open && (Boolean(decor.topper2) || decorating);
 
   // ── Sizing ────────────────────────────────────────────────────────
   const [wallRef, wall] = useElementSize<HTMLDivElement>();
-  const showTopper = Boolean(decor.topper) || decorating;
+  const showTopper = Boolean(decor.topper) || showTopper2 || decorating;
   const usableW = Math.max(0, wall.width - 24);
   const topperFactor = showTopper ? TOPPER_RATIO : 0.03;
   const tvMax = wall.width >= 640 ? 560 : 440;
@@ -215,6 +205,11 @@ export function LivingRoom() {
   const tvH = tvW * TV_HEIGHT_RATIO;
   // Posters hang just above the TV line (never above the top margin).
   const posterTop = Math.max(26, wall.height - tvH - stackedPosterH - 18);
+  const galleryUp = showLeft2 || showRight2;
+  const posterEdge = galleryUp ? '3%' : '5%';
+  const poster2W = Math.round(posterW * 0.74);
+  const poster2Inset = Math.round(posterW * 0.8);
+  const poster2Top = Math.max(30, posterTop - stackedPosterH * 0.46);
   const clockSize = Math.round(Math.min(64, usableW * 0.15));
   const showClock = stacked && posterTop > clockSize + 30;
 
@@ -238,7 +233,7 @@ export function LivingRoom() {
 
         {/* ── Wall: posters + TV ─────────────────────────────── */}
         <section ref={wallRef} className="relative min-h-0 flex-1" aria-label="Living room wall">
-          <StringLights lit={lighting === 'late-night'} />
+          <WallString kind={decor.wallString} lit={lighting === 'late-night'} width={wall.width} />
           {wall.width > 0 && (
             <>
               {showClock && (
@@ -248,24 +243,41 @@ export function LivingRoom() {
               )}
               {stacked && (
                 <>
-                  <div className="absolute" style={{ left: '5%', top: posterTop }}>
-                    <WallPoster id={decor.posterLeft} width={posterW} decorating={decorating} onTap={() => cyclePoster('left')} tilt={-3} />
+                  {/* Gallery Wall: the second posters hang higher and further in, a staggered collage. */}
+                  {showLeft2 && (
+                    <div className="absolute" style={{ left: `calc(${posterEdge} + ${poster2Inset}px)`, top: poster2Top }}>
+                      <WallPoster id={decor.posterLeft2} width={poster2W} tilt={4} {...slotProps('posterLeft2')} />
+                    </div>
+                  )}
+                  {showRight2 && (
+                    <div className="absolute" style={{ right: `calc(${posterEdge} + ${poster2Inset}px)`, top: poster2Top + 6 }}>
+                      <WallPoster id={decor.posterRight2} width={poster2W} tilt={-3.5} {...slotProps('posterRight2')} />
+                    </div>
+                  )}
+                  <div className="absolute" style={{ left: posterEdge, top: posterTop }}>
+                    <WallPoster id={decor.posterLeft} width={posterW} tilt={-3} {...slotProps('posterLeft')} />
                   </div>
-                  <div className="absolute" style={{ right: '5%', top: posterTop + 8 }}>
-                    <WallPoster id={decor.posterRight} width={posterW} decorating={decorating} onTap={() => cyclePoster('right')} tilt={2.5} />
+                  <div className="absolute" style={{ right: posterEdge, top: posterTop + 8 }}>
+                    <WallPoster id={decor.posterRight} width={posterW} tilt={2.5} {...slotProps('posterRight')} />
                   </div>
                 </>
               )}
               <div className="absolute inset-0 flex items-end justify-center gap-[10px] px-3">
                 {!stacked && (
-                  <div className="flex self-stretch" style={{ alignItems: 'center', marginBottom: tvW * 0.12 }}>
-                    <WallPoster id={decor.posterLeft} width={posterW} decorating={decorating} onTap={() => cyclePoster('left')} tilt={-2} />
+                  <div className="flex flex-col items-center justify-center self-stretch" style={{ width: posterW, marginBottom: tvW * 0.12, gap: posterW * 0.14 }}>
+                    <WallPoster id={decor.posterLeft} width={showLeft2 ? Math.round(posterW * 0.9) : posterW} tilt={-2} {...slotProps('posterLeft')} />
+                    {showLeft2 && (
+                      <div style={{ marginLeft: posterW * 0.22 }}>
+                        <WallPoster id={decor.posterLeft2} width={Math.round(posterW * 0.72)} tilt={3} {...slotProps('posterLeft2')} />
+                      </div>
+                    )}
                   </div>
                 )}
                 <div className="flex flex-col items-center">
                   {showTopper && (
-                    <div className="-mb-[2px] flex justify-center" style={{ height: topperSize }}>
-                      <TvTopper id={decor.topper} size={topperSize} decorating={decorating} onTap={cycleTopper} />
+                    <div className="-mb-[2px] flex items-end justify-center" style={{ height: topperSize, gap: Math.round(topperSize * 0.08) }}>
+                      {(decor.topper || decorating) && <TvTopper id={decor.topper} size={topperSize} {...slotProps('topper')} />}
+                      {showTopper2 && <TvTopper id={decor.topper2} size={topperSize} {...slotProps('topper2')} />}
                     </div>
                   )}
                   <div className="relative">
@@ -285,8 +297,13 @@ export function LivingRoom() {
                   </div>
                 </div>
                 {!stacked && (
-                  <div className="flex self-stretch" style={{ alignItems: 'center', marginBottom: tvW * 0.12 }}>
-                    <WallPoster id={decor.posterRight} width={posterW} decorating={decorating} onTap={() => cyclePoster('right')} tilt={2.5} />
+                  <div className="flex flex-col items-center justify-center self-stretch" style={{ width: posterW, marginBottom: tvW * 0.12, gap: posterW * 0.14 }}>
+                    <WallPoster id={decor.posterRight} width={showRight2 ? Math.round(posterW * 0.9) : posterW} tilt={2.5} {...slotProps('posterRight')} />
+                    {showRight2 && (
+                      <div style={{ marginRight: posterW * 0.22 }}>
+                        <WallPoster id={decor.posterRight2} width={Math.round(posterW * 0.72)} tilt={-3} {...slotProps('posterRight2')} />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -306,7 +323,7 @@ export function LivingRoom() {
           />
           <div className="relative">
             <TvConsole loadedId={selectedId} loadingId={loadingId} zen={zen} slotRef={slotRef} onEject={eject} onSeed={() => setSheet('seed')} onSurf={surf} onOff={off} />
-            {decorating ? <DecorPanel progress={progress} /> : <VhsShelf selectedId={selectedId} loadingId={loadingId} savedIds={savedIds} onSelect={onSelectTape} />}
+            {decorating ? <DecorPanel progress={progress} tab={decorTab} onTab={setDecorTab} /> : <VhsShelf selectedId={selectedId} loadingId={loadingId} savedIds={savedIds} onSelect={onSelectTape} />}
           </div>
         </section>
 

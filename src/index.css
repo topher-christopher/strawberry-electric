@@ -293,6 +293,49 @@
   100% { transform: translate(var(--dx, 0px), -54px) scale(1.2); opacity: 0; }
 }
 
+/* Header: the Daily pill breathes a warm glow until today's tapes are played */
+.daily-pill-glow {
+  animation: daily-pill-glow 2.6s ease-in-out infinite;
+}
+@keyframes daily-pill-glow {
+  0%, 100% { box-shadow: 0 2px 0 rgb(0 0 0 / 0.25), 0 0 0 0 rgb(251 146 60 / 0); }
+  50% { box-shadow: 0 2px 0 rgb(0 0 0 / 0.25), 0 0 14px 2px rgb(251 146 60 / 0.55); }
+}
+
+/* TV toppers are toys: a little hop when tapped, a flash for the film camera */
+.topper-hop {
+  animation: topper-hop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  transform-origin: 50% 100%;
+}
+@keyframes topper-hop {
+  0% { transform: translateY(0) scale(1, 1); }
+  25% { transform: translateY(0) scale(1.08, 0.9); }
+  55% { transform: translateY(-14%) scale(0.95, 1.06); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+.camera-flash {
+  position: absolute;
+  inset: -60%;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.4) 40%, transparent 70%);
+  animation: camera-flash 0.55s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes camera-flash {
+  0% { opacity: 0; transform: scale(0.4); }
+  12% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.15); }
+}
+/* Clothespin photos sway gently on the wall string */
+.photo-sway {
+  animation: photo-sway 6s ease-in-out infinite;
+  transform-origin: 50% 0;
+}
+@keyframes photo-sway {
+  0%, 100% { transform: rotate(var(--tilt, 0deg)); }
+  50% { transform: rotate(calc(var(--tilt, 0deg) * -0.6)); }
+}
+
 /* Rising soda bubbles (Coke Zero layer) */
 @keyframes soda-rise {
   0% { transform: translateY(0); opacity: 0; }

@@ -325,6 +325,7 @@ function EndlessBoard({ session, state }: { session: Session; state: EndlessStat
     if (!move) return;
     setSelected(move.slot);
     setHinted(true);
+    session.noteHint();
     feedback('tap');
   };
 
@@ -548,6 +549,7 @@ function PuzzleBoard({ session, state }: { session: Session; state: PuzzleState 
     setFlash(res.id);
     window.setTimeout(() => setFlash(null), 900);
     feedback('select');
+    session.noteHint();
     session.apply(res.next);
   };
 

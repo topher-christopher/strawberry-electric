@@ -110,7 +110,7 @@ export function MiniGameShell<S, O extends GameOptions>({
 
   const bottomActions: ShellAction[] = [
     { id: 'undo', label: 'Undo', icon: 'undo', onClick: session.undo, disabled: !session.canUndo },
-    ...(onHint ? [{ id: 'hint', label: 'Hint', icon: 'bulb' as IconName, onClick: onHint, disabled: Boolean(session.result) }] : []),
+    ...(onHint ? [{ id: 'hint', label: 'Hint', icon: 'bulb' as IconName, onClick: onHint, disabled: Boolean(session.result), badge: session.hints > 0 ? session.hints : undefined }] : []),
     ...actions,
     { id: 'options', label: 'Options', icon: 'sliders', onClick: () => setOptionsOpen(true) },
   ];
@@ -208,6 +208,7 @@ export function MiniGameShell<S, O extends GameOptions>({
               }}
               disabled={a.disabled}
               aria-pressed={a.active}
+              aria-label={a.id === 'hint' ? `Hint${session.hints ? ` (${session.hints} used this run)` : ' — none used yet'}` : undefined}
               className={cx(
                 'relative flex min-h-[54px] min-w-[56px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-bold uppercase tracking-wide transition',
                 a.active ? 'bg-game-accent text-game-onAccent' : 'active:bg-game-bg',

@@ -140,9 +140,11 @@ export default function SpiderSolitaire() {
       const dest = state.cols[best.to];
       if (dest.length) ids.push(dest[dest.length - 1].id);
       setHint(ids);
+      session.noteHint();
       feedback('tap');
     } else if (state.stock.length) {
       setHint(state.stock.slice(-1).map((c) => c.id));
+      session.noteHint();
       toast('Nothing to build — deal a new row', { icon: 'bulb' });
     } else {
       toast('No helpful moves left — try Undo', { icon: 'bulb' });

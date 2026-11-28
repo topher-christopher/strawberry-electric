@@ -5,12 +5,12 @@
  */
 import type { ReactNode } from 'react';
 import { artManifest } from '@/config/artManifest';
-import { CANS, POSTERS, TOPPERS, isUnlocked, ruleLabel, ruleProgress, type ProgressSummary, type UnlockRule } from '@/config/decorCatalog';
+import { CANS, POSTERS, SLOT_UPGRADES, TOPPERS, WALL_STRINGS, allUnlockables, isUnlocked, ruleLabel, ruleProgress, type ProgressSummary, type UnlockRule } from '@/config/decorCatalog';
 import { TROPHIES, countPlayed, trophyStatus, type TrophyContext } from '@/config/achievements';
 import { Sheet } from '@/components/ui/Sheet';
 import { Icon } from '@/components/ui/Icon';
 import { ArtSlot } from '@/components/ArtSlot';
-import { CanArt, PosterArt, TopperArt } from '@/components/fallbacks/RoomArt';
+import { CanArt, PosterArt, SlotUpgradeArt, TopperArt, WallStringArt } from '@/components/fallbacks/RoomArt';
 import { useArcadeStore } from '@/store/useArcadeStore';
 import { cx } from '@/utils/format';
 
@@ -26,7 +26,7 @@ export function TrophiesSheet({ open, onClose, progress }: { open: boolean; onCl
     dailyBestDay: dailyStats.bestDay,
   };
   const earned = TROPHIES.filter((t) => trophyStatus(t, ctx).done).length;
-  const decor = [...POSTERS, ...TOPPERS, ...CANS];
+  const decor = allUnlockables();
   const owned = decor.filter((d) => isUnlocked(d.rule, progress, unlockAll)).length;
 
   return (
@@ -73,6 +73,13 @@ export function TrophiesSheet({ open, onClose, progress }: { open: boolean; onCl
         })}
       </ul>
 
+      <h3 className="mb-2 mt-5 text-xs font-bold uppercase tracking-[0.2em] text-room-muted">Room upgrades</h3>
+      <ul className="grid grid-cols-2 gap-2">
+        {SLOT_UPGRADES.map((u) => (
+          <Collectible key={u.id} name={u.name} sub={u.desc} rule={u.rule} progress={progress} unlockAll={unlockAll} thumb={<div className="aspect-[4/3] h-full"><SlotUpgradeArt id={u.id} /></div>} />
+        ))}
+      </ul>
+
       <h3 className="mb-2 mt-5 text-xs font-bold uppercase tracking-[0.2em] text-room-muted">Collection</h3>
       <ul className="grid grid-cols-3 gap-2 pb-3">
         {POSTERS.map((p) => (
@@ -80,6 +87,9 @@ export function TrophiesSheet({ open, onClose, progress }: { open: boolean; onCl
         ))}
         {TOPPERS.map((t) => (
           <Collectible key={t.id} name={t.name} rule={t.rule} progress={progress} unlockAll={unlockAll} thumb={<ArtSlot art={artManifest.room.toppers[t.id]} fallback={<TopperArt id={t.id} />} badge={false} fit="contain" className="h-full" />} />
+        ))}
+        {WALL_STRINGS.filter((w) => w.id !== 'none').map((w) => (
+          <Collectible key={w.id} name={w.name} sub="Wall string" rule={w.rule} progress={progress} unlockAll={unlockAll} thumb={<div className="aspect-[4/3] h-full"><WallStringArt id={w.id} /></div>} />
         ))}
         {CANS.map((c) => {
           const unlocked = isUnlocked(c.rule, progress, unlockAll);

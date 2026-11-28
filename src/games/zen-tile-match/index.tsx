@@ -123,6 +123,7 @@ export default function ZenTileMatch() {
     const id = hintTile(state);
     if (id !== null) {
       setHint(id);
+      session.noteHint();
       feedback('tap');
     } else toast('Try Undo to free up the tray', { icon: 'bulb' });
   };

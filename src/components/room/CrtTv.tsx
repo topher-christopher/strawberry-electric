@@ -74,8 +74,8 @@ export function CrtTv({ selectedId, hasSave, width, lighting, zen, onPlay, onDai
         </div>
         {/* Control strip */}
         <div className="flex items-center justify-between px-[3%]" style={{ height: 34 * scale }}>
-          <span className="font-display tracking-wider" style={{ fontSize: 9 * scale, color: afternoon ? '#6d6556' : '#8a8496' }}>
-            SE-2000 <span className="opacity-60">ULTRA·GLOW</span>
+          <span className="font-sans font-extrabold tracking-[0.03em]" style={{ fontSize: 10.5 * scale, color: afternoon ? '#5f584b' : '#a29cae' }}>
+            Panasonic
           </span>
           <div className="flex items-center" style={{ gap: 6 * scale }}>
             <div className="flex flex-col" style={{ gap: 2 * scale }}>

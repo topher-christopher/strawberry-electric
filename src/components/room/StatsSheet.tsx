@@ -9,7 +9,8 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Icon } from '@/components/ui/Icon';
 import { RunBars } from '@/components/ui/RunBars';
 import { GameMotif } from '@/components/fallbacks/GameMotif';
-import { useArcadeStore, rankGames, improvementTrend, selectProgress, type GameStats } from '@/store/useArcadeStore';
+import { useArcadeStore, rankGames, improvementTrend, useProgress, type GameStats } from '@/store/useArcadeStore';
+import { hintCountLabel, HINT_RULE } from '@/games/hints';
 import { formatDuration, formatMetric, formatNumber, formatTime, relativeTime, cx } from '@/utils/format';
 
 interface Props {
@@ -22,11 +23,11 @@ interface Props {
 export function StatsSheet({ open, onClose, onPlay, onShare }: Props) {
   const stats = useArcadeStore((s) => s.stats);
   const days = useArcadeStore((s) => s.days);
-  const newHighScoreCount = useArcadeStore((s) => s.newHighScoreCount);
   const [expanded, setExpanded] = useState<GameId | null>(null);
   const ranked = rankGames(stats);
-  const progress = selectProgress({ stats, newHighScoreCount, days });
+  const progress = useProgress();
   const totalSeconds = ranked.reduce((sum, id) => sum + stats[id].totalSecondsPlayed, 0);
+  const totalHints = ranked.reduce((sum, id) => sum + stats[id].totalHints, 0);
   const anyPlays = progress.totalPlays > 0;
 
   return (
@@ -50,6 +51,16 @@ export function StatsSheet({ open, onClose, onPlay, onShare }: Props) {
         <Summary label="Clears" value={formatNumber(progress.totalClears)} />
         <Summary label="Time" value={formatDuration(totalSeconds)} />
         <Summary label="Streak" value={`${days.streak}d`} sub={`best ${days.best}d`} icon />
+      </div>
+      <div className="mt-2 flex items-center gap-2 rounded-2xl bg-room-ink/5 px-3 py-2 ring-1 ring-room-line/60">
+        <span className="text-lg" aria-hidden="true">💡</span>
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="text-sm font-bold">
+            {formatNumber(progress.hintFreeClears)} hint-free clear{progress.hintFreeClears === 1 ? '' : 's'}
+            <span className="font-normal text-room-muted"> · {formatNumber(totalHints)} hints used</span>
+          </div>
+          <div className="truncate text-[11px] text-room-muted">{HINT_RULE}</div>
+        </div>
       </div>
 
       <div className="mt-4 mb-2 flex items-baseline justify-between">
@@ -116,7 +127,8 @@ function RankRow({ id, rank, stats, favorite, expanded, onToggle, onPlay }: { id
             {favorite && <span className="sr-only"> — your #1 favorite</span>}
           </div>
           <div className="truncate text-xs text-room-muted">
-            {stats.timesPlayed} plays · {stats.timesCleared} clears · {formatDuration(stats.totalSecondsPlayed)}
+            {stats.timesPlayed} plays · {stats.timesCleared} clears
+            {stats.hintFreeClears > 0 && <span className="font-semibold text-emerald-500"> · {stats.hintFreeClears} no-hint</span>}
           </div>
           <div className="truncate text-xs">
             <span className="font-bold">HI {formatNumber(stats.highScore)}</span>
@@ -143,6 +155,9 @@ function RankRow({ id, rank, stats, favorite, expanded, onToggle, onPlay }: { id
             <Mini label="Moves" value={formatNumber(stats.totalMoves)} />
             <Mini label="Clear streak" value={`${stats.clearStreak} (best ${stats.bestClearStreak})`} />
             <Mini label="Last played" value={relativeTime(stats.lastPlayedAt)} />
+            <Mini label="Time played" value={formatDuration(stats.totalSecondsPlayed)} />
+            <Mini label="No-hint clears" value={`${stats.hintFreeClears} of ${stats.timesCleared}`} />
+            <Mini label="Hints used" value={formatNumber(stats.totalHints)} />
           </div>
           {Object.keys(stats.bestMetrics).length > 0 && (
             <div className="mt-3">
@@ -166,6 +181,7 @@ function RankRow({ id, rank, stats, favorite, expanded, onToggle, onPlay }: { id
                     <span className="w-14 text-room-muted">{relativeTime(r.at)}</span>
                     <span className="flex-1 truncate">
                       {r.cleared ? 'Cleared' : 'Ended'} · {formatTime(r.seconds)} · {r.moves} moves
+                      {r.hints !== undefined && <span className={r.hints === 0 ? 'font-semibold text-emerald-500' : ''}> · {r.hints === 0 ? 'no hints ✓' : hintCountLabel(r.hints).toLowerCase()}</span>}
                       {r.daily && ' · Daily'}
                     </span>
                     <span className="font-bold tabular-nums">

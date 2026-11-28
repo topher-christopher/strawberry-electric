@@ -6,7 +6,7 @@ import { GAMES_BY_ID } from '@/config/gamesRegistry';
 import { Sheet } from '@/components/ui/Sheet';
 import { Icon } from '@/components/ui/Icon';
 import { GameMotif } from '@/components/fallbacks/GameMotif';
-import { useArcadeStore, rankGames, selectProgress } from '@/store/useArcadeStore';
+import { useArcadeStore, rankGames, useProgress } from '@/store/useArcadeStore';
 import { formatDuration, formatNumber } from '@/utils/format';
 import { ReceiptCard, ReceiptRule, copyReceipt, shareText } from './ReceiptCard';
 
@@ -16,14 +16,16 @@ export function ShareCardSheet({ open, onClose }: { open: boolean; onClose: () =
   const newHighScoreCount = useArcadeStore((s) => s.newHighScoreCount);
   const ranked = rankGames(stats).filter((id) => stats[id].timesPlayed > 0);
   const top = ranked.slice(0, 3);
-  const progress = selectProgress({ stats, newHighScoreCount, days });
+  const progress = useProgress();
   const totalSeconds = Object.values(stats).reduce((s, g) => s + g.totalSecondsPlayed, 0);
+  const totalHints = Object.values(stats).reduce((s, g) => s + g.totalHints, 0);
   const date = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
   const text = [
     '🍓⚡ Strawberry Electric — my couch arcade',
     ...top.map((id, i) => `${['🥇', '🥈', '🥉'][i]} ${GAMES_BY_ID[id].title} — ${stats[id].timesPlayed} plays · HI ${formatNumber(stats[id].highScore)}`),
     `📼 ${progress.totalPlays} plays · ✅ ${progress.totalClears} clears · ⏱ ${formatDuration(totalSeconds)}`,
+    `💡 ${progress.hintFreeClears} hint-free clears · ${totalHints} hints used`,
     `🔥 ${days.streak}-day streak (best ${days.best})`,
   ].join('\n');
 
@@ -61,6 +63,7 @@ export function ShareCardSheet({ open, onClose }: { open: boolean; onClose: () =
                     <span className="block truncate text-[17px] leading-none">{g.title.toUpperCase()}</span>
                     <span className="text-[14px] leading-none opacity-70">
                       {stats[id].timesPlayed} PLAYS · HI {formatNumber(stats[id].highScore)}
+                      {stats[id].hintFreeClears > 0 && ` · ${stats[id].hintFreeClears} NO-HINT`}
                     </span>
                   </span>
                   {i === 0 && <span className="rounded bg-[#ffd166] px-1 text-[13px]">FAVE</span>}
@@ -75,6 +78,10 @@ export function ShareCardSheet({ open, onClose }: { open: boolean; onClose: () =
           <span className="text-right">{progress.totalPlays}</span>
           <span>TOTAL CLEARS</span>
           <span className="text-right">{progress.totalClears}</span>
+          <span>HINT-FREE CLEARS</span>
+          <span className="text-right">{progress.hintFreeClears}</span>
+          <span>HINTS USED</span>
+          <span className="text-right">{totalHints}</span>
           <span>TIME ON COUCH</span>
           <span className="text-right">{formatDuration(totalSeconds)}</span>
           <span>DAY STREAK</span>

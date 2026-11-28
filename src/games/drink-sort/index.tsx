@@ -167,6 +167,7 @@ export default function DrinkSort() {
     const h = findHint(state, POUR_ALL);
     if (h) {
       setHint(h);
+      session.noteHint();
       feedback('tap');
     } else toast('No pours left — try Undo', { icon: 'bulb' });
   };

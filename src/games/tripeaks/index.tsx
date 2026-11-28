@@ -133,6 +133,8 @@ export default function TriPeaks() {
     const [slot] = playableSlots(state);
     if (slot !== undefined) setHint(slot);
     else if (state.stock.length) setHint('stock');
+    else return;
+    session.noteHint();
     feedback('tap');
   };
 

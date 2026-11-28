@@ -13,15 +13,24 @@ import { useArcadeStore, type DailyEntry } from '@/store/useArcadeStore';
 import { dailySeedCode, dayKey } from '@/utils/seededRandom';
 import { dailyModeFor } from '@/utils/daily';
 import { formatNumber, cx } from '@/utils/format';
+import { hintCountLabel } from '@/games/hints';
 import { ReceiptCard, ReceiptRule, copyReceipt, shareText } from './ReceiptCard';
 
 function useToday() {
   const today = dayKey();
-  const entries = useArcadeStore((s) => s.dailyScores[today]) ?? {};
+  const entries = (useArcadeStore((s) => s.dailyScores[today]) ?? {}) as Partial<Record<GameId, DailyEntry>>;
   const streak = useArcadeStore((s) => s.days.streak);
   const played = GAME_IDS.filter((id) => entries[id]);
   const total = played.reduce((sum, id) => sum + (entries[id]?.score ?? 0), 0);
-  return { entries: entries as Partial<Record<GameId, DailyEntry>>, streak, played, total };
+  const hints = played.reduce((sum, id) => sum + (entries[id]?.hints ?? 0), 0);
+  const hintFree = played.filter((id) => entries[id]?.hintFree).length;
+  return { entries, streak, played, total, hints, hintFree };
+}
+
+/** `No hints ✓` · `2 hints` · `` (runs from before hints were tracked). */
+function dailyHintLabel(e: DailyEntry | undefined): string {
+  if (!e || e.hints === undefined) return '';
+  return e.hints === 0 ? 'No hints ✓' : hintCountLabel(e.hints);
 }
 
 function prettyDate(d = new Date()): string {
@@ -78,7 +87,10 @@ export function DailyHubSheet({ open, onClose, onPlayDaily, onShareReceipt }: Hu
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[15px] font-bold leading-tight">{g.title}</div>
-                <div className="truncate text-xs text-room-muted">Mode: {mode}</div>
+                <div className="truncate text-xs text-room-muted">
+                  Mode: {mode}
+                  {dailyHintLabel(entry) && <span className={entry?.hints === 0 ? 'font-semibold text-emerald-500' : ''}> · {dailyHintLabel(entry)}</span>}
+                </div>
               </div>
               {entry ? (
                 <button type="button" onClick={() => onPlayDaily(g.id)} className="flex shrink-0 flex-col items-end gap-0.5 text-right" aria-label={`${g.title}: ${entry.score} today. Tap to replay the Daily Tape`}>
@@ -117,7 +129,7 @@ function Stat({ label, value, sub, highlight }: { label: string; value: string; 
 }
 
 export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { entries, streak, played, total } = useToday();
+  const { entries, streak, played, total, hints, hintFree } = useToday();
   const date = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 
   const text = [
@@ -125,8 +137,10 @@ export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: (
     `🔥 ${streak}-day streak · ${played.length}/${GAME_IDS.length} tapes`,
     ...GAME_IDS.map((id) => {
       const e = entries[id];
-      return `${e ? (e.newRecord ? '★' : '▶') : '·'} ${GAMES_BY_ID[id].title} (${e?.mode || dailyModeFor(id).label}) — ${e ? formatNumber(e.score) : '—'}`;
+      const h = dailyHintLabel(e);
+      return `${e ? (e.newRecord ? '★' : '▶') : '·'} ${GAMES_BY_ID[id].title} (${e?.mode || dailyModeFor(id).label}) — ${e ? formatNumber(e.score) : '—'}${h ? ` · ${h.toLowerCase()}` : ''}`;
     }),
+    `💡 ${hints} hints used · ${hintFree}/${played.length} tapes hint-free`,
     `TOTAL DAILY SCORE: ${formatNumber(total)}`,
   ].join('\n');
 
@@ -168,6 +182,7 @@ export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: (
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[16px] leading-none">{g.title.toUpperCase()}</span>
                   <span className="block truncate text-[13px] leading-tight opacity-70">MODE: {(e?.mode || dailyModeFor(g.id).label).toUpperCase()}</span>
+                  {dailyHintLabel(e) && <span className="block text-[13px] leading-tight opacity-80">HINTS: {e?.hints === 0 ? '0 ✓ SOLO' : e?.hints}</span>}
                   {e?.newRecord && <span className="text-[13px] leading-none text-[#c2185b]">★ NEW RECORD</span>}
                 </span>
                 <span className="shrink-0 text-right text-[17px] leading-none tabular-nums">{e ? formatNumber(e.score) : '—'}</span>
@@ -175,6 +190,17 @@ export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: (
             );
           })}
         </ol>
+        <ReceiptRule />
+        <div className="flex justify-between text-[16px] leading-none">
+          <span>HINTS USED</span>
+          <span className="tabular-nums">{hints}</span>
+        </div>
+        <div className="mt-1 flex justify-between text-[16px] leading-none">
+          <span>HINT-FREE TAPES</span>
+          <span className="tabular-nums">
+            {hintFree}/{played.length}
+          </span>
+        </div>
         <ReceiptRule />
         <div className="flex items-baseline justify-between text-[19px] leading-none">
           <span>TOTAL DAILY SCORE</span>

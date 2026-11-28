@@ -18,6 +18,8 @@ export interface SaveFile<S = unknown> {
   /** Previous states for Undo after a resume (oldest first, capped). */
   history: { state: S; moves: number }[];
   moves: number;
+  /** Hints used so far this run (v1.2+). */
+  hints?: number;
   seconds: number;
   counted: boolean;
   updatedAt: number;

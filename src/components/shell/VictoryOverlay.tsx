@@ -8,6 +8,7 @@ import { RunBars } from '@/components/ui/RunBars';
 import { Icon } from '@/components/ui/Icon';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { formatMetric, formatNumber, formatTime, cx } from '@/utils/format';
+import { LIGHT_HINT_MAX } from '@/games/hints';
 
 function useCountUp(target: number, enabled: boolean, ms = 900): number {
   const [value, setValue] = useState(enabled ? 0 : target);
@@ -79,9 +80,12 @@ export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onViewBoard,
           </div>
         </div>
 
-        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+        <HintBonusRow result={result} />
+
+        <div className="mt-3 grid grid-cols-4 gap-2 text-center">
           <Stat label="Time" value={formatTime(result.seconds)} />
           <Stat label="Moves" value={formatNumber(result.moves)} />
+          <Stat label="Hints" value={result.hints === 0 ? '0 ✓' : formatNumber(result.hints)} highlight={result.hints === 0} />
           <Stat label="Clears" value={formatNumber(outcome.stats.timesCleared)} />
         </div>
 
@@ -124,11 +128,37 @@ export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onViewBoard,
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
   return (
-    <div className="rounded-xl bg-game-bg/70 py-2 ring-1 ring-game-line">
+    <div className={cx('rounded-xl py-2 ring-1', highlight ? 'bg-game-accent/15 ring-game-accent/60' : 'bg-game-bg/70 ring-game-line')}>
       <div className="text-[10px] font-bold uppercase tracking-wider text-game-muted">{label}</div>
       <div className="text-lg font-bold tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+/** "💡 Hint-free bonus +25% … +312" — or a gentle nudge when no bonus applied. */
+function HintBonusRow({ result }: { result: RunResult }) {
+  const { hintBonus: b, hints } = result;
+  const earned = b.points > 0;
+  const hintFreeClear = result.cleared && hints === 0;
+  return (
+    <div
+      className={cx(
+        'mt-2 flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-sm ring-1',
+        b.tier === 'free' ? 'bg-game-accent/15 ring-game-accent/60' : 'ring-game-line',
+      )}
+    >
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span aria-hidden="true">💡</span>
+        <span className="truncate font-semibold">
+          {b.tier === 'heavy' ? `${hints} hints · no bonus` : `${b.label} +${b.pct}%`}
+          {hintFreeClear && <span className="ml-1.5 rounded-full bg-game-accent px-1.5 py-0.5 align-middle text-[10px] font-bold uppercase text-game-onAccent">Solved solo</span>}
+        </span>
+      </span>
+      <span className="shrink-0 text-xs font-bold tabular-nums text-game-muted">
+        {earned ? `+${formatNumber(b.points)}` : b.tier === 'heavy' ? `≤${LIGHT_HINT_MAX} for +10%` : '+0'}
+      </span>
     </div>
   );
 }

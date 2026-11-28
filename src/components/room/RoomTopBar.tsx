@@ -22,34 +22,33 @@ export function RoomTopBar({ totalClears, onTrophies, onDaily, onSettings }: Pro
 
   return (
     <header className="relative z-20 shrink-0 pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex h-[60px] max-w-[520px] items-center gap-1.5 px-3 md:max-w-[680px]">
+      <div className="mx-auto flex h-[60px] max-w-[520px] items-center gap-1 px-3 min-[400px]:gap-1.5 md:max-w-[680px]">
         <h1 className="mr-auto min-w-0 select-none leading-[0.9]" aria-label="Strawberry Electric">
-          <span className={`block font-display text-[15px] min-[400px]:text-[17px] ${night ? 'text-[#ff4f8b] [text-shadow:0_0_10px_rgb(255_79_139/0.55)]' : 'text-[#d81e5b] [text-shadow:0_1px_0_rgb(255_255_255/0.6)]'}`}>Strawberry</span>
-          <span className={`flex items-center gap-0.5 font-display text-[12px] min-[400px]:text-[13px] ${night ? 'text-[#5fe4ff] [text-shadow:0_0_10px_rgb(95_228_255/0.55)]' : 'text-[#1477a3] [text-shadow:0_1px_0_rgb(255_255_255/0.6)]'}`}>
+          <span className={`block font-display text-[13px] min-[400px]:text-[17px] ${night ? 'text-[#ff4f8b] [text-shadow:0_0_10px_rgb(255_79_139/0.55)]' : 'text-[#d81e5b] [text-shadow:0_1px_0_rgb(255_255_255/0.6)]'}`}>Strawberry</span>
+          <span className={`flex items-center gap-0.5 font-display text-[11px] min-[400px]:text-[13px] ${night ? 'text-[#5fe4ff] [text-shadow:0_0_10px_rgb(95_228_255/0.55)]' : 'text-[#1477a3] [text-shadow:0_1px_0_rgb(255_255_255/0.6)]'}`}>
             <span aria-hidden="true">⚡</span>Electric
           </span>
         </h1>
-        <Pill
-          label={`${totalClears} total clears — open Trophies`}
+        <button
+          type="button"
           onClick={() => {
             feedback('tap');
             onTrophies();
           }}
+          aria-label={`Trophies (${totalClears} total clears)`}
+          title="Trophies"
+          className="grid h-11 w-[42px] shrink-0 place-items-center rounded-full bg-room-panel/85 text-room-ink shadow-[0_2px_0_rgb(0_0_0/0.25)] ring-1 ring-room-line/80 transition active:scale-95"
         >
-          <Icon name="trophy" size={19} strokeWidth={2.3} className="text-[#ffd166]" />
-          {totalClears}
-        </Pill>
-        <Pill
-          label={`${streak} day streak — open Today's Daily Tapes (${dailyPlayed} of ${GAME_IDS.length} played)`}
+          <Icon name="trophy" size={21} strokeWidth={2.3} className="text-[#ffd166]" />
+        </button>
+        <DailyPill
+          streak={streak}
+          remaining={GAME_IDS.length - dailyPlayed}
           onClick={() => {
             feedback('tap');
             onDaily();
           }}
-          dot={dailyPlayed < GAME_IDS.length}
-        >
-          <Icon name="flame" size={19} strokeWidth={2.3} className="text-orange-400" />
-          {streak}
-        </Pill>
+        />
         <RoundButton
           label={night ? 'Switch to 90s Afternoon lighting' : 'Switch to Late-Night CRT Glow'}
           onClick={() => {
@@ -77,17 +76,26 @@ export function RoomTopBar({ totalClears, onTrophies, onDaily, onSettings }: Pro
   );
 }
 
-function Pill({ children, label, onClick, dot }: { children: ReactNode; label: string; onClick: () => void; dot?: boolean }) {
+/** The 🔥 Daily pill — wider, warm and glowing while today's Daily Tapes are still waiting. */
+function DailyPill({ streak, remaining, onClick }: { streak: number; remaining: number; onClick: () => void }) {
+  const waiting = remaining > 0;
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={label}
-      title={label}
-      className="relative flex h-11 min-w-[54px] shrink-0 items-center justify-center gap-1 rounded-full bg-room-panel/85 px-3 font-crt text-[21px] leading-none text-room-ink shadow-[0_2px_0_rgb(0_0_0/0.25)] ring-1 ring-room-line/80 transition active:scale-95"
+      aria-label={`Daily Tapes — ${streak} day streak, ${waiting ? `${remaining} left to play today` : 'all played today'}`}
+      title="Today's Daily Tapes"
+      className={`relative flex h-11 shrink-0 items-center gap-1 rounded-full pl-2 pr-3 font-crt text-[20px] leading-none min-[400px]:pl-2.5 min-[400px]:pr-3.5 min-[400px]:text-[22px] text-room-ink shadow-[0_2px_0_rgb(0_0_0/0.25)] ring-1 transition active:scale-95 ${
+        waiting ? 'daily-pill-glow bg-gradient-to-r from-orange-500/30 to-room-accent/25 ring-orange-400/80' : 'bg-room-panel/85 ring-room-line/80'
+      }`}
     >
-      {children}
-      {dot && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-room-accent shadow-[0_0_6px_rgb(var(--room-accent))]" aria-hidden="true" />}
+      <Icon name="flame" size={20} strokeWidth={2.3} className="text-orange-400" />
+      Daily
+      {streak > 0 && (
+        <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-[20px] place-items-center rounded-full bg-orange-500 px-1 font-sans text-[11px] font-extrabold leading-none text-white shadow ring-2 ring-[rgb(var(--room-wall))]" aria-hidden="true">
+          {streak}
+        </span>
+      )}
     </button>
   );
 }

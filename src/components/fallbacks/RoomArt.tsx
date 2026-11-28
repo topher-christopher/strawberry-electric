@@ -6,6 +6,10 @@ import type { CanId, PosterId, TopperId } from '@/config/artManifest';
 import { useId } from 'react';
 import { CANS } from '@/config/decorCatalog';
 import { EmblemGroup } from './Emblem';
+import { BeaniesTopper, CameraTopper, DinosTopper, GameCubeTopper, XmasTreeTopper } from './ToppersArt';
+import { BabyGoatsPoster, ChristmasPoster, DkJamboreePoster, JurassicParkPoster, MarioBrosPoster, MarioPartyPoster, Poster487, SonicPoster, WaluigiPoster } from './PostersArt';
+
+export { StringPhotoArt, WallStringArt, SlotUpgradeArt } from './DecorThumbs';
 
 /** Unique, selector-safe SVG id prefix (duplicate ids break gradients in hidden copies). */
 function useSvgId(): string {
@@ -17,6 +21,24 @@ const full = { width: '100%', height: '100%', display: 'block' } as const;
 export function PosterArt({ id }: { id: PosterId }) {
   const u = useSvgId();
   switch (id) {
+    case 'poster-christmas':
+      return <ChristmasPoster u={u} />;
+    case 'poster-mario-bros':
+      return <MarioBrosPoster />;
+    case 'poster-sonic':
+      return <SonicPoster u={u} />;
+    case 'poster-baby-goats':
+      return <BabyGoatsPoster />;
+    case 'poster-mario-party':
+      return <MarioPartyPoster u={u} />;
+    case 'poster-waluigi':
+      return <WaluigiPoster />;
+    case 'poster-dk-jamboree':
+      return <DkJamboreePoster u={u} />;
+    case 'poster-jurassic-park':
+      return <JurassicParkPoster u={u} />;
+    case 'poster-487':
+      return <Poster487 />;
     case 'poster-left-1':
       return (
         <svg viewBox="0 0 120 160" style={full} preserveAspectRatio="xMidYMid slice">
@@ -212,6 +234,11 @@ function CansTopper({ u }: { u: string }) {
 export function TopperArt({ id }: { id: TopperId }) {
   const u = useSvgId();
   if (id === 'topper-cans') return <CansTopper u={u} />;
+  if (id === 'topper-xmas-tree') return <XmasTreeTopper />;
+  if (id === 'topper-camera') return <CameraTopper u={u} />;
+  if (id === 'topper-dinos') return <DinosTopper />;
+  if (id === 'topper-beanies') return <BeaniesTopper />;
+  if (id === 'topper-gamecube') return <GameCubeTopper />;
   if (id === 'topper-1') {
     return (
       <svg viewBox="0 0 100 100" style={full}>

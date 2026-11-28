@@ -89,6 +89,7 @@ export default function PopThem() {
     const g = largestGroup(state);
     if (g.length) {
       setHint(new Set(g.map(([x, y]) => state.cols[x][y].id)));
+      session.noteHint();
       feedback('tap');
     }
   };
