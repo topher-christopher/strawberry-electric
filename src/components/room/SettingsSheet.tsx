@@ -13,6 +13,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
   const settings = useArcadeStore((s) => s.settings);
   const setSetting = useArcadeStore((s) => s.setSetting);
   const resetAllStats = useArcadeStore((s) => s.resetAllStats);
+  const markAllLettersUnread = useArcadeStore((s) => s.markAllLettersUnread);
   const importData = useArcadeStore((s) => s.importData);
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -79,6 +80,16 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
           </button>
           <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onImport(e.target.files?.[0])} />
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            markAllLettersUnread();
+            toast('Mail marked unread — the sticky note is back on the TV', { icon: 'mail' });
+          }}
+          className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-room-ink/10 font-semibold active:translate-y-px"
+        >
+          <Icon name="mail" size={18} /> Mark all mail unread
+        </button>
         {confirmReset ? (
           <div className="mt-2 rounded-xl bg-red-500/10 p-3 ring-1 ring-red-500/40">
             <p className="text-sm font-semibold">Erase all stats, high scores, unlocks and saved boards? This can't be undone.</p>

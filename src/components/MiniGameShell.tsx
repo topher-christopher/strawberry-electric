@@ -125,7 +125,7 @@ export function MiniGameShell<S, O extends GameOptions>({
     >
       {/* ── HUD ─────────────────────────────────────────────── */}
       <header className="relative z-20 shrink-0 bg-game-surface/95 pt-[env(safe-area-inset-top)] shadow-[0_1px_0_rgb(var(--g-line))] backdrop-blur transition-colors duration-300">
-        <div className="mx-auto flex h-12 max-w-[560px] items-center gap-1.5 px-2 md:max-w-[720px]">
+        <div className="mx-auto flex h-12 max-w-[560px] items-center gap-1.5 px-2 md:max-w-[720px] lg:max-w-[980px]">
           <button
             type="button"
             onClick={() => {
@@ -166,7 +166,7 @@ export function MiniGameShell<S, O extends GameOptions>({
             <Icon name="help" size={20} />
           </button>
         </div>
-        <div className="mx-auto grid max-w-[560px] grid-cols-4 gap-1.5 px-2 pb-2 md:max-w-[720px]">
+        <div className="mx-auto grid max-w-[560px] grid-cols-4 gap-1.5 px-2 pb-2 md:max-w-[720px] lg:max-w-[980px]">
           <HudChip label="Score" value={formatNumber(session.score)} />
           <HudChip label="Moves" value={formatNumber(session.moves)} />
           {hudChip ? <HudChip label={hudChip.label} value={hudChip.value} highlight={hudChip.highlight} /> : <HudChip label="Time" value={<HudTimer timer={session.timer} />} />}
@@ -174,11 +174,11 @@ export function MiniGameShell<S, O extends GameOptions>({
         </div>
       </header>
 
-      {topSlot && <div className="relative z-10 mx-auto w-full max-w-[560px] shrink-0 px-2 pt-2 md:max-w-[720px]">{topSlot}</div>}
+      {topSlot && <div className="relative z-10 mx-auto w-full max-w-[560px] shrink-0 px-2 pt-2 md:max-w-[720px] lg:max-w-[980px]">{topSlot}</div>}
 
       {/* ── Board ───────────────────────────────────────────── */}
       <main className="relative min-h-0 flex-1 transition-[background] duration-300" style={{ background: theme.backdrop ?? theme.bg }}>
-        <div className="mx-auto h-full w-full max-w-[560px] md:max-w-[720px]">{children}</div>
+        <div className="mx-auto h-full w-full max-w-[560px] md:max-w-[720px] lg:max-w-[980px]">{children}</div>
         {stuck && (
           <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center px-4">
             <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-game-ink px-4 py-2 text-sm font-semibold text-game-surface shadow-lift animate-fade-up">
@@ -197,7 +197,7 @@ export function MiniGameShell<S, O extends GameOptions>({
 
       {/* ── Thumb-zone action bar ───────────────────────────── */}
       <nav className="relative z-20 shrink-0 bg-game-surface/95 pb-[max(env(safe-area-inset-bottom),6px)] shadow-[0_-1px_0_rgb(var(--g-line))] backdrop-blur" aria-label="Game actions">
-        <div className="mx-auto flex max-w-[560px] items-stretch justify-around gap-1 px-2 pt-1.5 md:max-w-[720px]">
+        <div className="mx-auto flex max-w-[560px] items-stretch justify-around gap-1 px-2 pt-1.5 md:max-w-[720px] lg:max-w-[980px]">
           {bottomActions.map((a) => (
             <button
               key={a.id}

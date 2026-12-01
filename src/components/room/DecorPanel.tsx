@@ -1,311 +1,503 @@
 /**
- * Decorate mode panel (replaces the VHS shelf while decorating).
+ * Decorate mode (replaces the VCR console and shelf while decorating).
  *
- * Top row: the room's spots — Left / Right wall posters, their second spots
- * (Gallery Wall upgrade), TV top 1 + 2 (Double Stack upgrade), the wall
- * string, and the can collection. Tapping a spot in the room picks it too.
- * Below: everything that fits that spot, with unlock progress for locked items.
+ *  ┌ Posters · TV Top · String · Wallpaper · Hanger      what kind of thing
+ *  ├ Front Left · Back Left · Back Right · Front Right   which spot
+ *  ├ (locked spot: how far until it opens)
+ *  ├ grid: Empty · owned items · locked items, closest to unlocking first
+ *  └ details for the last item tapped (and variant drawers)
+ *
+ * Everything can be browsed at any time. Tapping an owned item in an open spot
+ * puts it up; tapping anything else previews it on the wall without keeping it.
  */
-import { useEffect, useRef, type ReactNode } from 'react';
-import { artManifest, type PosterId, type TopperId } from '@/config/artManifest';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  CANS,
+  ALANI_FLAVORS,
+  HANGERS,
+  LAVA_COLORS,
   POSTERS,
+  POSTER_FAMILIES,
   POSTER_SLOTS,
   SLOT_LABELS,
-  SLOT_UPGRADES,
   TOPPERS,
   TOPPER_SLOTS,
+  WALLPAPERS,
   WALL_STRINGS,
-  allUnlockables,
   equipPoster,
   equipTopper,
-  isUnlocked,
-  ruleLabel,
-  ruleProgress,
-  slotRule,
+  isOwned,
+  isSlotOpen,
+  milestoneFor,
+  posterCopies,
+  shownFlavors,
+  slotMilestone,
+  toggleFlavor,
+  type DecorId,
   type DecorSlot,
+  type DecorState,
   type PosterSlot,
   type ProgressSummary,
   type TopperSlot,
-  type UnlockRule,
-  type WallStringId,
 } from '@/config/decorCatalog';
-import { ArtSlot } from '@/components/ArtSlot';
-import { CanArt, PosterArt, TopperArt, WallStringArt } from '@/components/fallbacks/RoomArt';
-import { Icon } from '@/components/ui/Icon';
+import { progressText } from '@/config/milestones';
+import type { PosterId, TopperId } from '@/config/artManifest';
+import { TopperArt } from '@/components/fallbacks/RoomArt';
+import { Icon, type IconName } from '@/components/ui/Icon';
+import { ProgressBar } from '@/components/ui/ProgressBar';
 import { toast } from '@/components/ui/Toast';
 import { useArcadeStore } from '@/store/useArcadeStore';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
+import { DecorCard, DecorThumb, decorStatus, type DecorStatus } from './DecorCard';
+import { TopperView } from './WallDecor';
 
-export type PanelTab = DecorSlot | 'cans';
+/** Something being tried on the wall without being equipped. */
+export interface DecorPreview {
+  slot: DecorSlot;
+  id: string;
+}
 
-const TABS: { id: PanelTab; label: string; emoji: string }[] = [
-  { id: 'posterLeft', label: 'Left', emoji: '🖼️' },
-  { id: 'posterRight', label: 'Right', emoji: '🖼️' },
-  { id: 'posterLeft2', label: 'Left 2', emoji: '🖼️' },
-  { id: 'posterRight2', label: 'Right 2', emoji: '🖼️' },
-  { id: 'topper', label: 'TV top', emoji: '📺' },
-  { id: 'topper2', label: 'TV top 2', emoji: '📺' },
-  { id: 'wallString', label: 'String', emoji: '✨' },
-  { id: 'cans', label: 'Cans', emoji: '🥫' },
+type ItemId = DecorId | 'topper-cans';
+type Focus = { key: string; id: ItemId };
+
+const CATEGORIES: { id: string; label: string; icon: IconName; slots: DecorSlot[] }[] = [
+  { id: 'posters', label: 'Posters', icon: 'poster', slots: ['posterLeft', 'posterLeft2', 'posterRight2', 'posterRight'] },
+  { id: 'toppers', label: 'TV Top', icon: 'topper', slots: ['topper', 'topper2'] },
+  { id: 'hanger', label: 'Hanger', icon: 'hanger', slots: ['hanger'] },
+  { id: 'paper', label: 'Wallpaper', icon: 'wallpaper', slots: ['wallpaper'] },
+  { id: 'string', label: 'String', icon: 'garland', slots: ['wallString'] },
 ];
 
-const isPosterSlot = (t: PanelTab): t is PosterSlot => (POSTER_SLOTS as string[]).includes(t);
-const isTopperSlot = (t: PanelTab): t is TopperSlot => (TOPPER_SLOTS as string[]).includes(t);
+const isPosterSlot = (t: DecorSlot): t is PosterSlot => (POSTER_SLOTS as string[]).includes(t);
+const isTopperSlot = (t: DecorSlot): t is TopperSlot => (TOPPER_SLOTS as string[]).includes(t);
+const hasVariants = (id: string) => id === 'topper-cans' || id === 'topper-2';
 
-export function DecorPanel({ progress, tab, onTab }: { progress: ProgressSummary; tab: PanelTab; onTab: (t: PanelTab) => void }) {
+/** One tile in the grid. Poster families hold several designs behind one tile. */
+interface GridItem {
+  key: string;
+  name: string;
+  ids: ItemId[];
+}
+
+const single = (i: { id: string; name: string }): GridItem => ({ key: i.id, name: i.name, ids: [i.id as ItemId] });
+
+function itemsFor(slot: DecorSlot): GridItem[] {
+  if (isPosterSlot(slot)) return POSTER_FAMILIES.map((f) => ({ key: f.id, name: f.name, ids: f.variants }));
+  if (isTopperSlot(slot)) return TOPPERS.map(single);
+  if (slot === 'wallString') return WALL_STRINGS.filter((w) => w.id !== 'none').map(single);
+  return (slot === 'wallpaper' ? WALLPAPERS : HANGERS).map(single);
+}
+
+/** The can topper is tracked through its flavors; Pink Slush is the first one earned. */
+const statusId = (id: ItemId): DecorId => (id === 'topper-cans' ? 'alani-pink-slush' : id);
+
+const posterName = (id: ItemId) => POSTERS.find((p) => p.id === id)?.name ?? '';
+
+interface Props {
+  progress: ProgressSummary;
+  slot: DecorSlot;
+  onSlot: (slot: DecorSlot) => void;
+  onPreview: (preview: DecorPreview | null) => void;
+  wide?: boolean;
+}
+
+export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
   const decor = useArcadeStore((s) => s.decor);
   const unlockAll = useArcadeStore((s) => s.settings.unlockAllDecor);
+  const viewed = useArcadeStore((s) => s.viewedDecor);
   const setDecor = useArcadeStore((s) => s.setDecor);
-  const itemsRef = useRef<HTMLDivElement>(null);
-  const chipsRef = useRef<HTMLDivElement>(null);
+  const markViewed = useArcadeStore((s) => s.markDecorViewed);
+  const gridRef = useRef<HTMLDivElement>(null);
+  /** The tile holding what's in a spot, if it has a drawer to open straight away. */
+  const opening = (s: DecorSlot): Focus | null => {
+    const id = decor[s] as ItemId | 'none' | null;
+    if (!id || id === 'none') return null;
+    const item = itemsFor(s).find((i) => i.ids.includes(id));
+    return item && (item.ids.length > 1 || hasVariants(id)) ? { key: item.key, id } : null;
+  };
+  /** The tile whose details are showing, and which of its designs. */
+  const [focus, setFocus] = useState<Focus | null>(() => opening(slot));
 
-  const all = allUnlockables();
-  const owned = all.filter((i) => isUnlocked(i.rule, progress, unlockAll)).length;
-  const slotOpen = (t: PanelTab) => t === 'cans' || isUnlocked(slotRule(t), progress, unlockAll);
-
-  // Whenever the spot changes, bring its chip and its equipped item into view.
   useEffect(() => {
-    centerIn(chipsRef.current, '[aria-selected="true"]');
-    centerIn(itemsRef.current, '[data-equipped="true"]');
-  }, [tab]);
+    setFocus(opening(slot));
+    onPreview(null);
+    if (gridRef.current) gridRef.current.scrollTop = 0;
+    // Only the spot changing should reset the panel.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slot]);
+  useEffect(() => () => onPreview(null), [onPreview]);
 
-  const pickTab = (t: PanelTab) => {
-    if (!slotOpen(t)) {
-      const up = SLOT_UPGRADES.find((u) => u.slots.includes(t as DecorSlot));
-      const p = up ? ruleProgress(up.rule, progress) : null;
-      feedback('invalid');
-      if (up && p) toast(`${up.name} unlocks at ${ruleLabel(up.rule).toLowerCase()} (${p.current}/${p.target})`, { icon: 'lock' });
-      return;
+  const open = (s: DecorSlot) => isSlotOpen(s, progress, unlockAll);
+  const slotOpen = open(slot);
+  const category = CATEGORIES.find((c) => c.slots.includes(slot)) ?? CATEGORIES[0];
+  const current: string | null = slot === 'wallString' && decor.wallString === 'none' ? null : decor[slot];
+
+  const status = (id: ItemId): DecorStatus => decorStatus(statusId(id), progress, unlockAll);
+  const owns = (id: ItemId) => isOwned(id, progress, unlockAll);
+  const isNew = (id: ItemId) => !unlockAll && owns(id) && !viewed.includes(statusId(id));
+  /** How close a locked design is (holiday packs that are shut sort last). */
+  const ratio = (id: ItemId) => {
+    const s = status(id);
+    return s.ended ? -2 : s.opens ? -1 : s.bar ? s.bar.current / s.bar.target : 0;
+  };
+  /** The design that stands for a tile: what's up here, else one you own, else the closest. */
+  const lead = (item: GridItem): ItemId =>
+    item.ids.find((id) => id === current) ?? item.ids.find(owns) ?? [...item.ids].sort((a, b) => ratio(b) - ratio(a))[0];
+
+  const equip = (id: ItemId | null) => {
+    let patch: Partial<DecorState>;
+    if (isPosterSlot(slot)) patch = equipPoster(decor, slot, id as PosterId | null, id ? posterCopies(id as PosterId, progress, unlockAll) : 1);
+    else if (isTopperSlot(slot)) patch = equipTopper(decor, slot, id as TopperId | null);
+    else patch = { [slot]: slot === 'wallString' ? (id ?? 'none') : id };
+    setDecor(patch);
+  };
+
+  /** Put a design up if it's yours and the spot is open; otherwise just try it on. */
+  const show = (key: string, id: ItemId) => {
+    setFocus({ key, id });
+    if (owns(id)) markViewed(statusId(id));
+    if (owns(id) && slotOpen) {
+      feedback('select');
+      onPreview(null);
+      equip(id);
+    } else {
+      feedback('tap');
+      onPreview({ slot, id });
     }
+  };
+
+  const tap = (item: GridItem) => {
+    item.ids.filter(owns).forEach((id) => markViewed(statusId(id)));
+    show(item.key, lead(item));
+  };
+
+  const clear = () => {
+    feedback('select');
+    setFocus(null);
+    onPreview(null);
+    equip(null);
+  };
+
+  const pickSlot = (s: DecorSlot) => {
     feedback('tap');
-    onTab(t);
+    onSlot(s);
   };
 
-  const holder = (id: string, slots: readonly string[], self: string): string | null => {
-    const other = slots.find((s) => s !== self && decor[s as keyof typeof decor] === id);
-    return other ? SLOT_LABELS[other as DecorSlot] : null;
+  // Owned first (catalog order), then locked with the closest to unlocking up front.
+  const items = itemsFor(slot);
+  const ownedAny = (item: GridItem) => item.ids.some(owns);
+  const sorted = [...items.filter(ownedAny), ...items.filter((i) => !ownedAny(i)).sort((a, b) => ratio(lead(b)) - ratio(lead(a)))];
+
+  /** The other spot this tile is already in. */
+  const elsewhere = (item: GridItem) => {
+    const group: readonly DecorSlot[] = isPosterSlot(slot) ? POSTER_SLOTS : isTopperSlot(slot) ? TOPPER_SLOTS : [];
+    const other = group.find((s) => s !== slot && item.ids.includes(decor[s] as ItemId));
+    return other ? `On ${SLOT_LABELS[other]}` : undefined;
   };
 
-  let items: ReactNode;
-  if (isPosterSlot(tab)) {
-    const slot = tab;
-    const equip = (id: PosterId | null) => {
-      feedback('select');
-      setDecor(equipPoster(decor, slot, id));
-    };
-    items = (
-      <>
-        <EmptyItem equipped={decor[slot] === null} onEquip={() => equip(null)} />
-        {POSTERS.map((p) => (
-          <Item
-            key={p.id}
-            name={p.name}
-            sub={holder(p.id, POSTER_SLOTS, slot) ? `On ${holder(p.id, POSTER_SLOTS, slot)}` : 'Poster'}
-            rule={p.rule}
-            progress={progress}
-            unlockAll={unlockAll}
-            equipped={decor[slot] === p.id}
-            onEquip={() => equip(p.id)}
-            thumb={<ArtSlot art={artManifest.room.posters[p.id]} fallback={<PosterArt id={p.id} />} badge={false} className="h-full" />}
-          />
-        ))}
-      </>
+  const note = (item: GridItem) => {
+    const other = elsewhere(item);
+    if (other) return other;
+    if (item.ids.length > 1) return `${item.ids.filter(owns).length}/${item.ids.length} yours`;
+    if (hasVariants(item.key)) return 'Has options';
+    return ownedAny(item) && !status(lead(item)).tally ? 'Yours' : undefined;
+  };
+
+  /** A family tile with something unlocked shows its count instead of one design's numbers. */
+  const tileStatus = (item: GridItem): DecorStatus => {
+    const s = status(lead(item));
+    return item.ids.length > 1 && ownedAny(item) ? { ...s, owned: true, tally: null, bar: null, copyBadge: null } : s;
+  };
+
+  const flavors = shownFlavors(decor, progress, unlockAll);
+  const thumb = (id: ItemId) =>
+    id === 'topper-cans' || id === 'topper-2' ? (
+      <div className="h-full" style={{ aspectRatio: '1 / 1' }}>
+        <TopperView id={id} flavors={flavors} lava={decor.lavaColor} badge={false} />
+      </div>
+    ) : (
+      <DecorThumb id={id} />
     );
-  } else if (isTopperSlot(tab)) {
-    const slot = tab;
-    const equip = (id: TopperId | null) => {
-      feedback('select');
-      setDecor(equipTopper(decor, slot, id));
-    };
-    items = (
-      <>
-        <EmptyItem equipped={decor[slot] === null} onEquip={() => equip(null)} />
-        {TOPPERS.map((t) => (
-          <Item
-            key={t.id}
-            name={t.name}
-            sub={holder(t.id, TOPPER_SLOTS, slot) ? `On ${holder(t.id, TOPPER_SLOTS, slot)}` : 'TV topper'}
-            rule={t.rule}
-            progress={progress}
-            unlockAll={unlockAll}
-            equipped={decor[slot] === t.id}
-            onEquip={() => equip(t.id)}
-            thumb={<ArtSlot art={artManifest.room.toppers[t.id]} fallback={<TopperArt id={t.id} />} badge={false} fit="contain" className="h-full" />}
-          />
-        ))}
-      </>
-    );
-  } else if (tab === 'wallString') {
-    const equip = (id: WallStringId) => {
-      feedback('select');
-      setDecor({ wallString: id });
-    };
-    items = WALL_STRINGS.map((w) => (
-      <Item
-        key={w.id}
-        name={w.name}
-        sub="Wall string"
-        rule={w.rule}
-        progress={progress}
-        unlockAll={unlockAll}
-        equipped={decor.wallString === w.id}
-        onEquip={() => equip(w.id)}
-        thumb={
-          <div className="h-full" style={{ aspectRatio: '4 / 3' }}>
-            <WallStringArt id={w.id} />
-          </div>
-        }
-      />
-    ));
-  } else {
-    items = CANS.map((c) => {
-      const unlocked = isUnlocked(c.rule, progress, unlockAll);
-      return (
-        <Item
-          key={c.id}
-          name={c.name}
-          sub="Energy can"
-          rule={c.rule}
-          progress={progress}
-          unlockAll={unlockAll}
-          equipped={unlocked}
-          equippedLabel="Collected"
-          thumb={
-            unlocked ? (
-              <ArtSlot art={artManifest.room.cans[c.id]} fallback={<CanArt id={c.id} />} badge={false} fit="contain" className="h-full" />
-            ) : (
-              <div className="h-full" style={{ aspectRatio: '1 / 2' }}>
-                <CanArt id={c.id} locked />
-              </div>
-            )
-          }
-        />
-      );
-    });
-  }
+
+  const lock = slotOpen ? null : slotMilestone(slot);
+  const focused = focus ? items.find((i) => i.key === focus.key) : undefined;
 
   return (
-    <div className="px-3 pb-2">
-      <div className="rounded-xl bg-black/35 p-2 shadow-[inset_0_6px_14px_rgba(0,0,0,0.6)]">
-        <div ref={chipsRef} className="-mx-0.5 mb-1.5 flex items-center gap-1 overflow-x-auto px-0.5 pb-0.5 scrollbar-none" role="tablist" aria-label="Room spots">
-          <span className="shrink-0 rounded-full bg-white/10 px-2 py-1 font-crt text-[15px] leading-none text-white/80" title="Decor collected">
-            {owned}/{all.length}
-          </span>
-          {TABS.map((t) => {
-            const open = slotOpen(t.id);
-            const selected = tab === t.id;
+    <div className={cx('px-3 pb-2 pt-1.5', wide && 'pb-[max(env(safe-area-inset-bottom),8px)]')}>
+      <div className={cx('flex flex-col gap-1.5 rounded-xl bg-black/35 p-2 shadow-[inset_0_6px_14px_rgba(0,0,0,0.6)]', wide ? 'h-[min(250px,32dvh)]' : 'h-[clamp(224px,calc(100dvh_-_462px),350px)]')}>
+        {/* What kind of thing */}
+        <div className="flex shrink-0 gap-1" role="tablist" aria-label="Decoration types">
+          {CATEGORIES.map((c) => {
+            const selected = c.id === category.id;
+            const shut = c.slots.every((s) => !open(s));
+            const fresh = itemsFor(c.slots[0]).some((i) => i.ids.some(isNew));
             return (
               <button
-                key={t.id}
+                key={c.id}
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => pickTab(t.id)}
+                onClick={() => pickSlot(c.slots.find(open) ?? c.slots[0])}
                 className={cx(
-                  'flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition active:scale-95',
-                  selected ? 'bg-room-accent text-white shadow-[0_0_10px_rgb(var(--room-accent)/0.55)]' : open ? 'bg-white/10 text-white/85 ring-1 ring-white/15' : 'bg-white/5 text-white/40',
+                  'relative flex h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-[10px] font-bold leading-none transition active:scale-95',
+                  selected ? 'bg-room-accent text-white shadow-[0_0_10px_rgb(var(--room-accent)/0.55)]' : 'bg-white/10 text-white/85 ring-1 ring-white/10',
                 )}
               >
-                <span aria-hidden="true" className="text-[11px]">
-                  {open ? t.emoji : '🔒'}
-                </span>
-                {t.label}
+                <Icon name={c.icon} size={18} />
+                <span className="max-w-full truncate">{c.label}</span>
+                {shut && <Icon name="lock" size={10} className="absolute right-1 top-1 opacity-70" />}
+                {fresh && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-black/50" aria-label="New items" />}
               </button>
             );
           })}
         </div>
-        <div ref={itemsRef} className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-          {items}
+
+        {/* Which spot */}
+        {category.slots.length > 1 && (
+          <div className="flex shrink-0 gap-1" role="tablist" aria-label="Spots">
+            {category.slots.map((s) => (
+              <button
+                key={s}
+                type="button"
+                role="tab"
+                aria-selected={s === slot}
+                onClick={() => pickSlot(s)}
+                className={cx(
+                  'flex h-7 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full text-[10.5px] font-bold transition active:scale-95',
+                  s === slot ? 'bg-white text-[#241a33]' : open(s) ? 'bg-white/10 text-white/85' : 'bg-white/5 text-white/45',
+                )}
+              >
+                {!open(s) && <Icon name="lock" size={10} />}
+                {SLOT_LABELS[s]}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {lock && (
+          <div className="flex shrink-0 items-center gap-2 rounded-lg bg-[#ffd166]/15 px-2.5 py-1.5 text-white ring-1 ring-[#ffd166]/50">
+            <Icon name="lock" size={16} className="shrink-0 text-[#ffd166]" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-2 text-[11px] font-bold leading-tight">
+                <span className="truncate">Spot opens: {lock.desc.toLowerCase()}</span>
+                <span className="shrink-0 tabular-nums text-[#ffd166]">{progressText(lock, progress)}</span>
+              </div>
+              <ProgressBar small current={lock.value(progress)} target={lock.target} className="mt-1 [&>span]:bg-white/20" />
+            </div>
+          </div>
+        )}
+
+        {/* Everything that fits this spot */}
+        <div ref={gridRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-lg p-1 scrollbar-none">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(76px,1fr))] gap-1.5">
+            <button
+              type="button"
+              onClick={clear}
+              disabled={!slotOpen}
+              aria-pressed={slotOpen && current === null}
+              className={cx('flex min-w-0 flex-col rounded-lg bg-room-panel/95 p-1 text-center text-room-ink ring-1 transition active:scale-95 disabled:opacity-40', slotOpen && current === null ? 'ring-2 ring-room-accent' : 'ring-room-line/60')}
+            >
+              <span className="grid h-[50px] w-full place-items-center rounded border-2 border-dashed border-room-ink/30 text-room-muted">
+                <Icon name="close" size={18} />
+              </span>
+              <span className="mt-0.5 text-[10px] font-bold leading-[1.1]">{slot === 'wallpaper' ? 'Off' : slot === 'wallString' ? 'Bare Wall' : 'Empty'}</span>
+              <span className="mt-auto text-[9px] leading-[1.15] text-room-muted">{slot === 'wallpaper' ? 'Light / dark' : 'Nothing'}</span>
+            </button>
+            {sorted.map((item) => (
+              <DecorCard
+                key={item.key}
+                name={item.name}
+                status={tileStatus(item)}
+                thumb={thumb(lead(item))}
+                equipped={slotOpen && item.ids.some((id) => id === current && owns(id))}
+                focused={focus?.key === item.key}
+                isNew={item.ids.some(isNew)}
+                looks={item.ids.length}
+                note={note(item)}
+                onClick={() => tap(item)}
+              />
+            ))}
+          </div>
         </div>
+
+        {/* Details for the last tap */}
+        {focus && focused && (
+          <Details
+            key={focused.key}
+            name={focused.name}
+            status={status(focus.id)}
+            thumb={thumb(focus.id)}
+            previewing={!(owns(focus.id) && slotOpen)}
+            caption={focused.ids.length > 1 ? posterName(focus.id) : undefined}
+            onClose={() => {
+              setFocus(null);
+              onPreview(null);
+            }}
+          >
+            {focused.ids.length > 1 && (
+              <Drawer label={`${focused.name} designs`}>
+                {focused.ids.map((id) => (
+                  <Variant key={id} name={posterName(id)} on={focus.id === id} checked={slotOpen && current === id && owns(id)} locked={!owns(id)} onClick={() => show(focused.key, id)}>
+                    <DecorThumb id={id as DecorId} />
+                  </Variant>
+                ))}
+              </Drawer>
+            )}
+            {focused.key === 'topper-cans' && owns('topper-cans') && (
+              <Drawer label="Alani Nu flavors">
+                {ALANI_FLAVORS.map((f) => {
+                  const have = isOwned(f.id, progress, unlockAll);
+                  const m = milestoneFor(f.id);
+                  return (
+                    <Variant
+                      key={f.id}
+                      name={f.name}
+                      on={have && flavors.includes(f.id)}
+                      locked={!have}
+                      onClick={() => {
+                        if (!have) {
+                          feedback('invalid');
+                          if (m) toast(`${f.name}: ${m.desc.toLowerCase()} (${progressText(m, progress)})`, { icon: 'lock' });
+                          return;
+                        }
+                        markViewed(f.id);
+                        const next = toggleFlavor(flavors, f.id);
+                        if (next === flavors) toast('Keep one can showing, or pick Empty', { icon: 'info' });
+                        else {
+                          feedback('select');
+                          setDecor({ alaniFlavors: next });
+                        }
+                      }}
+                    >
+                      <DecorThumb id={f.id} />
+                    </Variant>
+                  );
+                })}
+              </Drawer>
+            )}
+            {focused.key === 'topper-2' && owns('topper-2') && (
+              <Drawer label="Lava lamp colors">
+                {LAVA_COLORS.map((c) => (
+                  <Variant
+                    key={c.id}
+                    name={c.name}
+                    on={decor.lavaColor === c.id}
+                    onClick={() => {
+                      feedback('select');
+                      setDecor({ lavaColor: c.id });
+                    }}
+                  >
+                    <div className="h-full" style={{ aspectRatio: '1 / 1' }}>
+                      <TopperArt id="topper-2" lava={c.id} />
+                    </div>
+                  </Variant>
+                ))}
+              </Drawer>
+            )}
+          </Details>
+        )}
       </div>
     </div>
   );
 }
 
-/** Scroll a horizontal row so the matching child sits in the middle (or the start if none). */
-function centerIn(row: HTMLElement | null, selector: string) {
-  if (!row) return;
-  const el = row.querySelector<HTMLElement>(selector);
-  if (!el) {
-    row.scrollLeft = 0;
-    return;
-  }
-  const offset = el.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
-  row.scrollLeft = offset - row.clientWidth / 2 + el.clientWidth / 2;
-}
-
-function EmptyItem({ equipped, onEquip }: { equipped: boolean; onEquip: () => void }) {
+/**
+ * Name, how it's earned and progress. Items with variants get the pull-out
+ * drawer instead; poster families keep a line underneath for the chosen design.
+ */
+function Details({ name, status, thumb, previewing, caption, onClose, children }: { name: string; status: DecorStatus; thumb: ReactNode; previewing: boolean; caption?: string; onClose: () => void; children?: ReactNode }) {
+  const drawer = Array.isArray(children) ? children.find(Boolean) : children;
+  const m = status.milestone;
+  const other = status.ended ? 'This season has ended' : (status.opens ?? (status.owned && !status.tally ? 'Yours' : null));
+  const progress = (
+    <>
+      {status.tally && <div className="text-[10px] font-bold text-emerald-500">{status.tally}</div>}
+      {status.bar ? (
+        <ProgressBar small current={status.bar.current} target={status.bar.target} label={status.copyBadge ? `Copy ${status.copyBadge.split('/')[1]} · ${status.bar.label}` : status.bar.label} className="mt-0.5" />
+      ) : (
+        other && <div className="text-[10px] font-bold text-room-muted">{other}</div>
+      )}
+    </>
+  );
+  const how = m && (
+    <div className="line-clamp-2 text-[10.5px] leading-[1.2] text-room-muted">
+      <span className="font-bold">{m.name}:</span> {m.desc}
+    </div>
+  );
+  const tag = previewing && <span className="ml-1.5 rounded bg-[#ffd166] px-1 text-[9px] font-black uppercase text-[#3b2a00]">Preview</span>;
   return (
-    <button
-      type="button"
-      onClick={onEquip}
-      data-equipped={equipped}
-      className={cx('flex w-[76px] shrink-0 flex-col rounded-lg bg-room-panel/90 p-1.5 text-left text-room-ink ring-1 transition active:scale-95', equipped ? 'ring-2 ring-room-accent' : 'ring-room-line/60')}
-    >
-      <div className="grid h-[52px] w-full place-items-center rounded border-2 border-dashed border-room-ink/30 text-room-muted">
-        <Icon name="close" size={18} />
+    <div className="relative flex shrink-0 flex-col gap-1 rounded-lg bg-room-panel p-1.5 text-room-ink ring-1 ring-room-line/70 animate-fade-up">
+      <div className="flex items-stretch gap-2 pr-9">
+        {drawer ? (
+          <>
+            <div className="flex w-[52px] shrink-0 flex-col items-center justify-center">
+              <span className="flex h-[42px] justify-center">{thumb}</span>
+              <span className="line-clamp-2 text-center text-[9px] font-bold leading-[1.1]">{previewing ? 'Preview' : name}</span>
+            </div>
+            {drawer}
+          </>
+        ) : (
+          <>
+            <span className="flex h-[52px] w-[46px] shrink-0 items-center justify-center overflow-hidden">{thumb}</span>
+            <div className="min-w-0 flex-1 leading-tight">
+              <div className="truncate text-[12px] font-bold">
+                {name}
+                {tag}
+              </div>
+              {how}
+              {progress}
+            </div>
+          </>
+        )}
       </div>
-      <div className="mt-1 truncate text-[11px] font-bold leading-tight">Empty</div>
-      <div className="truncate text-[9px] leading-tight text-room-muted">{equipped ? 'Nothing here' : 'Take it down'}</div>
-    </button>
+      {drawer && caption && (
+        <div className="px-1 leading-tight">
+          <div className="truncate text-[11px] font-bold">
+            {caption}
+            {m && <span className="font-normal text-room-muted"> · {m.desc}</span>}
+          </div>
+          {progress}
+        </div>
+      )}
+      <button type="button" onClick={onClose} aria-label="Close details" className="absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-full bg-room-ink/10">
+        <Icon name="close" size={14} />
+      </button>
+    </div>
   );
 }
 
-function Item({
-  name,
-  sub,
-  rule,
-  progress,
-  unlockAll,
-  equipped,
-  equippedLabel = 'Equipped',
-  onEquip,
-  thumb,
-}: {
-  name: string;
-  sub: string;
-  rule: UnlockRule;
-  progress: ProgressSummary;
-  unlockAll: boolean;
-  equipped: boolean;
-  equippedLabel?: string;
-  onEquip?: () => void;
-  thumb: ReactNode;
-}) {
-  const unlocked = isUnlocked(rule, progress, unlockAll);
-  const p = ruleProgress(rule, progress);
+/** The pull-out tray of variants that opens to the right of an item. */
+function Drawer({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="drawer-open flex min-w-0 flex-1 gap-1.5 overflow-x-auto rounded-lg border-2 border-room-accent/70 bg-black/30 p-1 scrollbar-none">
+      {children}
+    </div>
+  );
+}
+
+function Variant({ name, on, checked = on, locked, onClick, children }: { name: string; on: boolean; checked?: boolean; locked?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
-      disabled={!unlocked || !onEquip}
-      onClick={onEquip}
-      data-equipped={equipped && unlocked}
-      className={cx(
-        'flex w-[92px] shrink-0 flex-col rounded-lg bg-room-panel/90 p-1.5 text-left text-room-ink ring-1 transition',
-        equipped && unlocked ? 'ring-2 ring-room-accent' : 'ring-room-line/60',
-        unlocked && onEquip && 'active:scale-95',
-      )}
+      onClick={onClick}
+      aria-pressed={on}
+      aria-label={`${name}${locked ? ' (locked)' : ''}`}
+      className={cx('flex w-[56px] shrink-0 flex-col items-center rounded-md bg-room-panel p-0.5 text-room-ink ring-1 active:scale-95', on ? 'ring-2 ring-room-accent' : 'ring-room-line/60')}
     >
-      <div className={cx('relative mx-auto h-[52px] w-full overflow-hidden rounded', !unlocked && 'grayscale')}>
-        <div className={cx('mx-auto h-full', unlocked ? '' : 'opacity-40')} style={{ width: 'fit-content' }}>
-          {thumb}
-        </div>
-        {!unlocked && (
+      <span className="relative flex h-[38px] w-full justify-center">
+        <span className={cx('h-full', locked && 'opacity-35 grayscale')}>{children}</span>
+        {locked && (
           <span className="absolute inset-0 grid place-items-center">
-            <Icon name="lock" size={18} />
+            <Icon name="lock" size={14} />
           </span>
         )}
-      </div>
-      <div className="mt-1 truncate text-[11px] font-bold leading-tight">{name}</div>
-      <div className="truncate text-[9px] leading-tight text-room-muted">{unlocked ? (equipped ? equippedLabel : sub) : ruleLabel(rule)}</div>
-      {!unlocked && (
-        <div className="mt-1 h-1 overflow-hidden rounded-full bg-room-ink/15">
-          <div className="h-full rounded-full bg-room-accent" style={{ width: `${(p.current / p.target) * 100}%` }} />
-        </div>
-      )}
+        {checked && !locked && (
+          <span className="absolute -right-0.5 -top-0.5 grid h-3.5 w-3.5 place-items-center rounded-full bg-room-accent text-white">
+            <Icon name="check" size={9} strokeWidth={3.5} />
+          </span>
+        )}
+      </span>
+      <span className="line-clamp-2 text-center text-[8.5px] font-bold leading-[1.05]">{name}</span>
     </button>
   );
 }

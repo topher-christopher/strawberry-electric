@@ -691,7 +691,7 @@ export const bentoEngine: GameEngine<BentoState, BentoOptions> = {
       return {
         score: s.score,
         metrics: [
-          { key: 'most-clears', label: 'Most Clears (Endless)', value: s.clears, better: 'higher', format: 'int' },
+          { key: 'most-clears', label: 'Most Lines Cleared', value: s.clears, better: 'higher', format: 'int' },
           { key: 'best-combo', label: 'Best Combo', value: s.bestCombo, better: 'higher', format: 'int' },
         ],
       };

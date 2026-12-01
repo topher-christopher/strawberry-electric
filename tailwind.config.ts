@@ -38,6 +38,7 @@ export default {
       fontFamily: {
         crt: ['VT323', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
         display: ['Bungee', 'Impact', 'system-ui', 'sans-serif'],
+        hand: ['Caveat', '"Bradley Hand"', '"Segoe Print"', 'cursive'],
         serif: ['"DM Serif Display"', 'Georgia', '"Times New Roman"', 'serif'],
         news: ['Georgia', '"Times New Roman"', 'Times', 'serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],

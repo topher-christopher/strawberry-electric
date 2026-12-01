@@ -1,0 +1,455 @@
+/**
+ * Milestones (the 🏆 sheet) — the single source of truth for what unlocks what.
+ *
+ * Every decoration and every room spot is a reward of exactly one milestone.
+ * Like all unlocks they are *derived* from lifetime stats, never stored, so the
+ * counters keep climbing after a milestone is done (which is also how extra
+ * poster copies are earned).
+ *
+ * Pacing: a first 10–15 minute session should open one spot and one poster.
+ * Everything else asks for more games, more days or a particular trick.
+ */
+import { BENTO_CLEARS, BENTO_COMBO, BIG_POP, CHAIN_STREAK, QUICK_WIN_SECONDS, type FeatId } from './feats';
+import { GAME_IDS, type GameId } from './gameIds';
+import { GAME_MODES, WARMUP_RUNS } from './gameModes';
+import { BINGE_GAMES, REGULAR_PLAYS, type ProgressSummary, type SeasonProgress } from './progress';
+import { SEASONS, seasonDay, seasonState, type SeasonId } from './seasons';
+import type { DecorId, DecorSlot } from './decorCatalog';
+
+export type MilestoneGroup = 'upgrade' | 'couch' | 'wins' | 'streak' | 'daily' | 'skill' | 'holiday' | 'game';
+
+export const GROUP_TITLES: Record<MilestoneGroup, string> = {
+  upgrade: 'Room spots',
+  couch: 'Couch time',
+  wins: 'Winning',
+  streak: 'Day streaks',
+  daily: 'Daily Tapes',
+  skill: 'Skill',
+  holiday: 'Holidays',
+  game: 'Game by game',
+};
+
+export interface Milestone {
+  id: string;
+  name: string;
+  desc: string;
+  emoji: string;
+  group: MilestoneGroup;
+  target: number;
+  /** What the numbers count, e.g. `games` → "3/10 games". */
+  unit: string;
+  /** Lifetime counter — never capped, so it keeps counting after completion. */
+  value: (p: ProgressSummary) => number;
+  /** Extra progress needed for each further poster copy (defaults to `target`). */
+  repeat?: number;
+  /** The most the counter can ever reach, when it has a ceiling. */
+  cap?: number;
+  /** For goals over a set ("on all 9 tapes"): how many full times it's been done. */
+  times?: (p: ProgressSummary) => number;
+  /** The counter is a record (a streak, a spread of modes), not a count of repeats. */
+  best?: boolean;
+  /** Limited holiday pack: only counts play inside the season. */
+  season?: SeasonId;
+  rewards: DecorId[];
+  /** Extra line under the progress bar while unfinished. */
+  detail?: (p: ProgressSummary) => string;
+  /** Room spots this milestone opens (room upgrades only). */
+  slots?: DecorSlot[];
+  game?: GameId;
+}
+
+const n = (v: number) => v.toLocaleString('en-US');
+const atLeast = (list: number[], min: number) => list.reduce((c, v) => c + (v >= min ? 1 : 0), 0);
+
+type Draft = Omit<Milestone, 'rewards' | 'group'> & { rewards?: DecorId[] };
+const group = (g: MilestoneGroup, list: Draft[]): Milestone[] => list.map((m) => ({ ...m, rewards: m.rewards ?? [], group: g }));
+
+/** `[id, name, emoji, target, description, ...rewards]` — the common "count N of something" milestone. */
+type Row = [id: string, name: string, emoji: string, target: number, desc: string, ...rewards: DecorId[]];
+const counted = (value: (p: ProgressSummary) => number, unit: string, rows: Row[], extra: Partial<Draft> = {}): Draft[] =>
+  rows.map(([id, name, emoji, target, desc, ...rewards]) => ({ id, name, emoji, target, desc, rewards, value, unit, ...extra }));
+
+const plays = (p: ProgressSummary) => p.totalPlays;
+const wins = (p: ProgressSummary) => p.totalWins;
+const days = (p: ProgressSummary) => p.daysPlayed;
+const streak = (p: ProgressSummary) => p.bestDayStreak;
+const dailies = (p: ProgressSummary) => p.dailyPlayed;
+const sweeps = (p: ProgressSummary) => p.sweeps;
+const records = (p: ProgressSummary) => p.newHighScores;
+const solo = (p: ProgressSummary) => p.hintFreeWins;
+const bestDay = (p: ProgressSummary) => `Best day so far: ${n(Math.max(0, ...p.dailyTotals))}`;
+const bestTape = (p: ProgressSummary) => `Best tape so far: ${n(Math.max(0, ...p.dailyBests))}`;
+const bigDays = (min: number) => (p: ProgressSummary) => atLeast(p.dailyTotals, min);
+const ALL = GAME_IDS.length;
+/** The tape that has done it least decides how many full rounds are complete. */
+const everyTape = (pick: (g: ProgressSummary['games'][GameId]) => number) => (p: ProgressSummary) => Math.min(...GAME_IDS.map((id) => pick(p.games[id])));
+
+/* ------------------------------------------------------------------ */
+/* Room spots, roughly in the order they open                          */
+/* ------------------------------------------------------------------ */
+
+function upgrade(id: string, name: string, slot: DecorSlot, target: number, unit: 'games' | 'days'): Draft {
+  return {
+    id,
+    name,
+    emoji: '🔧',
+    target,
+    unit,
+    value: unit === 'games' ? plays : days,
+    desc: unit === 'games' ? `Play ${n(target)} game${target === 1 ? '' : 's'}` : `Play on ${n(target)} different days`,
+    slots: [slot],
+  };
+}
+
+const UPGRADES = group('upgrade', [
+  upgrade('slot-poster-left', 'Front Left Poster', 'posterLeft', 1, 'games'),
+  upgrade('slot-topper-1', 'TV Top Left', 'topper', 10, 'games'),
+  upgrade('slot-poster-right', 'Front Right Poster', 'posterRight', 3, 'days'),
+  upgrade('slot-wallpaper', 'Wallpaper', 'wallpaper', 25, 'games'),
+  upgrade('slot-hanger', 'Wall Hanger', 'hanger', 50, 'games'),
+  upgrade('slot-string', 'Wall String', 'wallString', 7, 'days'),
+  upgrade('slot-topper-2', 'TV Top Right', 'topper2', 100, 'games'),
+  upgrade('slot-poster-back-left', 'Back Left Poster', 'posterLeft2', 21, 'days'),
+  upgrade('slot-poster-back-right', 'Back Right Poster', 'posterRight2', 200, 'games'),
+]);
+
+/* ------------------------------------------------------------------ */
+/* All-games milestones                                                */
+/* ------------------------------------------------------------------ */
+
+const COUCH = group('couch', [
+  ...counted(plays, 'games', [['pressed-play', 'Pressed Play', '📼', 2, 'Play 2 games', 'poster-right-1']], { repeat: 40 }),
+  ...counted((p) => p.gamesPlayed, 'tapes', [['snack-break', 'Snack Break', '🥤', ALL, `Try all ${ALL} tapes`, 'alani-pink-slush']], { cap: ALL, times: everyTape((g) => g.plays) }),
+  ...counted(plays, 'games', [['tune-in', 'Tune In', '📻', 15, 'Play 15 games', 'topper-1']]),
+  ...counted(days, 'days', [['home-sweet-home', 'Home Sweet Home', '🏠', 4, 'Play on 4 different days', 'wp-lavender']]),
+  ...counted((p) => p.doubleDays, 'days', [['double-feature', 'Double Feature', '🎞️', 5, 'Play 2 different tapes in one day, on 5 days', 'poster-baby-goats']]),
+  ...counted(days, 'days', [['first-snow', 'First Snow', '❄️', 7, 'Play on 7 different days', 'snowflakes']]),
+  ...counted(plays, 'games', [['clocked-in', 'Clocked In', '🕰️', 60, 'Play 60 games', 'hang-clock']]),
+  ...counted(days, 'days', [['memory-lane', 'Memory Lane', '🖼️', 12, 'Play on 12 different days', 'photos']]),
+  ...counted(days, 'days', [['book-club', 'Book Club', '📚', 15, 'Play on 15 different days', 'poster-slaughterhouse']]),
+  ...counted((p) => p.weekendDays, 'weekend days', [['weekend-rental', 'Weekend Rental', '🏖️', 8, 'Play on 8 Saturdays or Sundays', 'topper-haystack']]),
+  ...counted((p) => p.bingeDays, 'days', [['binge-watcher', 'Binge Watcher', '🍿', 5, `Play ${BINGE_GAMES} games in one day, on 5 days`, 'wp-wood']]),
+  ...counted((p) => p.regularTapes, 'tapes', [['channel-surfer', 'Channel Surfer', '📺', ALL, `Play every tape ${REGULAR_PLAYS} times`, 'hang-disco']], { cap: ALL, times: everyTape((g) => Math.floor(g.plays / REGULAR_PLAYS)) }),
+  ...counted((p) => p.latePlays, 'late games', [['late-show', 'The Late Show', '🌙', 100, 'Play 100 games between midnight and 4am', 'poster-twilight']]),
+  ...counted((p) => p.latePlays, 'late games', [['midnight-snack', 'Midnight Snack', '🍔', 10, 'Play 10 games between midnight and 4am', 'poster-sb-patrick']]),
+  ...counted(days, 'days', [['flower-power', 'Flower Power', '🌺', 20, 'Play on 20 different days', 'wp-flowers']]),
+  ...counted(days, 'days', [['stick-season', 'Stick Season', '🍂', 30, 'Play on 30 different days', 'poster-noah-kahn']]),
+  ...counted(plays, 'games', [
+    ['couch-legend', 'Couch Legend', '🛋️', 250, 'Play 250 games', 'poster-jurassic-amber'],
+    ['syndication', 'In Syndication', '📡', 500, 'Play 500 games'],
+    ['grand-rewind', 'The Grand Rewind', '⏪', 1000, 'Play 1,000 games', 'hang-berry-neon'],
+  ]),
+]);
+
+const WINS = group('wins', [
+  ...counted(wins, 'wins', [
+    ['opening-night', 'Opening Night', '🎟️', 1, 'Win your first game'],
+    ['roll-credits', 'Roll Credits', '🎬', 15, 'Win 15 games', 'poster-bcn-sagrada'],
+    ['page-turner', 'Page Turner', '📖', 25, 'Win 25 games', 'topper-slaughterhouse'],
+    ['shutterbug', 'Shutterbug', '📷', 30, 'Win 30 games', 'topper-camera'],
+    ['say-cheese', 'Say Cheese', '📸', 60, 'Win 60 games', 'topper-polaroid'],
+    ['blockbuster', 'Blockbuster', '🏆', 100, 'Win 100 games', 'poster-487'],
+  ]),
+  ...counted((p) => p.bestWinStreak, 'in a row', [['on-fire', 'On Fire', '🏀', 10, 'Win 10 in a row on one tape', 'hang-hoop']], { best: true }),
+  ...counted((p) => p.quickWins, 'fast wins', [['gotta-go-fast', 'Gotta Go Fast', '💨', 25, `Win 25 games in under ${QUICK_WIN_SECONDS / 60} minutes each`, 'poster-sonic']]),
+  ...counted((p) => p.noUndoWins, 'wins', [['no-rewinds', 'No Rewinds', '⏮️', 20, 'Win 20 games without touching Undo', 'waluigi']]),
+  ...counted((p) => p.gamesWon, 'tapes', [['warp-zone', 'Warp Zone', '🍄', ALL, `Win on all ${ALL} tapes`, 'wp-mario']], { cap: ALL, times: everyTape((g) => g.wins) }),
+  ...counted(wins, 'wins', [['tiki-time', 'Tiki Time', '🎍', 45, 'Win 45 games', 'wp-bamboo']]),
+  ...counted(wins, 'wins', [['hall-of-fame', 'Hall of Fame', '🌟', 500, 'Win 500 games']]),
+]);
+
+const STREAKS = group(
+  'streak',
+  counted(streak, 'days in a row', [
+    ['streak-3', 'Hot Streak', '🔥', 3, 'Play 3 days in a row', 'topper-2'],
+    ['streak-5', 'Movie Marathon', '🎥', 5, 'Play 5 days in a row', 'topper-beanies'],
+    ['streak-7', 'Week on the Couch', '🗓️', 7, 'Play 7 days in a row', 'poster-lisbon-tram'],
+    ['streak-14', 'Two-Week Rental', '🌲', 14, 'Play 14 days in a row', 'wp-twilight'],
+    ['streak-30', 'Monthly Membership', '🎸', 30, 'Play 30 days in a row', 'poster-red-rocks'],
+    ['streak-45', 'Encore', '🏜️', 45, 'Play 45 days in a row', 'wp-red-rocks'],
+    ['streak-100', 'Never Miss an Episode', '🌌', 100, 'Play 100 days in a row'],
+  ], { best: true }),
+);
+
+const DAILY = group('daily', [
+  ...counted(dailies, 'Daily Tapes', [
+    ['morning-paper', 'Morning Paper', '📰', 15, 'Finish 15 Daily Tapes', 'alani-witches-brew'],
+    ['daily-ritual', 'Daily Ritual', '☀️', 40, 'Finish 40 Daily Tapes', 'poster-mario-party'],
+    ['daily-devotee', 'Daily Devotee', '⭐', 75, 'Finish 75 Daily Tapes', 'poster-bb-employee'],
+    ['tape-archivist', 'Tape Archivist', '🗽', 250, 'Finish 250 Daily Tapes', 'poster-chrysler', 'topper-chrysler'],
+    ['daily-1000', 'The Daily Thousand', '💎', 1000, 'Finish 1,000 Daily Tapes'],
+  ]),
+  ...counted(sweeps, '9/9 days', [
+    ['perfect-day', 'Perfect Day', '🌈', 1, `Finish all ${ALL} Daily Tapes in one day`, 'alani-shaved-ice'],
+    ['paws-up', 'Paws Up', '🐾', 5, `Finish all ${ALL} Daily Tapes on 5 days`, 'poster-chapman'],
+    ['perfect-season', 'Perfect Season', '🪨', 15, `Finish all ${ALL} Daily Tapes on 15 days`, 'poster-haystack'],
+    ['high-tide', 'High Tide', '🌊', 30, `Finish all ${ALL} Daily Tapes on 30 days`, 'wp-cannon-beach'],
+    ['perfect-century', 'Perfect Century', '💯', 100, `Finish all ${ALL} Daily Tapes on 100 days`],
+  ]),
+  ...counted(bigDays(15000), 'big days', [['prime-time', 'Prime Time', '🎵', 1, 'Score 15,000 combined in one day of Daily Tapes', 'hang-record']], { detail: bestDay }),
+  ...counted(bigDays(15000), 'big days', [['ratings-hit', 'Ratings Hit', '🗳️', 10, 'Score 15,000 combined on 10 different days', 'poster-vetter', 'hang-vetter']], { detail: bestDay }),
+  ...counted((p) => atLeast(p.dailyBests, 5000), 'days', [['showstopper', 'Showstopper', '🎭', 10, 'Score 5,000 on a single Daily Tape, on 10 days', 'poster-bb-spitoon']], { detail: bestTape }),
+  ...counted(bigDays(25000), 'big days', [['season-finale', 'Season Finale', '🎆', 1, 'Score 25,000 combined in one day of Daily Tapes']], { detail: bestDay }),
+]);
+
+const SKILL = group('skill', [
+  ...counted(records, 'records', [
+    ['record-breaker', 'Record Breaker', '⭐', 10, 'Beat your own high score 10 times', 'topper-dinos'],
+    ['chart-topper', 'Chart Topper', '📊', 30, 'Beat your own high score 30 times', 'poster-mario-bros'],
+    ['unbeatable', 'Unbeatable', '👑', 100, 'Beat your own high score 100 times'],
+  ]),
+  ...counted(solo, 'no-hint wins', [
+    ['figured-it-out', 'Figured It Out', '🧠', 1, 'Win without a single hint'],
+    ['no-peeking', 'No Peeking', '🙈', 15, 'Win 15 games with no hints', 'poster-waluigi'],
+    ['purple-reign', 'Purple Reign', '🟣', 40, 'Win 40 games with no hints', 'hang-wahh-neon'],
+    ['master-of-wah', 'Master of WAH', '😈', 75, 'Win 75 games with no hints', 'wp-waluigi'],
+  ]),
+  ...counted((p) => p.hintFreeGames, 'tapes', [['big-brain', 'Big Brain', '🎓', ALL, `Win with no hints on all ${ALL} tapes`, 'topper-gamecube']], { cap: ALL, times: everyTape((g) => g.noHintWins) }),
+  ...counted(solo, 'no-hint wins', [['galaxy-brain', 'Galaxy Brain', '🦖', 100, 'Win 100 games with no hints', 'poster-jurassic-park']]),
+  ...counted((p) => p.modesWon, 'modes', [['mode-hopper', 'Mode Hopper', '🔀', 15, 'Win 15 different game modes', 'wp-sage']], { best: true }),
+  ...counted((p) => p.glowGames, 'tapes', [['glow-up', 'Glow Up', '📈', 5, 'Beat your warm-up average by 25% on 5 different tapes', 'poster-bb-weenie']], { cap: ALL, best: true }),
+]);
+
+/** Holiday packs: separate goals, each counted only inside its own season. */
+const seasonal = (season: SeasonId, pick: (s: SeasonProgress) => number, unit: string, row: Row, extra: Partial<Draft> = {}) =>
+  counted((p) => pick(p.seasons[season]), unit, [row], { season, ...extra });
+const xmas = (pick: (s: SeasonProgress) => number, unit: string, row: Row, extra?: Partial<Draft>) => seasonal('xmas-2026', pick, unit, row, extra);
+const newYear = (pick: (s: SeasonProgress) => number, unit: string, row: Row, extra?: Partial<Draft>) => seasonal('newyear-2027', pick, unit, row, extra);
+
+const HOLIDAY = group('holiday', [
+  ...xmas((s) => s.days, 'days', ['deck-the-walls', 'Deck the Walls', '🎄', 3, 'Play on 3 days this season', 'poster-christmas'], { repeat: 10 }),
+  ...xmas((s) => s.dailies, 'Daily Tapes', ['little-tree', 'A Little Love', '🌲', 10, 'Finish 10 Daily Tapes this season', 'topper-xmas-tree']),
+  ...xmas((s) => s.days, 'days', ['all-is-bright', 'All Is Bright', '💡', 10, 'Play on 10 days this season', 'holiday']),
+  ...xmas((s) => s.wins, 'wins', ['stockings-hung', 'Hung with Care', '🧦', 20, 'Win 20 games this season', 'stockings']),
+  ...xmas((s) => s.wins, 'wins', ['wrapped-up', 'Wrapped Up', '🎁', 40, 'Win 40 games this season', 'wp-candy-cane']),
+  ...newYear((s) => s.plays, 'games', ['ring-it-in', 'Ring It In', '🎉', 1, 'Play a game this season', 'poster-newyear'], { repeat: 25 }),
+  ...newYear((s) => s.dailyStarts, 'Daily Tapes', ['first-toast', 'First Toast', '🥂', 1, 'Play a Daily Tape this season', 'topper-newyear']),
+  ...newYear((s) => s.dailyWins, 'Daily Tapes', ['midnight-sparks', 'Midnight Sparks', '🎆', 1, 'Win a Daily Tape this season', 'wp-newyear']),
+  ...newYear((s) => s.plays, 'games', ['resolution', 'Big Resolution', '✨', 25, 'Play 25 games this season', 'hang-newyear']),
+]);
+
+/* ------------------------------------------------------------------ */
+/* Per game: time played, its own tricks, every mode, the warm-up      */
+/* ------------------------------------------------------------------ */
+
+interface Trick {
+  id: string;
+  name: string;
+  emoji: string;
+  target: number;
+  unit: string;
+  desc: string;
+  value: (p: ProgressSummary) => number;
+  rewards?: DecorId[];
+}
+
+interface GameCopy {
+  short: string;
+  emoji: string;
+  fan: string;
+  master: string;
+  best: string;
+  fanReward?: DecorId[];
+  masterReward?: DecorId[];
+  bestReward?: DecorId[];
+  /** This tape's own tricks. */
+  tricks: Trick[];
+}
+
+const feat = (id: GameId, f: FeatId) => (p: ProgressSummary) => p.games[id].feats[f] ?? 0;
+const gameWins = (id: GameId) => (p: ProgressSummary) => p.games[id].wins;
+const modeWins = (id: GameId, ...modes: string[]) => (p: ProgressSummary) => modes.reduce((sum, m) => sum + (p.games[id].modeWins[m] ?? 0), 0);
+
+const GAME_COPY: Record<GameId, GameCopy> = {
+  'spider-solitaire': {
+    short: 'Spider',
+    emoji: '🕷️',
+    fan: 'Web Weaver',
+    master: 'Eight-Legged Ace',
+    best: 'Spinning Up',
+    fanReward: ['poster-bcn-gothic'],
+    bestReward: ['poster-bb-pineapple'],
+    masterReward: ['topper-pizza'],
+    tricks: [{ id: 'double-trouble', name: 'Double Trouble', emoji: '♠️', target: 3, unit: 'wins', desc: 'Win 3 two-suit games', value: modeWins('spider-solitaire', '2'), rewards: ['poster-waluigi-time'] }],
+  },
+  'drink-sort': {
+    short: 'Cafe Fizz',
+    emoji: '🥤',
+    fan: 'Barista',
+    master: 'Head Mixologist',
+    best: 'Extra Shot',
+    fanReward: ['poster-alani'],
+    masterReward: ['topper-monk-cup'],
+    bestReward: ['poster-monk-roast'],
+    tricks: [{ id: 'perfect-pour', name: 'Perfect Pour', emoji: '🍓', target: 10, unit: 'wins', desc: 'Serve 10 full six-drink orders', value: modeWins('drink-sort', 'hard'), rewards: ['wp-strawberry'] }],
+  },
+  'zen-tile-match': {
+    short: 'Zen Tiles',
+    emoji: '🍵',
+    fan: 'Tea Time',
+    master: 'Zen Master',
+    best: 'Inner Peace',
+    fanReward: ['poster-monk-sleepy'],
+    masterReward: ['poster-bb-goofy'],
+    bestReward: ['poster-sb-jellyfish'],
+    tricks: [{ id: 'still-water', name: 'Still Water', emoji: '🪷', target: 10, unit: 'wins', desc: 'Win 10 Zen Tiles games without Undo', value: feat('zen-tile-match', 'noUndoWin'), rewards: ['poster-porto-bridges'] }],
+  },
+  tripeaks: {
+    short: 'TriPeaks',
+    emoji: '⛰️',
+    fan: 'Hill Walker',
+    master: 'Summit',
+    best: 'Higher Ground',
+    fanReward: ['poster-porto-douro'],
+    masterReward: ['poster-svq-alcazar'],
+    bestReward: ['poster-sb-frycook'],
+    tricks: [{ id: 'chain-reaction', name: 'Chain Reaction', emoji: '⛓️', target: 10, unit: 'games', desc: `Chain ${CHAIN_STREAK}+ cards in 10 games`, value: feat('tripeaks', 'chain'), rewards: ['poster-new-moon'] }],
+  },
+  'arrow-tap-away': {
+    short: 'Arrows',
+    emoji: '🏹',
+    fan: 'Straight Arrow',
+    master: 'Sharpshooter',
+    best: 'Bullseye',
+    fanReward: ['poster-sb-flowers'],
+    masterReward: ['poster-eclipse'],
+    bestReward: ['poster-nyc-brooklyn'],
+    tricks: [{ id: 'smooth-operator', name: 'Smooth Operator', emoji: '🧈', target: 15, unit: 'boards', desc: 'Clear 15 boards without a single bump', value: feat('arrow-tap-away', 'noBump'), rewards: ['poster-bcn-guell'] }],
+  },
+  'bento-blocks': {
+    short: 'Bento',
+    emoji: '🍱',
+    fan: 'Lunch Rush',
+    master: 'Bento Chef',
+    best: 'Second Helping',
+    fanReward: ['poster-tillamook'],
+    masterReward: ['poster-tillamook-scoop'],
+    bestReward: ['poster-lisbon-nata'],
+    tricks: [
+      { id: 'clean-plate', name: 'Clean Plate Club', emoji: '🍨', target: 10, unit: 'puzzles', desc: 'Pack 10 Bento Puzzles', value: modeWins('bento-blocks', 'puzzle-easy', 'puzzle-medium', 'puzzle-hard'), rewards: ['topper-tillamook'] },
+      { id: 'aged-cheddar', name: 'Aged Cheddar', emoji: '🧀', target: 10, unit: 'games', desc: `Make ${BENTO_CLEARS}+ clears in 10 Endless games`, value: feat('bento-blocks', 'bentoClears'), rewards: ['wp-cheddar'] },
+      { id: 'extra-sharp', name: 'Extra Sharp', emoji: '⚡', target: 10, unit: 'games', desc: `Hit a ×${BENTO_COMBO} combo in 10 games`, value: feat('bento-blocks', 'bentoCombo'), rewards: ['hang-cheese-neon'] },
+    ],
+  },
+  'pop-them': {
+    short: 'Pop Them!',
+    emoji: '💥',
+    fan: 'Pop Star',
+    master: 'Stamp Collector',
+    best: 'Bigger Pop',
+    fanReward: ['poster-dk-jamboree'],
+    masterReward: ['poster-nyc-lindustrie'],
+    bestReward: ['poster-sb-balloon'],
+    tricks: [{ id: 'barrel-blast', name: 'Barrel Blast', emoji: '🛢️', target: 15, unit: 'games', desc: `Pop ${BIG_POP}+ at once in 15 games`, value: feat('pop-them', 'bigPop'), rewards: ['poster-svq-flamenco'] }],
+  },
+  'ten-crush': {
+    short: 'Ten Crush',
+    emoji: '🔟',
+    fan: 'Number Cruncher',
+    master: 'Perfect Ten Page',
+    best: 'Sharper Pencil',
+    fanReward: ['poster-sardines'],
+    masterReward: ['topper-sardines'],
+    bestReward: ['poster-mt-bachelor'],
+    tricks: [{ id: 'front-page', name: 'Front Page News', emoji: '🗞️', target: 10, unit: 'wins', desc: 'Clear the whole page 10 times', value: gameWins('ten-crush'), rewards: ['poster-svq-betis'] }],
+  },
+  sudoku: {
+    short: 'Sudoku',
+    emoji: '✏️',
+    fan: 'Cracking Toast',
+    master: 'Grid Genius',
+    best: 'Smarter Every Day',
+    fanReward: ['poster-wallace-gromit'],
+    masterReward: ['poster-svq-cathedral'],
+    bestReward: ['poster-sb-imagination'],
+    tricks: [{ id: 'pen-not-pencil', name: 'Pen, Not Pencil', emoji: '🖊️', target: 10, unit: 'puzzles', desc: 'Solve 10 9×9 puzzles without one wrong number', value: feat('sudoku', 'cleanSolve'), rewards: ['poster-breaking-dawn'] }],
+  },
+};
+
+const FAN_PLAYS = 25;
+const BEATS_NEEDED = 15;
+/** Single-mode tapes ask for the target score this many times. */
+const SINGLE_MODE_RUNS = 5;
+
+const PER_GAME: Milestone[] = GAME_IDS.flatMap((id) => {
+  const c = GAME_COPY[id];
+  const modes = GAME_MODES[id];
+  const single = modes.length === 1;
+  return group('game', [
+    { id: `${id}-fan`, game: id, name: c.fan, desc: `Play ${FAN_PLAYS} games of ${c.short}`, emoji: c.emoji, target: FAN_PLAYS, unit: 'games', value: (p) => p.games[id].plays, rewards: c.fanReward },
+    ...c.tricks.map((t) => ({ ...t, game: id })),
+    {
+      id: `${id}-master`,
+      game: id,
+      name: c.master,
+      desc: single
+        ? `Score ${n(modes[0].target)} in ${c.short}, ${SINGLE_MODE_RUNS} times`
+        : `Hit the score in every ${c.short} mode: ${modes.map((m) => `${m.label} ${n(m.target)}`).join(' · ')}`,
+      emoji: '🎯',
+      rewards: c.masterReward,
+      // Multi-mode tapes can't count past their number of modes.
+      cap: single ? undefined : modes.length,
+      times: single
+        ? (p: ProgressSummary) => Math.floor(p.games[id].targetRuns / SINGLE_MODE_RUNS)
+        : (p: ProgressSummary) => Math.min(...modes.map((m) => p.games[id].modeTargetRuns[m.key] ?? 0)),
+      target: single ? SINGLE_MODE_RUNS : modes.length,
+      unit: single ? 'times' : 'modes',
+      value: (p) => (single ? p.games[id].targetRuns : p.games[id].modesOnTarget),
+    },
+    {
+      id: `${id}-best`,
+      game: id,
+      name: c.best,
+      desc: `Beat your ${c.short} warm-up average ${BEATS_NEEDED} times (the average of your first ${WARMUP_RUNS} finished games in a mode)`,
+      emoji: '📈',
+      rewards: c.bestReward,
+      target: BEATS_NEEDED,
+      unit: 'times',
+      value: (p) => p.games[id].warmupBeats,
+      detail: (p) => {
+        const runs = p.games[id].warmupRuns;
+        return runs < WARMUP_RUNS ? `Warming up: ${runs}/${WARMUP_RUNS} finished games` : 'Warm-up set — go beat it';
+      },
+    },
+  ]);
+});
+
+export const MILESTONES: Milestone[] = [...UPGRADES, ...COUCH, ...WINS, ...STREAKS, ...DAILY, ...SKILL, ...HOLIDAY, ...PER_GAME];
+
+/** The milestones that count as trophies (room spots are tallied separately). */
+export const TROPHIES: Milestone[] = MILESTONES.filter((m) => m.group !== 'upgrade');
+export const SPOT_UPGRADES: Milestone[] = MILESTONES.filter((m) => m.group === 'upgrade');
+
+export function milestoneDone(m: Milestone, p: ProgressSummary): boolean {
+  return m.value(p) >= m.target;
+}
+
+/** A holiday milestone whose pack hasn't opened yet: returns e.g. `Opens Jan 1`. */
+export function seasonOpens(m: Milestone, p: ProgressSummary): string | null {
+  return m.season !== undefined && seasonState(m.season, p.today) === 'upcoming' ? `Opens ${seasonDay(SEASONS[m.season].start)}` : null;
+}
+
+/** A holiday milestone that can no longer be earned. */
+export function seasonMissed(m: Milestone, p: ProgressSummary): boolean {
+  return m.season !== undefined && !milestoneDone(m, p) && seasonState(m.season, p.today) === 'over';
+}
+
+/** How many times this has been earned (extra copies for posters). */
+export function timesEarned(m: Milestone, p: ProgressSummary): number {
+  const v = m.value(p);
+  return v < m.target ? 0 : 1 + Math.floor((v - m.target) / (m.repeat ?? m.target));
+}
+
+/**
+ * The running tally under a finished milestone. It never stops counting:
+ * `Times completed: 40` is how often the thing itself has been done.
+ */
+export function tallyText(m: Milestone, p: ProgressSummary): string {
+  if (m.best) return `Best so far: ${n(m.value(p))} ${m.unit}`;
+  return `Times completed: ${n((m.times ?? m.value)(p))}`;
+}
+
+/** `3/10 games`, capped at the target. */
+export function progressText(m: Milestone, p: ProgressSummary): string {
+  return `${n(Math.min(m.value(p), m.target))}/${n(m.target)} ${m.unit}`;
+}

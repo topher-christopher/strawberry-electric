@@ -20,12 +20,14 @@ interface Props {
   loadingId: GameId | null;
   savedIds: Set<GameId>;
   onSelect: (id: GameId) => void;
+  /** Tablet landscape: two rows of five beside the VCR. */
+  wide?: boolean;
 }
 
-export function VhsShelf({ selectedId, loadingId, savedIds, onSelect }: Props) {
+export function VhsShelf({ selectedId, loadingId, savedIds, onSelect, wide }: Props) {
   return (
-    <div className="px-3 pb-2" role="listbox" aria-label="VHS tape shelf">
-      <div className="grid grid-cols-3 gap-x-2 gap-y-1.5 rounded-xl bg-black/35 p-2 shadow-[inset_0_6px_14px_rgba(0,0,0,0.6)]">
+    <div className={cx('pb-2', wide ? 'pr-3' : 'px-3')} role="listbox" aria-label="VHS tape shelf">
+      <div className={cx('grid gap-x-2 gap-y-1.5', wide ? 'grid-cols-5' : 'grid-cols-3', 'rounded-xl bg-black/35 p-2 shadow-[inset_0_6px_14px_rgba(0,0,0,0.6)]')}>
         {GAMES.map((g) => {
           const inVcr = g.id === selectedId || g.id === loadingId;
           const accent = g.theme.accent === '#111111' ? '#ffffff' : g.theme.accent;

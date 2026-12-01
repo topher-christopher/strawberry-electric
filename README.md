@@ -64,3 +64,4 @@ whether your art is live, and **Show art slot filenames** labels them in place.
 ## Docs
 - [`CLAUDE.md`](CLAUDE.md): design rules and architecture map
 - [`STATUS.md`](STATUS.md): what's built, the roadmap and the folder tree
+- [`MILESTONES.md`](MILESTONES.md): what unlocks every decoration and room spot

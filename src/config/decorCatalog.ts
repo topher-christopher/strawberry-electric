@@ -1,219 +1,383 @@
 /**
- * Room decor catalog + unlock rules. Unlocks are *derived* from play progress
+ * Room decor catalog: names, room spots and equip rules. What unlocks each
+ * item lives in `milestones.ts`; unlocks are *derived* from play progress
  * (never stored), so they can never drift out of sync with the stats.
- *
- * The room starts small — one poster per wall and one thing on the TV — and
- * grows: milestones open a second TV-top spot and a second poster on each wall.
  */
-import type { CanId, PosterId, TopperId } from './artManifest';
+import {
+  ALANI_IDS,
+  HANGER_IDS,
+  LAVA_IDS,
+  POSTER_IDS,
+  TOPPER_IDS,
+  WALLPAPER_IDS,
+  type AlaniId,
+  type HangerId,
+  type LavaId,
+  type PosterId,
+  type TopperId,
+  type WallpaperId,
+} from './artManifest';
+import { MILESTONES, milestoneDone, seasonMissed, timesEarned, type Milestone } from './milestones';
+import type { ProgressSummary } from './progress';
+import { seasonState } from './seasons';
 
-export interface ProgressSummary {
-  totalClears: number;
-  totalPlays: number;
-  distinctGamesCleared: number;
-  newHighScores: number;
-  bestDayStreak: number;
-  /** Clears finished without using a single hint (all games). */
-  hintFreeClears: number;
-  /** Games with at least one hint-free clear. */
-  hintFreeGames: number;
-  /** Lifetime Daily Tapes played (one per game per day). */
-  dailyPlayed: number;
-  /** Mid-November → early January: holiday decor is free to use. */
-  holidaySeason: boolean;
-}
-
-export type UnlockRule =
-  | { kind: 'default' }
-  | { kind: 'clears'; n: number }
-  | { kind: 'variety'; n: number }
-  | { kind: 'high-scores'; n: number }
-  | { kind: 'day-streak'; n: number }
-  | { kind: 'hint-free'; n: number }
-  | { kind: 'dailies'; n: number }
-  /** Free during the holiday season; kept for good after `n` clears. */
-  | { kind: 'seasonal'; n: number };
+export type { ProgressSummary } from './progress';
 
 export interface DecorItem<Id extends string> {
   id: Id;
   name: string;
-  rule: UnlockRule;
-}
-
-export interface CanItem extends DecorItem<CanId> {
-  /** Fallback illustration colors. */
-  body: string;
-  band: string;
-  bolt: string;
-  flavor: string;
 }
 
 /* ------------------------------------------------------------------ */
-/* Room layout: slots                                                  */
+/* Room layout: spots                                                  */
 /* ------------------------------------------------------------------ */
 
-export const WALL_STRING_IDS = ['lights', 'photos', 'holiday', 'none'] as const;
+export const WALL_STRING_IDS = ['photos', 'waluigi', 'holiday', 'snowflakes', 'stockings', 'none'] as const;
 export type WallStringId = (typeof WALL_STRING_IDS)[number];
 
 export interface DecorState {
   posterLeft: PosterId | null;
   posterRight: PosterId | null;
-  /** Second poster on each wall (unlocks with Gallery Wall). */
+  /** Back posters (higher on the wall, further in). */
   posterLeft2: PosterId | null;
   posterRight2: PosterId | null;
+  /** TV top, left spot. */
   topper: TopperId | null;
-  /** Second TV-top spot (unlocks with Double Stack). */
+  /** TV top, right spot. */
   topper2: TopperId | null;
-  /** What hangs across the top of the wall. */
+  /** What hangs across the top of the wall (`none` = bare). */
   wallString: WallStringId;
+  /** `null` = the room's own wall (follows Late-Night / Afternoon lighting). */
+  wallpaper: WallpaperId | null;
+  /** Centre of the wall, above the TV. */
+  hanger: HangerId | null;
+  /** Alani Nu cans shown on the can topper. */
+  alaniFlavors: AlaniId[];
+  lavaColor: LavaId;
 }
 
 export type PosterSlot = 'posterLeft' | 'posterRight' | 'posterLeft2' | 'posterRight2';
 export type TopperSlot = 'topper' | 'topper2';
-export type DecorSlot = PosterSlot | TopperSlot | 'wallString';
+export type DecorSlot = PosterSlot | TopperSlot | 'wallString' | 'wallpaper' | 'hanger';
 
 export const POSTER_SLOTS: PosterSlot[] = ['posterLeft', 'posterRight', 'posterLeft2', 'posterRight2'];
 export const TOPPER_SLOTS: TopperSlot[] = ['topper', 'topper2'];
+export const DECOR_SLOTS: DecorSlot[] = [...POSTER_SLOTS, ...TOPPER_SLOTS, 'hanger', 'wallpaper', 'wallString'];
 
 export const SLOT_LABELS: Record<DecorSlot, string> = {
-  posterLeft: 'Left wall',
-  posterRight: 'Right wall',
-  posterLeft2: 'Left wall 2',
-  posterRight2: 'Right wall 2',
-  topper: 'TV top',
-  topper2: 'TV top 2',
-  wallString: 'Wall string',
+  posterLeft: 'Front Left',
+  posterRight: 'Front Right',
+  posterLeft2: 'Back Left',
+  posterRight2: 'Back Right',
+  topper: 'TV Top Left',
+  topper2: 'TV Top Right',
+  wallString: 'String',
+  wallpaper: 'Wallpaper',
+  hanger: 'Wall Hanger',
 };
 
-export interface SlotUpgrade {
-  id: string;
-  name: string;
-  desc: string;
-  slots: DecorSlot[];
-  rule: UnlockRule;
-}
-
-/** Room upgrades: extra spots that open as you play. */
-export const SLOT_UPGRADES: SlotUpgrade[] = [
-  { id: 'slot-topper-2', name: 'Double Stack', desc: 'A second spot on top of the TV', slots: ['topper2'], rule: { kind: 'clears', n: 10 } },
-  { id: 'slot-posters-2', name: 'Gallery Wall', desc: 'A second poster on each wall', slots: ['posterLeft2', 'posterRight2'], rule: { kind: 'clears', n: 20 } },
-];
-
-export function slotRule(slot: DecorSlot): UnlockRule {
-  return SLOT_UPGRADES.find((u) => u.slots.includes(slot))?.rule ?? { kind: 'default' };
+export function defaultDecor(): DecorState {
+  return {
+    posterLeft: 'poster-right-1',
+    posterRight: 'poster-baby-goats',
+    posterLeft2: null,
+    posterRight2: null,
+    topper: 'topper-cans',
+    topper2: null,
+    wallString: 'snowflakes',
+    wallpaper: null,
+    hanger: 'hang-clock',
+    alaniFlavors: [...ALANI_IDS],
+    lavaColor: 'pink',
+  };
 }
 
 /* ------------------------------------------------------------------ */
 /* Collectibles                                                        */
 /* ------------------------------------------------------------------ */
 
-export const POSTERS: DecorItem<PosterId>[] = [
-  { id: 'poster-left-1', name: 'Neon Sunset', rule: { kind: 'default' } },
-  { id: 'poster-right-1', name: 'Strawberry Wave', rule: { kind: 'default' } },
-  { id: 'poster-left-2', name: 'Midnight Movie', rule: { kind: 'clears', n: 3 } },
-  { id: 'poster-right-2', name: 'Arcade Champ', rule: { kind: 'variety', n: 4 } },
-  { id: 'poster-christmas', name: 'Merry & Bright', rule: { kind: 'seasonal', n: 20 } },
-  { id: 'poster-mario-bros', name: 'Mario Bros. Pixel', rule: { kind: 'clears', n: 30 } },
-  { id: 'poster-sonic', name: 'Sonic', rule: { kind: 'day-streak', n: 7 } },
-  { id: 'poster-baby-goats', name: 'Baby Goats', rule: { kind: 'high-scores', n: 15 } },
-  { id: 'poster-mario-party', name: 'Mario Party', rule: { kind: 'dailies', n: 25 } },
-  { id: 'poster-waluigi', name: 'Waluigi', rule: { kind: 'hint-free', n: 15 } },
-  { id: 'poster-dk-jamboree', name: 'DK Jamboree', rule: { kind: 'clears', n: 60 } },
-  { id: 'poster-jurassic-park', name: 'Jurassic Park', rule: { kind: 'hint-free', n: 40 } },
-  { id: 'poster-487', name: '487', rule: { kind: 'clears', n: 100 } },
+const items = <Id extends string>(ids: readonly Id[], names: Record<Id, string>): DecorItem<Id>[] => ids.map((id) => ({ id, name: names[id] }));
+
+export const POSTERS = items<PosterId>(POSTER_IDS, {
+  'poster-right-1': 'Strawberry Wave',
+  'poster-baby-goats': 'Baby Goats',
+  'poster-christmas': 'Merry & Bright',
+  'poster-mario-bros': 'Mario Bros. Pixel',
+  'poster-sonic': 'Sonic Pinball',
+  'poster-mario-party': 'Mario Party',
+  'poster-waluigi': 'Classic',
+  'poster-waluigi-time': 'Waluigi Time',
+  'poster-dk-jamboree': 'DK Jamboree',
+  'poster-jurassic-park': 'Sunset Rex',
+  'poster-jurassic-amber': 'Amber',
+  'poster-487': '487',
+  'poster-twilight': 'Twilight',
+  'poster-new-moon': 'New Moon',
+  'poster-eclipse': 'Eclipse',
+  'poster-breaking-dawn': 'Breaking Dawn',
+  'poster-noah-kahn': 'Noah Kahn',
+  'poster-red-rocks': 'Red Rocks',
+  'poster-alani': 'Alani Nu',
+  'poster-haystack': 'Haystack Rock',
+  'poster-chapman': 'Chapman: Paws Up!',
+  'poster-chrysler': 'Chrysler Building',
+  'poster-nyc-brooklyn': 'Brooklyn Bridge',
+  'poster-nyc-lindustrie': "L'Industrie Pizza",
+  'poster-tillamook': 'Cheddar',
+  'poster-tillamook-scoop': 'Ice Cream',
+  'poster-wallace-gromit': 'Wallace & Gromit',
+  'poster-vetter': 'Vote Vetter',
+  'poster-bcn-sagrada': 'Sagrada Família',
+  'poster-bcn-guell': 'Park Güell',
+  'poster-bcn-gothic': 'Gothic Quarter',
+  'poster-svq-alcazar': 'Royal Alcázar',
+  'poster-svq-flamenco': 'Flamenco',
+  'poster-svq-cathedral': 'Cathedral',
+  'poster-svq-betis': 'Real Betis',
+  'poster-porto-douro': 'Douro Valley',
+  'poster-porto-bridges': 'The Bridges',
+  'poster-lisbon-nata': 'Pastéis de Nata',
+  'poster-lisbon-tram': 'The Tram',
+  'poster-sardines': 'Sardines',
+  'poster-monk-sleepy': 'Sleepy Monk',
+  'poster-monk-roast': 'Monastery Arch',
+  'poster-newyear': 'Hello 2027',
+  'poster-mt-bachelor': 'Mt. Bachelor',
+  'poster-sb-flowers': 'Sky Flowers',
+  'poster-sb-balloon': 'Free Balloon Day',
+  'poster-sb-frycook': 'Fry Cook Games',
+  'poster-sb-imagination': 'Imagination',
+  'poster-sb-jellyfish': 'Jellyfish Fields',
+  'poster-bb-employee': 'Employee of the Month',
+  'poster-bb-weenie': "Weenie Hut Jr's",
+  'poster-bb-spitoon': 'Salty Spitoon',
+  'poster-bb-pineapple': 'Pineapple House',
+  'poster-bb-goofy': "Goofy Goober's",
+  'poster-sb-patrick': 'Oh Boy, 3 AM',
+  'poster-slaughterhouse': 'Slaughterhouse-Five',
+});
+
+export interface PosterFamily {
+  id: string;
+  name: string;
+  variants: PosterId[];
+}
+
+/**
+ * Posters as they appear in Decorate: related designs share one card with a
+ * pull-out drawer. Each design is still earned on its own.
+ */
+const FAMILY_GROUPS: PosterFamily[] = [
+  { id: 'barcelona', name: 'Barcelona', variants: ['poster-bcn-sagrada', 'poster-bcn-guell', 'poster-bcn-gothic'] },
+  { id: 'sevilla', name: 'Sevilla', variants: ['poster-svq-alcazar', 'poster-svq-flamenco', 'poster-svq-cathedral', 'poster-svq-betis'] },
+  { id: 'porto', name: 'Porto', variants: ['poster-porto-douro', 'poster-porto-bridges'] },
+  { id: 'lisbon', name: 'Lisbon', variants: ['poster-lisbon-nata', 'poster-lisbon-tram'] },
+  { id: 'sleepy-monk', name: 'Sleepy Monk', variants: ['poster-monk-sleepy', 'poster-monk-roast'] },
+  { id: 'new-york', name: 'New York', variants: ['poster-chrysler', 'poster-nyc-brooklyn', 'poster-nyc-lindustrie'] },
+  { id: 'twilight', name: 'Twilight Saga', variants: ['poster-twilight', 'poster-new-moon', 'poster-eclipse', 'poster-breaking-dawn'] },
+  { id: 'tillamook', name: 'Tillamook', variants: ['poster-tillamook', 'poster-tillamook-scoop'] },
+  { id: 'waluigi', name: 'Waluigi', variants: ['poster-waluigi', 'poster-waluigi-time'] },
+  { id: 'jurassic', name: 'Jurassic Park', variants: ['poster-jurassic-park', 'poster-jurassic-amber'] },
+  { id: 'spongebob', name: 'SpongeBob', variants: ['poster-sb-flowers', 'poster-sb-balloon', 'poster-sb-imagination', 'poster-bb-employee', 'poster-bb-pineapple', 'poster-sb-patrick'] },
+  { id: 'bikini-bottom', name: 'Bikini Bottom', variants: ['poster-sb-frycook', 'poster-sb-jellyfish', 'poster-bb-weenie', 'poster-bb-spitoon', 'poster-bb-goofy'] },
 ];
 
-export const TOPPERS: DecorItem<TopperId>[] = [
-  { id: 'topper-cans', name: 'Strawberry Electric Cans', rule: { kind: 'default' } },
-  { id: 'topper-1', name: 'Bunny-Ear Antenna', rule: { kind: 'clears', n: 1 } },
-  { id: 'topper-2', name: 'Lava Lamp', rule: { kind: 'day-streak', n: 3 } },
-  { id: 'topper-xmas-tree', name: 'Charlie Brown Tree', rule: { kind: 'seasonal', n: 20 } },
-  { id: 'topper-camera', name: 'Film Camera', rule: { kind: 'clears', n: 15 } },
-  { id: 'topper-dinos', name: 'Dino Figurines', rule: { kind: 'high-scores', n: 10 } },
-  { id: 'topper-beanies', name: 'Beanie Babies', rule: { kind: 'day-streak', n: 5 } },
-  { id: 'topper-gamecube', name: 'GameCube', rule: { kind: 'variety', n: 9 } },
+/** Every family in shelf order; a poster with no relatives is a family of one. */
+export const POSTER_FAMILIES: PosterFamily[] = POSTERS.reduce<PosterFamily[]>((list, poster) => {
+  const family = FAMILY_GROUPS.find((f) => f.variants.includes(poster.id));
+  if (!family) list.push({ id: poster.id, name: poster.name, variants: [poster.id] });
+  else if (!list.includes(family)) list.push(family);
+  return list;
+}, []);
+
+/** `Barcelona: Park Güell` for a design with relatives, otherwise just its name. */
+export function posterTitle(id: PosterId): string {
+  const name = POSTERS.find((p) => p.id === id)?.name ?? id;
+  const family = FAMILY_GROUPS.find((f) => f.variants.includes(id));
+  return family && family.name !== name ? `${family.name}: ${name}` : name;
+}
+
+export const TOPPERS = items<TopperId>(TOPPER_IDS, {
+  'topper-cans': 'Alani Nu Cans',
+  'topper-1': 'Bunny-Ear Antenna',
+  'topper-2': 'Lava Lamp',
+  'topper-xmas-tree': 'Charlie Brown Tree',
+  'topper-camera': 'Film Camera',
+  'topper-polaroid': 'Polaroid Camera',
+  'topper-dinos': 'Dino Figurines',
+  'topper-beanies': 'Beanie Babies',
+  'topper-gamecube': 'GameCube',
+  'topper-haystack': 'Haystack Rock Frame',
+  'topper-chrysler': 'Mini Chrysler Building',
+  'topper-tillamook': 'Empty Tillamook Carton',
+  'topper-pizza': "L'Industrie Pizza Box",
+  'topper-monk-cup': 'Sleepy Monk Cup',
+  'topper-sardines': 'Tin of Sardines',
+  'topper-newyear': 'Midnight Toast',
+  'topper-slaughterhouse': 'Slaughterhouse-Five Book',
+});
+
+export const ALANI_FLAVORS: (DecorItem<AlaniId> & { body: string; band: string; flavor: string })[] = [
+  { id: 'alani-witches-brew', name: "Witch's Brew", flavor: "WITCH'S BREW", body: '#4fc238', band: '#e2ffd6' },
+  { id: 'alani-shaved-ice', name: 'Hawaiian Shaved Ice', flavor: 'SHAVED ICE', body: '#8b52d9', band: '#eee0ff' },
+  { id: 'alani-pink-slush', name: 'Pink Slush', flavor: 'PINK SLUSH', body: '#ff6fae', band: '#ffe3ef' },
 ];
 
-export const WALL_STRINGS: DecorItem<WallStringId>[] = [
-  { id: 'lights', name: 'Fairy Lights', rule: { kind: 'default' } },
-  { id: 'photos', name: 'Film Photo String', rule: { kind: 'clears', n: 5 } },
-  { id: 'holiday', name: 'Christmas Bulbs', rule: { kind: 'seasonal', n: 20 } },
-  { id: 'none', name: 'Bare Wall', rule: { kind: 'default' } },
+export const LAVA_COLORS: (DecorItem<LavaId> & { glass: [string, string]; wax: [string, string] })[] = [
+  { id: 'pink', name: 'Strawberry Pink', glass: ['#ffb3d1', '#ff5e9a'], wax: ['#ffe66d', '#ffd23f'] },
+  { id: 'lavender', name: 'Lavender', glass: ['#e4d4ff', '#a77de8'], wax: ['#fff0ff', '#f7b8ee'] },
+  { id: 'ocean', name: 'Ocean Blue', glass: ['#a8e4ff', '#2f7fd6'], wax: ['#c9fff0', '#5ff0c8'] },
+  { id: 'slime', name: 'Slime Green', glass: ['#d6ffb0', '#4fb83c'], wax: ['#fffbb0', '#e9ff3d'] },
+  { id: 'sunset', name: 'Sunset Orange', glass: ['#ffd9a0', '#ff6a3d'], wax: ['#ff4f8b', '#e0245e'] },
 ];
 
-export const CANS: CanItem[] = [
-  { id: 'original', name: 'Original', flavor: 'Strawberry + spark', rule: { kind: 'default' }, body: '#ff3d6e', band: '#ffe3ec', bolt: '#fff35c' },
-  { id: 'voltage-berry', name: 'Voltage Berry', flavor: 'Blue raspberry jolt', rule: { kind: 'clears', n: 5 }, body: '#5b4cff', band: '#d9d4ff', bolt: '#ffe14d' },
-  { id: 'kiwi-shock', name: 'Kiwi Shock', flavor: 'Kiwi-lime zap', rule: { kind: 'high-scores', n: 5 }, body: '#62c94a', band: '#efffd9', bolt: '#ffffff' },
-  { id: 'midnight-plum', name: 'Midnight Plum', flavor: 'Late-night plum fizz', rule: { kind: 'clears', n: 25 }, body: '#4b1d52', band: '#e9c8ee', bolt: '#c9f2ff' },
-];
+export const WALL_STRINGS = items<WallStringId>(WALL_STRING_IDS, {
+  photos: 'Cozy Strings',
+  waluigi: "Waluigi's Decor",
+  holiday: 'Christmas Bulbs',
+  snowflakes: 'Snowflakes',
+  stockings: 'Hung Stockings',
+  none: 'Bare Wall',
+});
 
-/** Everything that can unlock (for the "Unlocked!" toasts and collection counts). */
-export function allUnlockables(): { id: string; name: string; rule: UnlockRule }[] {
-  return [...SLOT_UPGRADES, ...POSTERS, ...TOPPERS, ...WALL_STRINGS, ...CANS];
+export const WALLPAPERS = items<WallpaperId>(WALLPAPER_IDS, {
+  'wp-lavender': 'Lavender',
+  'wp-sage': 'Sage',
+  'wp-strawberry': 'Strawberry Patch',
+  'wp-wood': 'Basement Paneling',
+  'wp-mario': 'Pixel Mario World',
+  'wp-cannon-beach': 'Cannon Beach',
+  'wp-red-rocks': 'Red Rocks Dusk',
+  'wp-cheddar': 'Cheddar Wheel',
+  'wp-twilight': 'Douglas Fir under Northern Lights',
+  'wp-candy-cane': 'Candy Cane Wrap',
+  'wp-waluigi': 'Waluigi Zigzag',
+  'wp-newyear': 'Midnight Fireworks',
+  'wp-flowers': 'Sky Flowers',
+  'wp-bamboo': 'Tiki Bamboo',
+});
+
+export const HANGERS = items<HangerId>(HANGER_IDS, {
+  'hang-clock': 'Wall Clock',
+  'hang-berry-neon': 'Strawberry Neon',
+  'hang-hoop': 'Mini Hoop',
+  'hang-record': 'Vinyl Record',
+  'hang-wahh-neon': 'WAHH Neon',
+  'hang-vetter': 'Vote Vetter Pennant',
+  'hang-cheese-neon': 'Neon Cheese',
+  'hang-disco': 'Disco Ball',
+  'hang-newyear': 'Neon 2027',
+});
+
+export type DecorId = PosterId | TopperId | AlaniId | Exclude<WallStringId, 'none'> | WallpaperId | HangerId;
+export type DecorKind = 'poster' | 'topper' | 'alani' | 'string' | 'wallpaper' | 'hanger';
+
+export interface Collectible {
+  id: DecorId;
+  name: string;
+  kind: DecorKind;
+}
+
+/** Every collectible (the can topper is collected one flavor at a time). */
+export function allCollectibles(): Collectible[] {
+  const tag = (kind: DecorKind) => (i: DecorItem<string>) => ({ id: i.id as DecorId, name: i.name, kind });
+  return [
+    ...POSTERS.map((p) => ({ id: p.id as DecorId, name: posterTitle(p.id), kind: 'poster' as const })),
+    ...TOPPERS.filter((t) => t.id !== 'topper-cans').map(tag('topper')),
+    ...ALANI_FLAVORS.map((f) => ({ id: f.id as DecorId, name: `Alani ${f.name}`, kind: 'alani' as const })),
+    ...HANGERS.map(tag('hanger')),
+    ...WALLPAPERS.map(tag('wallpaper')),
+    ...WALL_STRINGS.filter((w) => w.id !== 'none').map(tag('string')),
+  ];
 }
 
 /* ------------------------------------------------------------------ */
-/* Rules                                                               */
+/* Unlocks                                                             */
 /* ------------------------------------------------------------------ */
 
-/** Nov 15 → Jan 6, every year. */
-export function isHolidaySeason(d: Date): boolean {
-  const m = d.getMonth();
-  const day = d.getDate();
-  return (m === 10 && day >= 15) || m === 11 || (m === 0 && day <= 6);
+let rewardIndex: Map<string, Milestone> | null = null;
+
+/** The milestone that grants an item. */
+export function milestoneFor(id: DecorId): Milestone | undefined {
+  rewardIndex ??= new Map(MILESTONES.flatMap((m) => m.rewards.map((r) => [r, m] as const)));
+  return rewardIndex.get(id);
 }
 
-function count(current: number, n: number) {
-  return { done: current >= n, current: Math.min(current, n), target: n };
+export function slotMilestone(slot: DecorSlot): Milestone | undefined {
+  return MILESTONES.find((m) => m.slots?.includes(slot));
 }
 
-export function ruleProgress(rule: UnlockRule, p: ProgressSummary): { done: boolean; current: number; target: number } {
-  switch (rule.kind) {
-    case 'default':
-      return { done: true, current: 1, target: 1 };
-    case 'clears':
-      return count(p.totalClears, rule.n);
-    case 'variety':
-      return count(p.distinctGamesCleared, rule.n);
-    case 'high-scores':
-      return count(p.newHighScores, rule.n);
-    case 'day-streak':
-      return count(p.bestDayStreak, rule.n);
-    case 'hint-free':
-      return count(p.hintFreeClears, rule.n);
-    case 'dailies':
-      return count(p.dailyPlayed, rule.n);
-    case 'seasonal': {
-      const c = count(p.totalClears, rule.n);
-      return p.holidaySeason ? { ...c, done: true } : c;
-    }
+export function isSlotOpen(slot: DecorSlot, p: ProgressSummary, unlockAll: boolean): boolean {
+  const m = slotMilestone(slot);
+  return unlockAll || !m || milestoneDone(m, p);
+}
+
+export function isOwned(id: DecorId | 'none', p: ProgressSummary, unlockAll: boolean): boolean {
+  if (unlockAll || id === 'none') return true;
+  if (id === 'topper-cans') return ALANI_FLAVORS.some((f) => isOwned(f.id, p, false));
+  const m = milestoneFor(id);
+  return m ? milestoneDone(m, p) : false;
+}
+
+/** How many of a poster can hang at once: one per time its milestone was earned. */
+export function posterCopies(id: PosterId, p: ProgressSummary, unlockAll: boolean): number {
+  if (unlockAll) return POSTER_SLOTS.length;
+  const m = milestoneFor(id);
+  return m ? Math.min(POSTER_SLOTS.length, timesEarned(m, p)) : 0;
+}
+
+export interface NextCopy {
+  /** Copies already earned. */
+  have: number;
+  /** Progress counted so far, and where the next copy lands. */
+  current: number;
+  target: number;
+  unit: string;
+}
+
+/** What it takes to hang one more of an owned poster (null when locked, maxed or the season is over). */
+export function nextCopy(id: PosterId, p: ProgressSummary): NextCopy | null {
+  const m = milestoneFor(id);
+  if (!m || seasonMissed(m, p)) return null;
+  const have = timesEarned(m, p);
+  if (have === 0 || have >= POSTER_SLOTS.length) return null;
+  if (m.season && seasonState(m.season, p.today) === 'over') return null;
+  const target = m.target + have * (m.repeat ?? m.target);
+  // Some counters have a ceiling (e.g. "all 9 tapes"), so there is no further copy to chase.
+  if (m.cap !== undefined && target > m.cap) return null;
+  return { have, current: Math.min(m.value(p), target), target, unit: m.unit };
+}
+
+/** Flavors the can topper shows: the chosen ones you own (or everything owned if none of them are). */
+export function shownFlavors(decor: DecorState, p: ProgressSummary, unlockAll: boolean): AlaniId[] {
+  const owned = ALANI_IDS.filter((f) => isOwned(f, p, unlockAll));
+  const picked = owned.filter((f) => decor.alaniFlavors.includes(f));
+  return picked.length ? picked : owned;
+}
+
+/**
+ * What is actually on show: locked spots and locked items are left out, and a
+ * poster only appears as many times as copies have been earned.
+ */
+export function visibleDecor(decor: DecorState, p: ProgressSummary, unlockAll: boolean): DecorState {
+  const open = (slot: DecorSlot) => isSlotOpen(slot, p, unlockAll);
+  const out: DecorState = { ...decor };
+  const used = new Map<PosterId, number>();
+  for (const slot of POSTER_SLOTS) {
+    const id = decor[slot];
+    const count = id ? (used.get(id) ?? 0) : 0;
+    if (id && open(slot) && count < posterCopies(id, p, unlockAll)) used.set(id, count + 1);
+    else out[slot] = null;
   }
-}
-
-export function ruleLabel(rule: UnlockRule): string {
-  switch (rule.kind) {
-    case 'default':
-      return 'Included';
-    case 'clears':
-      return rule.n === 1 ? 'Clear any game once' : `Clear ${rule.n} games`;
-    case 'variety':
-      return `Clear ${rule.n} different games`;
-    case 'high-scores':
-      return `Set ${rule.n} new high scores`;
-    case 'day-streak':
-      return `Play ${rule.n} days in a row`;
-    case 'hint-free':
-      return `${rule.n} clears with no hints`;
-    case 'dailies':
-      return `Play ${rule.n} Daily Tapes`;
-    case 'seasonal':
-      return `Holiday season, or ${rule.n} clears`;
+  for (const slot of TOPPER_SLOTS) {
+    const id = decor[slot];
+    if (!id || !open(slot) || !isOwned(id, p, unlockAll)) out[slot] = null;
   }
-}
-
-export function isUnlocked(rule: UnlockRule, p: ProgressSummary, unlockAll: boolean): boolean {
-  return unlockAll || ruleProgress(rule, p).done;
+  if (!open('wallString') || !isOwned(decor.wallString, p, unlockAll)) out.wallString = 'none';
+  if (!decor.wallpaper || !open('wallpaper') || !isOwned(decor.wallpaper, p, unlockAll)) out.wallpaper = null;
+  if (!decor.hanger || !open('hanger') || !isOwned(decor.hanger, p, unlockAll)) out.hanger = null;
+  out.alaniFlavors = shownFlavors(decor, p, unlockAll);
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -221,20 +385,29 @@ export function isUnlocked(rule: UnlockRule, p: ProgressSummary, unlockAll: bool
 /* ------------------------------------------------------------------ */
 
 /**
- * Put a poster (or nothing) in a slot. A poster can only hang in one spot, so
- * if it's already up elsewhere the two spots swap.
+ * Put a poster (or nothing) in a spot. With a spare copy it simply goes up;
+ * once every copy is hanging, the two spots swap.
  */
-export function equipPoster(decor: DecorState, slot: PosterSlot, id: PosterId | null): Partial<DecorState> {
+export function equipPoster(decor: DecorState, slot: PosterSlot, id: PosterId | null, copies = 1): Partial<DecorState> {
   if (id === null) return { [slot]: null };
   if (decor[slot] === id) return {};
-  const other = POSTER_SLOTS.find((s) => s !== slot && decor[s] === id);
-  return other ? { [slot]: id, [other]: decor[slot] } : { [slot]: id };
+  const elsewhere = POSTER_SLOTS.filter((s) => s !== slot && decor[s] === id);
+  if (elsewhere.length < copies) return { [slot]: id };
+  return { [slot]: id, [elsewhere[0]]: decor[slot] };
 }
 
-/** Same rule for the TV-top spots. */
+/** Each topper is one object, so picking it again moves it (the spots swap). */
 export function equipTopper(decor: DecorState, slot: TopperSlot, id: TopperId | null): Partial<DecorState> {
   if (id === null) return { [slot]: null };
   if (decor[slot] === id) return {};
   const other = TOPPER_SLOTS.find((s) => s !== slot && decor[s] === id);
   return other ? { [slot]: id, [other]: decor[slot] } : { [slot]: id };
 }
+
+/** Show or hide one can flavor; the last one on show stays. */
+export function toggleFlavor(shown: AlaniId[], id: AlaniId): AlaniId[] {
+  if (!shown.includes(id)) return ALANI_IDS.filter((f) => f === id || shown.includes(f));
+  return shown.length === 1 ? shown : shown.filter((f) => f !== id);
+}
+
+export { ALANI_IDS, LAVA_IDS };

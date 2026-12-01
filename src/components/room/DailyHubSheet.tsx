@@ -98,7 +98,7 @@ export function DailyHubSheet({ open, onClose, onPlayDaily, onShareReceipt }: Hu
                   {entry.newRecord ? (
                     <span className="daily-record rounded-full bg-[#ffd166] px-1.5 py-px text-[10px] font-black uppercase tracking-wide text-[#3b2a00]">★ New record!</span>
                   ) : (
-                    <span className="text-[10px] font-bold uppercase tracking-wide text-room-muted">{entry.cleared ? 'cleared ✓' : 'played'}</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-room-muted">{entry.cleared ? 'won ✓' : 'played'}</span>
                   )}
                 </button>
               ) : (

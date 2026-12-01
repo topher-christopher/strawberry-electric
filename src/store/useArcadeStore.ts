@@ -8,11 +8,16 @@ import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { GAME_IDS, isGameId, type GameId } from '@/config/gameIds';
-import { POSTER_IDS, TOPPER_IDS, type PosterId, type TopperId } from '@/config/artManifest';
-import { WALL_STRINGS, isHolidaySeason, type DecorState, type ProgressSummary } from '@/config/decorCatalog';
+import { ALANI_IDS, HANGER_IDS, LAVA_IDS, POSTER_IDS, TOPPER_IDS, WALLPAPER_IDS } from '@/config/artManifest';
+import { WALL_STRING_IDS, defaultDecor, type DecorState } from '@/config/decorCatalog';
+import { featsFor, type FeatId } from '@/config/feats';
+import { SEASONS, SEASON_IDS, type SeasonId } from '@/config/seasons';
+import { GAME_MODES, WARMUP_RUNS } from '@/config/gameModes';
+import { BINGE_GAMES, LATE_NIGHT_ENDS, REGULAR_PLAYS, type GameProgress, type ProgressSummary, type SeasonProgress } from '@/config/progress';
 import { dayKey } from '@/utils/seededRandom';
 
 export type { DecorState } from '@/config/decorCatalog';
+export { defaultDecor } from '@/config/decorCatalog';
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -64,6 +69,36 @@ export interface DailyEntry {
   hintFree?: boolean;
 }
 
+/** Lifetime numbers for one mode of one game (v1.3+). */
+export interface ModeStats {
+  /** Finished runs. */
+  runs: number;
+  wins: number;
+  best: number;
+  /** The first `WARMUP_RUNS` finished runs set the personal average. */
+  warmupRuns: number;
+  warmupSum: number;
+  /** Later runs that beat that average. */
+  beats: number;
+  /** Best score after the warm-up. */
+  bestAfterWarmup: number;
+  /** Finished runs that reached the mode's target score. */
+  onTarget: number;
+}
+
+/** One day of play: games started, games won, and which tapes. */
+export interface DayEntry {
+  plays: number;
+  wins: number;
+  games: GameId[];
+  /** Daily Tapes started / won that day. */
+  dailyStarts?: number;
+  dailyWins?: number;
+}
+
+/** One day of Daily Tapes: [tapes finished, combined best score, best single tape]. */
+export type DailyDay = [number, number, number];
+
 export interface GameStats {
   /** Times the game was opened from the room. */
   launches: number;
@@ -83,6 +118,17 @@ export interface GameStats {
   hintFreeClears: number;
   /** Lifetime hints used (v1.2+). */
   totalHints: number;
+  /** Finished runs and their combined score (average score; runs before v1.3 only count if still in the log). */
+  finishedRuns: number;
+  totalScore: number;
+  newHighScores: number;
+  /** Daily Tapes finished (one per day). */
+  dailyPlayed: number;
+  modes: Record<string, ModeStats>;
+  /** Games started between midnight and 4am. */
+  latePlays: number;
+  /** How many runs pulled off each feat. */
+  feats: Partial<Record<FeatId, number>>;
   /** Last options picked in the New Deal sheet (difficulty, mode…). */
   lastOptions: Record<string, string> | null;
 }
@@ -114,6 +160,12 @@ export interface RunReport {
   shareCode?: string;
   /** Daily mode label when `daily` is true. */
   dailyMode?: string;
+  /** Mode key from `modeKeyFor()` (per-mode stats). */
+  mode?: string;
+  /** Undos used during the run. */
+  undos?: number;
+  /** The engine's feat flags. */
+  flags?: string[];
 }
 
 export interface RunOutcome {
@@ -131,13 +183,21 @@ interface ArcadeData {
   settings: Settings;
   decor: DecorState;
   newHighScoreCount: number;
-  days: { last: string | null; streak: number; best: number };
+  days: { last: string | null; streak: number; best: number; total: number };
   /** dayKey → games whose Daily Tape was cleared that day (last 14 days kept). */
   dailyCleared: Record<string, GameId[]>;
   /** dayKey → best Daily Tape result per game that day (last 14 days kept). */
   dailyScores: Record<string, Partial<Record<GameId, DailyEntry>>>;
   /** Lifetime Daily Tape counters (Trophies): distinct game-days played, most games in one day. */
   dailyStats: { played: number; bestDay: number };
+  /** Every day a Daily Tape was finished, kept for good (small: three numbers a day). */
+  dailyLog: Record<string, DailyDay>;
+  /** Every day with play, kept for good (days, streak-style milestones, holiday packs). */
+  dayLog: Record<string, DayEntry>;
+  /** Decor already looked at in Decorate (anything else unlocked shows a NEW tag). */
+  viewedDecor: string[];
+  /** Ids of letters (config/letters.ts) she has opened; anything else is new mail. */
+  lettersRead: string[];
   seenHowTo: GameId[];
   seenUnlocks: string[];
   selectedGameId: GameId | null;
@@ -146,7 +206,7 @@ interface ArcadeData {
 
 interface ArcadeActions {
   registerLaunch: (id: GameId) => void;
-  registerPlay: (id: GameId) => void;
+  registerPlay: (id: GameId, daily?: boolean) => void;
   addActivity: (id: GameId, moves: number, seconds: number) => void;
   recordRun: (id: GameId, report: RunReport) => RunOutcome;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
@@ -155,6 +215,9 @@ interface ArcadeActions {
   selectGame: (id: GameId | null) => void;
   markHowToSeen: (id: GameId) => void;
   markUnlocksSeen: (ids: string[]) => void;
+  markDecorViewed: (id: string) => void;
+  markLettersRead: (ids: string[]) => void;
+  markAllLettersUnread: () => void;
   resetAllStats: () => void;
   importData: (raw: unknown) => boolean;
 }
@@ -169,8 +232,10 @@ export const RECENT_RUNS_CAP = 10;
 /**
  * v2 (v1.1): gameDark setting, dailyScores, cans topper default, Stamps → Bento Blocks.
  * v3 (v1.2): hint stats (hintFreeClears/totalHints, run + daily hints), second poster/topper slots, wall string.
+ * v4 (v1.3): per-mode stats + warm-up averages, days played, daily log, wallpaper / wall hanger / topper
+ *            variants, retired posters, "Clear" wording → "Win", feats, day log.
  */
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 const DAYS_KEPT = 14;
 export const ARCADE_STORAGE_KEY = 'strawberry-electric:arcade';
 
@@ -189,29 +254,39 @@ export function emptyStats(): GameStats {
     bestClearStreak: 0,
     hintFreeClears: 0,
     totalHints: 0,
+    finishedRuns: 0,
+    totalScore: 0,
+    newHighScores: 0,
+    dailyPlayed: 0,
+    modes: {},
+    feats: {},
+    latePlays: 0,
     lastOptions: null,
   };
 }
 
-export function defaultDecor(): DecorState {
-  return { posterLeft: 'poster-left-1', posterRight: 'poster-right-1', posterLeft2: null, posterRight2: null, topper: 'topper-cans', topper2: null, wallString: 'lights' };
+export function emptyModeStats(): ModeStats {
+  return { runs: 0, wins: 0, best: 0, warmupRuns: 0, warmupSum: 0, beats: 0, bestAfterWarmup: 0, onTarget: 0 };
 }
 
-/** Keeps only known ids (an unknown id from an import or a removed item becomes empty). */
+/** Keeps only known ids (an unknown id from an import or a removed item falls back or empties). */
 function cleanDecor(p: Partial<DecorState> | undefined): DecorState {
   const base = defaultDecor();
   if (!p || typeof p !== 'object') return base;
-  const poster = (v: unknown, fallback: PosterId | null): PosterId | null => (v === null ? null : typeof v === 'string' && (POSTER_IDS as readonly string[]).includes(v) ? (v as PosterId) : fallback);
-  const topper = (v: unknown, fallback: TopperId | null): TopperId | null => (v === null ? null : typeof v === 'string' && (TOPPER_IDS as readonly string[]).includes(v) ? (v as TopperId) : fallback);
-  const wallString = WALL_STRINGS.some((w) => w.id === p.wallString) ? (p.wallString as DecorState['wallString']) : base.wallString;
+  const pick = <T extends string, F extends T | null>(list: readonly T[], v: unknown, fallback: F): T | F | null =>
+    v === null ? null : typeof v === 'string' && (list as readonly string[]).includes(v) ? (v as T) : fallback;
   return {
-    posterLeft: poster(p.posterLeft, base.posterLeft),
-    posterRight: poster(p.posterRight, base.posterRight),
-    posterLeft2: poster(p.posterLeft2, null),
-    posterRight2: poster(p.posterRight2, null),
-    topper: topper(p.topper, null),
-    topper2: topper(p.topper2, null),
-    wallString,
+    posterLeft: pick(POSTER_IDS, p.posterLeft, null),
+    posterRight: pick(POSTER_IDS, p.posterRight, null),
+    posterLeft2: pick(POSTER_IDS, p.posterLeft2, null),
+    posterRight2: pick(POSTER_IDS, p.posterRight2, null),
+    topper: pick(TOPPER_IDS, p.topper, null),
+    topper2: pick(TOPPER_IDS, p.topper2, null),
+    wallString: pick(WALL_STRING_IDS, p.wallString, base.wallString) ?? base.wallString,
+    wallpaper: pick(WALLPAPER_IDS, p.wallpaper, null),
+    hanger: pick(HANGER_IDS, p.hanger, base.hanger),
+    alaniFlavors: Array.isArray(p.alaniFlavors) ? ALANI_IDS.filter((f) => p.alaniFlavors!.includes(f)) : base.alaniFlavors,
+    lavaColor: pick(LAVA_IDS, p.lavaColor, base.lavaColor) ?? base.lavaColor,
   };
 }
 
@@ -230,10 +305,14 @@ function defaultData(): ArcadeData {
     },
     decor: defaultDecor(),
     newHighScoreCount: 0,
-    days: { last: null, streak: 0, best: 0 },
+    days: { last: null, streak: 0, best: 0, total: 0 },
     dailyCleared: {},
     dailyScores: {},
     dailyStats: { played: 0, bestDay: 0 },
+    dailyLog: {},
+    dayLog: {},
+    viewedDecor: [],
+    lettersRead: [],
     seenHowTo: [],
     seenUnlocks: [],
     selectedGameId: null,
@@ -248,7 +327,9 @@ function hydrate(persisted: Partial<ArcadeData> | undefined): ArcadeData {
   const stats = { ...base.stats };
   for (const id of GAME_IDS) {
     const p = persisted.stats?.[id];
-    if (p) stats[id] = { ...emptyStats(), ...p, bestMetrics: { ...(p.bestMetrics ?? {}) }, recentRuns: [...(p.recentRuns ?? [])] };
+    if (!p) continue;
+    const modes = Object.fromEntries(Object.entries(p.modes ?? {}).map(([k, m]) => [k, { ...emptyModeStats(), ...m }]));
+    stats[id] = { ...emptyStats(), ...p, bestMetrics: { ...(p.bestMetrics ?? {}) }, recentRuns: [...(p.recentRuns ?? [])], modes, feats: { ...(p.feats ?? {}) } };
   }
   const validId = (id: unknown): GameId | null => (typeof id === 'string' && isGameId(id) ? id : null);
   const dailyCleared: Record<string, GameId[]> = {};
@@ -268,6 +349,10 @@ function hydrate(persisted: Partial<ArcadeData> | undefined): ArcadeData {
     dailyCleared,
     dailyScores,
     dailyStats: { ...base.dailyStats, ...(persisted.dailyStats ?? {}) },
+    dailyLog: { ...(persisted.dailyLog ?? {}) },
+    dayLog: { ...(persisted.dayLog ?? {}) },
+    viewedDecor: [...(persisted.viewedDecor ?? [])],
+    lettersRead: [...(persisted.lettersRead ?? [])],
     seenHowTo: (persisted.seenHowTo ?? []).filter((id) => isGameId(id)),
     seenUnlocks: [...(persisted.seenUnlocks ?? [])],
     selectedGameId: validId(persisted.selectedGameId),
@@ -275,12 +360,79 @@ function hydrate(persisted: Partial<ArcadeData> | undefined): ArcadeData {
   };
 }
 
+/** Posters retired in v1.3. */
+const RETIRED_POSTERS = ['poster-left-1', 'poster-left-2', 'poster-right-2'];
+
+/** Which modes an older save proves were won, read from its personal-best metric keys. */
+function wonModes(id: GameId, stats: Partial<GameStats>): string[] {
+  const keys = Object.keys(stats.bestMetrics ?? {});
+  const known = GAME_MODES[id].map((m) => m.key);
+  if (id === 'tripeaks' || id === 'ten-crush') return (stats.timesCleared ?? 0) > 0 ? ['classic'] : [];
+  const out = keys.flatMap((k) => {
+    if (id === 'spider-solitaire') return k === 'best-time' ? ['1'] : k === 'best-time-2s' ? ['2'] : [];
+    if (id === 'bento-blocks') return k.startsWith('best-time-puzzle-') ? [k.replace('best-time-', '')] : [];
+    if (id === 'drink-sort') return k.startsWith('fewest-moves-') ? [k.replace('fewest-moves-', '')] : [];
+    if (id === 'arrow-tap-away') return k.startsWith('best-time-') ? [k.split('-')[2]] : [];
+    return k.startsWith('best-time-') ? [k.replace('best-time-', '')] : [];
+  });
+  return known.filter((k) => out.includes(k));
+}
+
+/** v3 → v4: backfill what older saves can prove, so earned progress isn't lost. */
+function toV4(p: Partial<ArcadeData>): Partial<ArcadeData> {
+  const playedDays = new Set<string>(Object.keys(p.dailyScores ?? {}));
+  const stats = { ...(p.stats ?? {}) } as Record<GameId, GameStats>;
+  for (const id of GAME_IDS) {
+    const old = stats[id] as Partial<GameStats> | undefined;
+    if (!old) continue;
+    const runs = old.recentRuns ?? [];
+    runs.forEach((r) => playedDays.add(dayKey(new Date(r.at))));
+    const bestMetrics = Object.fromEntries(
+      Object.entries(old.bestMetrics ?? {}).map(([k, m]) => [k, { ...m, label: m.label.replace('Best Clear', 'Fastest Win').replace('Most Clears', 'Most Lines Cleared') }]),
+    );
+    stats[id] = {
+      ...emptyStats(),
+      ...old,
+      bestMetrics,
+      finishedRuns: runs.length,
+      totalScore: runs.reduce((sum, r) => sum + r.score, 0),
+      newHighScores: runs.filter((r) => r.isNewHighScore).length,
+      dailyPlayed: Object.values(p.dailyScores ?? {}).filter((day) => day?.[id]).length,
+      modes: Object.fromEntries(wonModes(id, old).map((k) => [k, { ...emptyModeStats(), wins: 1 }])),
+    };
+  }
+  const dailyLog: Record<string, DailyDay> = {};
+  for (const [day, entries] of Object.entries(p.dailyScores ?? {})) {
+    const list = Object.values(entries ?? {});
+    if (list.length) dailyLog[day] = summarizeDay(list as DailyEntry[]);
+  }
+  const days = { last: null, streak: 0, best: 0, ...(p.days ?? {}) };
+  const out: Partial<ArcadeData> = { ...p, stats, dailyLog, days: { ...days, total: Math.max(playedDays.size, days.best) } };
+  if (p.decor) {
+    // Retired posters are swapped for one that isn't already hanging.
+    const decor = { ...p.decor } as Record<string, unknown>;
+    const slots = ['posterLeft', 'posterRight', 'posterLeft2', 'posterRight2'];
+    for (const slot of slots) {
+      if (!RETIRED_POSTERS.includes(decor[slot] as string)) continue;
+      const used = slots.map((s) => decor[s]);
+      decor[slot] = ['poster-right-1', 'poster-baby-goats'].find((id) => !used.includes(id)) ?? null;
+    }
+    out.decor = decor as unknown as DecorState;
+  }
+  return out;
+}
+
 /** Upgrades older saved shapes before `hydrate` fills in defaults. */
 function migrate(persisted: unknown, version: number): Partial<ArcadeData> {
-  const p = (persisted && typeof persisted === 'object' ? { ...(persisted as Partial<ArcadeData>) } : {}) as Partial<ArcadeData>;
+  let p = (persisted && typeof persisted === 'object' ? { ...(persisted as Partial<ArcadeData>) } : {}) as Partial<ArcadeData>;
   // v1 → v2: the cans moved off the console onto a TV topper; show it if no topper was chosen.
   if (version < 2 && p.decor && !p.decor.topper) p.decor = { ...p.decor, topper: 'topper-cans' };
+  if (version < 4) p = toV4(p);
   return p;
+}
+
+function summarizeDay(entries: DailyEntry[]): DailyDay {
+  return [entries.length, entries.reduce((sum, e) => sum + e.score, 0), entries.reduce((max, e) => Math.max(max, e.score), 0)];
 }
 
 function keepRecentDays<T>(map: Record<string, T>): Record<string, T> {
@@ -297,7 +449,20 @@ function touchDay(days: ArcadeData['days']): ArcadeData['days'] {
   const today = dayKey();
   if (days.last === today) return days;
   const streak = days.last === previousDayKey(today) ? days.streak + 1 : 1;
-  return { last: today, streak, best: Math.max(days.best, streak) };
+  return { last: today, streak, best: Math.max(days.best, streak), total: days.total + 1 };
+}
+
+function logDay(log: ArcadeData['dayLog'], id: GameId, add: Partial<Omit<DayEntry, 'games'>>): ArcadeData['dayLog'] {
+  const today = dayKey();
+  const prev = log[today] ?? { plays: 0, wins: 0, games: [] };
+  const entry: DayEntry = {
+    plays: prev.plays + (add.plays ?? 0),
+    wins: prev.wins + (add.wins ?? 0),
+    dailyStarts: (prev.dailyStarts ?? 0) + (add.dailyStarts ?? 0),
+    dailyWins: (prev.dailyWins ?? 0) + (add.dailyWins ?? 0),
+    games: prev.games.includes(id) ? prev.games : [...prev.games, id],
+  };
+  return { ...log, [today]: entry };
 }
 
 function isBetter(value: number, prev: BestMetric | undefined, better: MetricDirection): boolean {
@@ -321,12 +486,17 @@ export const useArcadeStore = create<ArcadeState>()(
           stats: { ...s.stats, [id]: { ...s.stats[id], launches: s.stats[id].launches + 1, lastPlayedAt: Date.now() } },
         })),
 
-      registerPlay: (id) =>
-        set((s) => ({
-          days: touchDay(s.days),
-          lastPlayedGameId: id,
-          stats: { ...s.stats, [id]: { ...s.stats[id], timesPlayed: s.stats[id].timesPlayed + 1, lastPlayedAt: Date.now() } },
-        })),
+      registerPlay: (id, daily = false) =>
+        set((s) => {
+          const prev = s.stats[id];
+          const late = new Date().getHours() < LATE_NIGHT_ENDS ? 1 : 0;
+          return {
+            days: touchDay(s.days),
+            dayLog: logDay(s.dayLog, id, { plays: 1, dailyStarts: daily ? 1 : 0 }),
+            lastPlayedGameId: id,
+            stats: { ...s.stats, [id]: { ...prev, timesPlayed: prev.timesPlayed + 1, latePlays: prev.latePlays + late, lastPlayedAt: Date.now() } },
+          };
+        }),
 
       addActivity: (id, moves, seconds) => {
         if (moves <= 0 && seconds <= 0) return;
@@ -368,6 +538,31 @@ export const useArcadeStore = create<ArcadeState>()(
           hints: report.hints,
         };
         const hintFree = report.cleared && report.hints === 0;
+        const modeKey = report.mode ?? 'classic';
+        const mode = { ...emptyModeStats(), ...prev.modes[modeKey] };
+        mode.runs += 1;
+        mode.wins += report.cleared ? 1 : 0;
+        mode.best = Math.max(mode.best, score);
+        if (mode.warmupRuns < WARMUP_RUNS) {
+          mode.warmupRuns += 1;
+          mode.warmupSum += score;
+        } else {
+          if (score > mode.warmupSum / mode.warmupRuns) mode.beats += 1;
+          mode.bestAfterWarmup = Math.max(mode.bestAfterWarmup, score);
+        }
+        const target = GAME_MODES[id].find((m) => m.key === modeKey)?.target;
+        if (target !== undefined && score >= target) mode.onTarget += 1;
+        const feats = { ...prev.feats };
+        const facts = {
+          cleared: report.cleared,
+          seconds: report.seconds,
+          undos: report.undos ?? 0,
+          metrics: Object.fromEntries(report.metrics.map((m) => [m.key, m.value])),
+          flags: report.flags ?? [],
+        };
+        for (const f of featsFor(id, facts)) feats[f] = (feats[f] ?? 0) + 1;
+        // Beating your own best counts; the very first score has nothing to beat.
+        const beatOwnBest = isNewHighScore && prev.highScore > 0;
         const clearStreak = report.cleared ? prev.clearStreak + 1 : 0;
         const stats: GameStats = {
           ...prev,
@@ -380,12 +575,18 @@ export const useArcadeStore = create<ArcadeState>()(
           hintFreeClears: prev.hintFreeClears + (hintFree ? 1 : 0),
           totalHints: prev.totalHints + Math.max(0, report.hints),
           lastPlayedAt: Date.now(),
+          finishedRuns: prev.finishedRuns + 1,
+          totalScore: prev.totalScore + score,
+          newHighScores: prev.newHighScores + (beatOwnBest ? 1 : 0),
+          modes: { ...prev.modes, [modeKey]: mode },
+          feats,
         };
 
         const today = dayKey();
         let dailyCleared = s.dailyCleared;
         let dailyScores = s.dailyScores;
         let dailyStats = s.dailyStats;
+        let dailyLog = s.dailyLog;
         if (report.daily) {
           if (report.cleared) {
             dailyCleared = keepRecentDays(dailyCleared);
@@ -407,16 +608,20 @@ export const useArcadeStore = create<ArcadeState>()(
           if (!prevEntry) {
             const playedToday = Object.keys(dailyScores[today] ?? {}).length;
             dailyStats = { played: dailyStats.played + 1, bestDay: Math.max(dailyStats.bestDay, playedToday) };
+            stats.dailyPlayed += 1;
           }
+          dailyLog = { ...dailyLog, [today]: summarizeDay(Object.values(dailyScores[today] ?? {}) as DailyEntry[]) };
         }
 
         set({
           stats: { ...s.stats, [id]: stats },
-          newHighScoreCount: s.newHighScoreCount + (isNewHighScore ? 1 : 0),
+          newHighScoreCount: s.newHighScoreCount + (beatOwnBest ? 1 : 0),
+          dayLog: logDay(s.dayLog, id, { wins: report.cleared ? 1 : 0, dailyWins: report.daily && report.cleared ? 1 : 0 }),
           days: touchDay(s.days),
           dailyCleared,
           dailyScores,
           dailyStats,
+          dailyLog,
         });
 
         return {
@@ -442,10 +647,17 @@ export const useArcadeStore = create<ArcadeState>()(
 
       markUnlocksSeen: (ids) => set((s) => ({ seenUnlocks: Array.from(new Set([...s.seenUnlocks, ...ids])) })),
 
+      markDecorViewed: (id) => set((s) => (s.viewedDecor.includes(id) ? s : { viewedDecor: [...s.viewedDecor, id] })),
+
+      markLettersRead: (ids) => set((s) => (ids.every((id) => s.lettersRead.includes(id)) ? s : { lettersRead: Array.from(new Set([...s.lettersRead, ...ids])) })),
+
+      markAllLettersUnread: () => set({ lettersRead: [] }),
+
       resetAllStats: () =>
         set((s) => {
           const fresh = defaultData();
-          return { ...fresh, settings: s.settings, decor: fresh.decor };
+          // A clean slate: preferences stay, but "Unlock all decor" is switched off.
+          return { ...fresh, settings: { ...s.settings, unlockAllDecor: false }, decor: fresh.decor };
         }),
 
       importData: (raw) => {
@@ -453,7 +665,7 @@ export const useArcadeStore = create<ArcadeState>()(
           const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
           const data = (parsed && typeof parsed === 'object' && 'state' in parsed ? (parsed as { state: unknown }).state : parsed) as Partial<ArcadeData>;
           if (!data || typeof data !== 'object' || !data.stats) return false;
-          set(hydrate(data));
+          set(hydrate(migrate(data, data.schemaVersion ?? 1)));
           return true;
         } catch {
           return false;
@@ -474,6 +686,10 @@ export const useArcadeStore = create<ArcadeState>()(
         dailyCleared: s.dailyCleared,
         dailyScores: s.dailyScores,
         dailyStats: s.dailyStats,
+        dailyLog: s.dailyLog,
+        dayLog: s.dayLog,
+        viewedDecor: s.viewedDecor,
+        lettersRead: s.lettersRead,
         seenHowTo: s.seenHowTo,
         seenUnlocks: s.seenUnlocks,
         selectedGameId: s.selectedGameId,
@@ -490,31 +706,100 @@ export const useArcadeStore = create<ArcadeState>()(
 /* Derived selectors                                                   */
 /* ------------------------------------------------------------------ */
 
-export function selectProgress(s: Pick<ArcadeData, 'stats' | 'newHighScoreCount' | 'days' | 'dailyStats'>, now = new Date()): ProgressSummary {
-  let totalClears = 0;
-  let totalPlays = 0;
-  let distinctGamesCleared = 0;
-  let hintFreeClears = 0;
-  let hintFreeGames = 0;
+type ProgressInput = Pick<ArcadeData, 'stats' | 'newHighScoreCount' | 'days' | 'dailyStats' | 'dailyLog' | 'dayLog'>;
+
+/** A later run this far over the warm-up average counts toward "Glow Up". */
+const GLOW_RATIO = 1.25;
+
+function isWeekend(key: string): boolean {
+  const [y, m, d] = key.split('-').map(Number);
+  const day = new Date(y, m - 1, d).getDay();
+  return day === 0 || day === 6;
+}
+
+function seasonProgress(id: SeasonId, dayLog: ArcadeData['dayLog'], dailyLog: ArcadeData['dailyLog']): SeasonProgress {
+  const { start, end } = SEASONS[id];
+  const inside = ([key]: [string, unknown]) => key >= start && key <= end;
+  const days = Object.entries(dayLog).filter(inside) as [string, DayEntry][];
+  const total = (pick: (d: DayEntry) => number) => days.reduce((sum, [, d]) => sum + pick(d), 0);
+  return {
+    days: days.length,
+    plays: total((d) => d.plays),
+    wins: total((d) => d.wins),
+    dailyStarts: total((d) => d.dailyStarts ?? 0),
+    dailyWins: total((d) => d.dailyWins ?? 0),
+    dailies: Object.entries(dailyLog).filter(inside).reduce((sum, [, d]) => sum + (d as DailyDay)[0], 0),
+  };
+}
+
+export function selectProgress(s: ProgressInput, now = new Date()): ProgressSummary {
+  const days = Object.entries(s.dayLog);
+  const p: ProgressSummary = {
+    today: dayKey(now),
+    totalPlays: 0,
+    totalWins: 0,
+    daysPlayed: s.days.total,
+    bestDayStreak: s.days.best,
+    newHighScores: s.newHighScoreCount,
+    hintFreeWins: 0,
+    hintFreeGames: 0,
+    gamesPlayed: 0,
+    gamesWon: 0,
+    regularTapes: 0,
+    modesWon: 0,
+    bestWinStreak: 0,
+    noUndoWins: 0,
+    quickWins: 0,
+    latePlays: 0,
+    doubleDays: days.filter(([, d]) => d.games.length >= 2).length,
+    bingeDays: days.filter(([, d]) => d.plays >= BINGE_GAMES).length,
+    weekendDays: days.filter(([key]) => isWeekend(key)).length,
+    dailyPlayed: s.dailyStats.played,
+    sweeps: 0,
+    dailyTotals: [],
+    dailyBests: [],
+    glowGames: 0,
+    seasons: Object.fromEntries(SEASON_IDS.map((id) => [id, seasonProgress(id, s.dayLog, s.dailyLog)])) as Record<SeasonId, SeasonProgress>,
+    games: {} as Record<GameId, GameProgress>,
+  };
   for (const id of GAME_IDS) {
     const st = s.stats[id];
-    totalClears += st.timesCleared;
-    totalPlays += st.timesPlayed;
-    hintFreeClears += st.hintFreeClears;
-    if (st.timesCleared > 0) distinctGamesCleared++;
-    if (st.hintFreeClears > 0) hintFreeGames++;
+    p.totalPlays += st.timesPlayed;
+    p.totalWins += st.timesCleared;
+    p.hintFreeWins += st.hintFreeClears;
+    if (st.timesPlayed > 0) p.gamesPlayed++;
+    if (st.timesCleared > 0) p.gamesWon++;
+    if (st.timesPlayed >= REGULAR_PLAYS) p.regularTapes++;
+    if (st.hintFreeClears > 0) p.hintFreeGames++;
+    p.bestWinStreak = Math.max(p.bestWinStreak, st.bestClearStreak);
+    p.noUndoWins += st.feats.noUndoWin ?? 0;
+    p.quickWins += st.feats.quickWin ?? 0;
+    p.latePlays += st.latePlays;
+    const game: GameProgress = { plays: st.timesPlayed, wins: st.timesCleared, noHintWins: st.hintFreeClears, modesOnTarget: 0, targetRuns: 0, modeWins: {}, modeTargetRuns: {}, warmupBeats: 0, warmupRuns: 0, feats: st.feats };
+    let glowing = false;
+    for (const def of GAME_MODES[id]) {
+      const m = st.modes[def.key];
+      if (!m) continue;
+      if (m.wins > 0) p.modesWon++;
+      game.modeWins[def.key] = m.wins;
+      if (m.best >= def.target) game.modesOnTarget++;
+      game.targetRuns += m.onTarget;
+      game.modeTargetRuns[def.key] = m.onTarget;
+      game.warmupBeats += m.beats;
+      game.warmupRuns = Math.max(game.warmupRuns, m.warmupRuns);
+      if (m.warmupRuns >= WARMUP_RUNS && m.warmupSum > 0 && m.bestAfterWarmup >= (m.warmupSum / m.warmupRuns) * GLOW_RATIO) glowing = true;
+    }
+    if (glowing) p.glowGames++;
+    p.games[id] = game;
   }
-  return {
-    totalClears,
-    totalPlays,
-    distinctGamesCleared,
-    newHighScores: s.newHighScoreCount,
-    bestDayStreak: s.days.best,
-    hintFreeClears,
-    hintFreeGames,
-    dailyPlayed: s.dailyStats.played,
-    holidaySeason: isHolidaySeason(now),
-  };
+  for (const [played, total, best] of Object.values(s.dailyLog)) {
+    if (played >= GAME_IDS.length) p.sweeps++;
+    p.dailyTotals.push(total);
+    p.dailyBests.push(best);
+  }
+  // A full day recorded before the log existed still counts once.
+  if (s.dailyStats.bestDay >= GAME_IDS.length) p.sweeps = Math.max(p.sweeps, 1);
+  return p;
 }
 
 /** React hook: the derived progress summary (unlocks, trophies), memoized on its inputs. */
@@ -523,7 +808,9 @@ export function useProgress(): ProgressSummary {
   const newHighScoreCount = useArcadeStore((s) => s.newHighScoreCount);
   const days = useArcadeStore((s) => s.days);
   const dailyStats = useArcadeStore((s) => s.dailyStats);
-  return useMemo(() => selectProgress({ stats, newHighScoreCount, days, dailyStats }), [stats, newHighScoreCount, days, dailyStats]);
+  const dailyLog = useArcadeStore((s) => s.dailyLog);
+  const dayLog = useArcadeStore((s) => s.dayLog);
+  return useMemo(() => selectProgress({ stats, newHighScoreCount, days, dailyStats, dailyLog, dayLog }), [stats, newHighScoreCount, days, dailyStats, dailyLog, dayLog]);
 }
 
 /** Games ranked Most → Least played (ties broken by time played, then recency). */

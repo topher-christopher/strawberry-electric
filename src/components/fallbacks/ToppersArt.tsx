@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 
 const full = { width: '100%', height: '100%', display: 'block' } as const;
 
-function Topper({ children, shadow = [50, 44] }: { children: ReactNode; shadow?: [number, number] }) {
+export function Topper({ children, shadow = [50, 44] }: { children: ReactNode; shadow?: [number, number] }) {
   return (
     <svg viewBox="0 0 100 100" style={full}>
       <ellipse cx={shadow[0]} cy="97.5" rx={shadow[1]} ry="2.8" fill="#000" opacity="0.3" />

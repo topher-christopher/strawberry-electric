@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client';
 import '@fontsource/vt323/latin-400.css';
 import '@fontsource/bungee/latin-400.css';
 import '@fontsource/dm-serif-display/latin-400.css';
+import '@fontsource/caveat/latin-500.css';
+import '@fontsource/caveat/latin-700.css';
 import './index.css';
 import App from './App';
 

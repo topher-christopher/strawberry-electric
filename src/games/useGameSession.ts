@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { getGame } from '@/config/gamesRegistry';
+import { modeKeyFor } from '@/config/gameModes';
 import { arcade, type MetricReport, type RunOutcome } from '@/store/useArcadeStore';
 import { clearSave, latestSave, readSave, slotKey, writeSave, type SaveFile } from '@/store/saves';
 import { dailySeedCode, randomSeedCode, rngFromCode } from '@/utils/seededRandom';
@@ -50,6 +51,8 @@ interface SessionData<S, O extends GameOptions> {
   moves: number;
   /** Hints revealed this run (Undo never rewinds it). */
   hints: number;
+  /** Undos used this run. */
+  undos: number;
   counted: boolean;
   result: RunResult | null;
   dealKey: number;
@@ -189,6 +192,7 @@ function deal<S, O extends GameOptions>(engine: GameEngine<S, O>, options: O, se
     history: [],
     moves: 0,
     hints: 0,
+    undos: 0,
     counted: false,
     result: null,
     dealKey,
@@ -208,6 +212,7 @@ function fromSave<S, O extends GameOptions>(engine: GameEngine<S, O>, save: Save
       history: (save.history ?? []) as Snapshot<S>[],
       moves: save.moves,
       hints: typeof save.hints === 'number' ? save.hints : 0,
+      undos: typeof save.undos === 'number' ? save.undos : 0,
       counted: save.counted,
       result: null,
       dealKey,
@@ -269,6 +274,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
       history: d.history.slice(-SAVED_HISTORY_CAP),
       moves: d.moves,
       hints: d.hints,
+      undos: d.undos,
       seconds: timer.get(),
       counted: d.counted,
       updatedAt: Date.now(),
@@ -342,6 +348,9 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
         metrics: final.metrics,
         shareCode: shareCodeFor(engine, d.options, d.seedCode),
         dailyMode: d.daily ? dailyModeFor(engine.id).label : undefined,
+        mode: modeKeyFor(engine.id, d.options),
+        undos: d.undos,
+        flags: final.flags,
       });
       clearSave(d.slot);
       feedback(outcome.isNewHighScore ? 'highscore' : cleared ? 'win' : 'clear');
@@ -363,7 +372,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
       let counted = d.counted;
       if (!counted) {
         counted = true;
-        arcade().registerPlay(engine.id);
+        arcade().registerPlay(engine.id, d.daily);
         timer.running = true;
       }
       timer.lastInput = Date.now();
@@ -391,7 +400,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
     if (!d || d.result || d.history.length === 0) return;
     const prev = d.history[d.history.length - 1];
     timer.lastInput = Date.now();
-    commit({ ...d, state: prev.state, moves: prev.moves, history: d.history.slice(0, -1) });
+    commit({ ...d, state: prev.state, moves: prev.moves, undos: d.undos + 1, history: d.history.slice(0, -1) });
     feedback('tap');
   }, [commit, timer]);
 

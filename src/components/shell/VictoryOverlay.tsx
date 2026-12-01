@@ -44,7 +44,7 @@ export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onViewBoard,
   const reduced = useReducedMotion();
   const score = useCountUp(result.score, !reduced);
   const { outcome } = result;
-  const headline = outcome.isNewHighScore ? 'New high score!' : result.cleared ? 'Cleared!' : 'Game over';
+  const headline = outcome.isNewHighScore ? 'New high score!' : result.cleared ? 'You win!' : 'Game over';
   const prevBest = outcome.previousHighScore;
   const confettiColors = [meta.theme.accent, meta.theme.accent2, '#ffffff', meta.theme.ink, '#ffd166'];
 
@@ -86,7 +86,7 @@ export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onViewBoard,
           <Stat label="Time" value={formatTime(result.seconds)} />
           <Stat label="Moves" value={formatNumber(result.moves)} />
           <Stat label="Hints" value={result.hints === 0 ? '0 ✓' : formatNumber(result.hints)} highlight={result.hints === 0} />
-          <Stat label="Clears" value={formatNumber(outcome.stats.timesCleared)} />
+          <Stat label="Wins" value={formatNumber(outcome.stats.timesCleared)} />
         </div>
 
         {result.metrics.length > 0 && (

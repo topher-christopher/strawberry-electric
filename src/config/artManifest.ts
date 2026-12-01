@@ -43,73 +43,252 @@ export function aspectToCss(aspect: AspectRatio): string {
 const ROOM = 'assets/room';
 
 export const POSTER_IDS = [
-  'poster-left-1',
-  'poster-left-2',
   'poster-right-1',
-  'poster-right-2',
+  'poster-baby-goats',
   'poster-christmas',
   'poster-mario-bros',
   'poster-sonic',
-  'poster-baby-goats',
   'poster-mario-party',
   'poster-waluigi',
+  'poster-waluigi-time',
   'poster-dk-jamboree',
   'poster-jurassic-park',
+  'poster-jurassic-amber',
   'poster-487',
+  'poster-twilight',
+  'poster-new-moon',
+  'poster-eclipse',
+  'poster-breaking-dawn',
+  'poster-noah-kahn',
+  'poster-red-rocks',
+  'poster-alani',
+  'poster-haystack',
+  'poster-chapman',
+  'poster-chrysler',
+  'poster-nyc-brooklyn',
+  'poster-nyc-lindustrie',
+  'poster-tillamook',
+  'poster-tillamook-scoop',
+  'poster-wallace-gromit',
+  'poster-vetter',
+  'poster-bcn-sagrada',
+  'poster-bcn-guell',
+  'poster-bcn-gothic',
+  'poster-svq-alcazar',
+  'poster-svq-flamenco',
+  'poster-svq-cathedral',
+  'poster-svq-betis',
+  'poster-porto-douro',
+  'poster-porto-bridges',
+  'poster-lisbon-nata',
+  'poster-lisbon-tram',
+  'poster-sardines',
+  'poster-monk-sleepy',
+  'poster-monk-roast',
+  'poster-newyear',
+  'poster-mt-bachelor',
+  'poster-sb-flowers',
+  'poster-sb-balloon',
+  'poster-sb-frycook',
+  'poster-sb-imagination',
+  'poster-sb-jellyfish',
+  'poster-bb-employee',
+  'poster-bb-weenie',
+  'poster-bb-spitoon',
+  'poster-bb-pineapple',
+  'poster-bb-goofy',
+  'poster-sb-patrick',
+  'poster-slaughterhouse',
 ] as const;
 export type PosterId = (typeof POSTER_IDS)[number];
 
 const POSTER_LABELS: Record<PosterId, string> = {
-  'poster-left-1': 'Wall poster — Neon Sunset',
-  'poster-left-2': 'Wall poster — Midnight Movie',
   'poster-right-1': 'Wall poster — Strawberry Wave',
-  'poster-right-2': 'Wall poster — Arcade Champ',
+  'poster-baby-goats': 'Wall poster — baby goats',
   'poster-christmas': 'Wall poster — Christmas (Merry & Bright)',
   'poster-mario-bros': 'Wall poster — Mario Bros. pixel art',
-  'poster-sonic': 'Wall poster — Sonic',
-  'poster-baby-goats': 'Wall poster — baby goats',
+  'poster-sonic': 'Wall poster — Sonic Pinball',
   'poster-mario-party': 'Wall poster — Mario Party',
   'poster-waluigi': 'Wall poster — Waluigi',
+  'poster-waluigi-time': 'Wall poster — Waluigi Time',
   'poster-dk-jamboree': 'Wall poster — Donkey Kong Jamboree',
   'poster-jurassic-park': 'Wall poster — Jurassic Park',
+  'poster-jurassic-amber': 'Wall poster — Jurassic Park amber',
   'poster-487': 'Wall poster — just the number 487',
+  'poster-twilight': 'Wall poster — Twilight',
+  'poster-new-moon': 'Wall poster — New Moon',
+  'poster-eclipse': 'Wall poster — Eclipse',
+  'poster-breaking-dawn': 'Wall poster — Breaking Dawn',
+  'poster-noah-kahn': 'Wall poster — Noah Kahn',
+  'poster-red-rocks': 'Wall poster — Red Rocks',
+  'poster-alani': 'Wall poster — Alani Nu',
+  'poster-haystack': 'Wall poster — Haystack Rock, Cannon Beach',
+  'poster-chapman': 'Wall poster — Chapman University "PAWS UP!"',
+  'poster-chrysler': 'Wall poster — Chrysler Building, NYC',
+  'poster-nyc-brooklyn': 'Wall poster — Brooklyn Bridge',
+  'poster-nyc-lindustrie': "Wall poster — L'Industrie Pizza",
+  'poster-tillamook': 'Wall poster — Tillamook cheese',
+  'poster-tillamook-scoop': 'Wall poster — Tillamook ice cream',
+  'poster-wallace-gromit': 'Wall poster — Wallace & Gromit',
+  'poster-vetter': 'Wall poster — "Think Better Vote Vetter"',
+  'poster-bcn-sagrada': 'Wall poster — Barcelona, Sagrada Família',
+  'poster-bcn-guell': 'Wall poster — Barcelona, Park Güell',
+  'poster-bcn-gothic': 'Wall poster — Barcelona, Gothic Quarter',
+  'poster-svq-alcazar': 'Wall poster — Sevilla, Royal Alcázar',
+  'poster-svq-flamenco': 'Wall poster — Sevilla, flamenco',
+  'poster-svq-cathedral': 'Wall poster — Sevilla Cathedral',
+  'poster-svq-betis': 'Wall poster — Sevilla, Real Betis',
+  'poster-porto-douro': 'Wall poster — Porto, Douro Valley wine',
+  'poster-porto-bridges': 'Wall poster — Porto bridges',
+  'poster-lisbon-nata': 'Wall poster — Lisbon, pastéis de nata',
+  'poster-lisbon-tram': 'Wall poster — Lisbon tram',
+  'poster-sardines': 'Wall poster — sardines',
+  'poster-monk-sleepy': 'Wall poster — Sleepy Monk Coffee',
+  'poster-monk-roast': 'Wall poster — Sleepy Monk, the monastery arch',
+  'poster-newyear': 'Wall poster — Hello 2027',
+  'poster-mt-bachelor': 'Wall poster — Mt. Bachelor',
+  'poster-sb-flowers': 'Wall poster — SpongeBob sky flowers',
+  'poster-sb-balloon': 'Wall poster — SpongeBob Free Balloon Day',
+  'poster-sb-frycook': 'Wall poster — Fry Cook Games',
+  'poster-sb-imagination': 'Wall poster — SpongeBob Imagination',
+  'poster-sb-jellyfish': 'Wall poster — Jellyfish Fields',
+  'poster-bb-employee': 'Wall poster — Krusty Krab Employee of the Month',
+  'poster-bb-weenie': "Wall poster — Weenie Hut Jr's",
+  'poster-bb-spitoon': 'Wall poster — Salty Spitoon',
+  'poster-bb-pineapple': 'Wall poster — pineapple house',
+  'poster-bb-goofy': "Wall poster — Goofy Goober's",
+  'poster-sb-patrick': 'Wall poster — Patrick, "Oh boy, 3 AM!"',
+  'poster-slaughterhouse': 'Wall poster — Slaughterhouse-Five',
 };
 
-export const CAN_IDS = ['original', 'voltage-berry', 'kiwi-shock', 'midnight-plum'] as const;
-export type CanId = (typeof CAN_IDS)[number];
+/** The Alani Nu flavors on the TV-top can topper (pick one, two or all three). */
+export const ALANI_IDS = ['alani-witches-brew', 'alani-shaved-ice', 'alani-pink-slush'] as const;
+export type AlaniId = (typeof ALANI_IDS)[number];
 
-export const TOPPER_IDS = ['topper-cans', 'topper-1', 'topper-2', 'topper-xmas-tree', 'topper-camera', 'topper-dinos', 'topper-beanies', 'topper-gamecube'] as const;
+const ALANI_LABELS: Record<AlaniId, string> = {
+  'alani-witches-brew': "Alani Nu can — Witch's Brew (green)",
+  'alani-shaved-ice': 'Alani Nu can — Hawaiian Shaved Ice (purple)',
+  'alani-pink-slush': 'Alani Nu can — Pink Slush (pink)',
+};
+
+export const TOPPER_IDS = [
+  'topper-cans',
+  'topper-1',
+  'topper-2',
+  'topper-xmas-tree',
+  'topper-camera',
+  'topper-polaroid',
+  'topper-dinos',
+  'topper-beanies',
+  'topper-gamecube',
+  'topper-haystack',
+  'topper-chrysler',
+  'topper-tillamook',
+  'topper-pizza',
+  'topper-monk-cup',
+  'topper-sardines',
+  'topper-newyear',
+  'topper-slaughterhouse',
+] as const;
 export type TopperId = (typeof TOPPER_IDS)[number];
 
-const TOPPER_LABELS: Record<TopperId, string> = {
-  'topper-cans': 'TV topper — Strawberry Electric cans (2 upright + 1 empty on its side)',
-  'topper-1': 'TV topper #1 — bunny-ear antenna',
-  'topper-2': 'TV topper #2 — lava lamp',
+/** `topper-cans` has no art slot of its own: it is built from the Alani can slots. */
+export type TopperArtId = Exclude<TopperId, 'topper-cans'>;
+
+const TOPPER_LABELS: Record<TopperArtId, string> = {
+  'topper-1': 'TV topper — bunny-ear antenna',
+  'topper-2': 'TV topper — lava lamp (Strawberry Pink)',
   'topper-xmas-tree': 'TV topper — little Charlie Brown Christmas tree (one red ornament, blue blanket)',
   'topper-camera': 'TV topper — retro film camera + stacked 35mm film rolls',
+  'topper-polaroid': 'TV topper — Polaroid instant camera',
   'topper-dinos': 'TV topper — stack of dinosaur figurine toys',
   'topper-beanies': 'TV topper — pile of Beanie Babies',
   'topper-gamecube': 'TV topper — GameCube',
+  'topper-haystack': 'TV topper — picture frame with Haystack Rock',
+  'topper-chrysler': 'TV topper — mini Chrysler Building',
+  'topper-tillamook': 'TV topper — empty Tillamook ice cream carton',
+  'topper-pizza': "TV topper — L'Industrie pizza box",
+  'topper-monk-cup': 'TV topper — Sleepy Monk coffee cup',
+  'topper-sardines': 'TV topper — tin of sardines',
+  'topper-newyear': 'TV topper — New Year 2027 toast',
+  'topper-slaughterhouse': 'TV topper — Slaughterhouse-Five, lying flat with the spine showing',
 };
 
-/** Photos clipped to the Film Photo String (instant-film frames, 4:5). */
+/** Lava lamp colors (all unlock together). */
+export const LAVA_IDS = ['pink', 'lavender', 'ocean', 'slime', 'sunset'] as const;
+export type LavaId = (typeof LAVA_IDS)[number];
+
+export const WALLPAPER_IDS = [
+  'wp-lavender',
+  'wp-sage',
+  'wp-strawberry',
+  'wp-wood',
+  'wp-mario',
+  'wp-cannon-beach',
+  'wp-red-rocks',
+  'wp-cheddar',
+  'wp-twilight',
+  'wp-candy-cane',
+  'wp-waluigi',
+  'wp-newyear',
+  'wp-flowers',
+  'wp-bamboo',
+] as const;
+export type WallpaperId = (typeof WALLPAPER_IDS)[number];
+
+export const HANGER_IDS = ['hang-clock', 'hang-berry-neon', 'hang-hoop', 'hang-record', 'hang-wahh-neon', 'hang-vetter', 'hang-cheese-neon', 'hang-disco', 'hang-newyear'] as const;
+export type HangerId = (typeof HANGER_IDS)[number];
+
+const HANGER_LABELS: Record<HangerId, string> = {
+  'hang-clock': 'Wall hanger — clock',
+  'hang-berry-neon': 'Wall hanger — strawberry + bolt neon sign',
+  'hang-hoop': 'Wall hanger — mini basketball hoop',
+  'hang-record': 'Wall hanger — vinyl record',
+  'hang-wahh-neon': 'Wall hanger — "WAHH" neon sign',
+  'hang-vetter': 'Wall hanger — "Think Better Vote Vetter" pennant',
+  'hang-cheese-neon': 'Wall hanger — neon cheese',
+  'hang-disco': 'Wall hanger — spinning disco ball',
+  'hang-newyear': 'Wall hanger — neon 2027 sign',
+};
+
+/** Photos clipped to the photo strings (instant-film frames, 4:5). */
 export const STRING_PHOTO_COUNT = 6;
+/** Waluigi's string runs all the way across the wall. */
+export const WAH_PHOTO_COUNT = 8;
 
 const posters = Object.fromEntries(
   POSTER_IDS.map((id) => [id, art('Room · Posters', `room.posters.${id}`, `${ROOM}/posters/${id}.png`, '3:4', POSTER_LABELS[id])]),
 ) as Record<PosterId, ArtEntry>;
 
 const stringPhotos: ArtEntry[] = Array.from({ length: STRING_PHOTO_COUNT }, (_, i) =>
-  art('Room · Film Photo String', `room.string.photo-${i + 1}`, `${ROOM}/string/photo-${i + 1}.png`, '4:5', `Clothespin photo ${i + 1} (your own pictures!)`),
+  art('Room · Cozy Strings', `room.string.photo-${i + 1}`, `${ROOM}/string/photo-${i + 1}.png`, '4:5', `Cozy Strings photo ${i + 1} (spells 487 C♥K)`),
+);
+
+const wahPhotos: ArtEntry[] = Array.from({ length: WAH_PHOTO_COUNT }, (_, i) =>
+  art("Room · Waluigi's Decor String", `room.string.wah-${i + 1}`, `${ROOM}/string/wah-${i + 1}.png`, '4:5', `Waluigi's Decor photo ${i + 1} (spells WAHHHHHH)`),
 );
 
 const cans = Object.fromEntries(
-  CAN_IDS.map((id) => [id, art('Room · Cans', `room.cans.${id}`, `${ROOM}/cans/can-${id}.png`, '1:2', `Strawberry Electric can — ${id.replace('-', ' ')}`)]),
-) as Record<CanId, ArtEntry>;
+  ALANI_IDS.map((id) => [id, art('Room · Alani Nu Cans', `room.cans.${id}`, `${ROOM}/cans/${id}.png`, '1:2', ALANI_LABELS[id])]),
+) as Record<AlaniId, ArtEntry>;
 
 const toppers = Object.fromEntries(
-  TOPPER_IDS.map((id) => [id, art('Room · TV Toppers', `room.toppers.${id}`, `${ROOM}/toppers/${id}.png`, '1:1', TOPPER_LABELS[id])]),
-) as Record<TopperId, ArtEntry>;
+  (Object.keys(TOPPER_LABELS) as TopperArtId[]).map((id) => [id, art('Room · TV Toppers', `room.toppers.${id}`, `${ROOM}/toppers/${id}.png`, '1:1', TOPPER_LABELS[id])]),
+) as Record<TopperArtId, ArtEntry>;
+
+/** Art for each lava lamp color; Strawberry Pink reuses the `topper-2` slot. */
+const lava = Object.fromEntries(
+  LAVA_IDS.map((c) => [c, c === 'pink' ? toppers['topper-2'] : art('Room · TV Toppers', `room.toppers.topper-2-${c}`, `${ROOM}/toppers/topper-2-${c}.png`, '1:1', `TV topper — lava lamp (${c})`)]),
+) as Record<LavaId, ArtEntry>;
+const lavaExtras = LAVA_IDS.filter((c) => c !== 'pink').map((c) => lava[c]);
+
+const wallpapers = Object.fromEntries(
+  WALLPAPER_IDS.map((id) => [id, art('Room · Wallpapers', `room.wallpapers.${id}`, `${ROOM}/wallpapers/${id}.png`, '3:4', `Wallpaper — ${id.slice(3).replace(/-/g, ' ')}`)]),
+) as Record<WallpaperId, ArtEntry>;
+
+const hangers = Object.fromEntries(
+  HANGER_IDS.map((id) => [id, art('Room · Wall Hangers', `room.hangers.${id}`, `${ROOM}/hangers/${id}.png`, '1:1', HANGER_LABELS[id])]),
+) as Record<HangerId, ArtEntry>;
 
 /* ------------------------------------------------------------------ */
 /* Mini-games                                                          */
@@ -182,7 +361,8 @@ export const gameArt = {
 };
 
 export const artManifest = {
-  room: { posters, cans, toppers, stringPhotos },
+  room: { posters, cans, toppers, lavaExtras, stringPhotos, wahPhotos, wallpapers, hangers },
+  lava,
   games: gameArt,
   shared: sharedArt,
 } as const;
@@ -203,6 +383,8 @@ export function allArtEntries(): ArtEntry[] {
     }
     Object.values(node).forEach(visit);
   };
-  visit(artManifest);
+  visit(artManifest.room);
+  visit(artManifest.games);
+  visit(artManifest.shared);
   return out;
 }

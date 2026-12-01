@@ -22,6 +22,8 @@ export interface FinishContext<O extends GameOptions> {
 export interface FinalResult {
   score: number;
   metrics: MetricReport[];
+  /** Facts about this run that feats look for (see `config/feats.ts`). */
+  flags?: string[];
 }
 
 /**

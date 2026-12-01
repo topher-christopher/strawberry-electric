@@ -6,21 +6,22 @@ import { GameMotif } from './GameMotif';
 export function SpineArt({ id }: { id: GameId }) {
   const meta = getGame(id);
   const t = meta.theme;
+  const c = meta.spine ?? { label: t.bg, ink: t.ink, tab: t.accent, tabInk: t.surface, stripe: t.accent2 };
   return (
     <div className="absolute inset-0 flex items-stretch bg-[#141216]" style={{ containerType: 'size' }}>
       {/* Tape case ridge */}
       <div className="w-[4%] bg-gradient-to-r from-black/60 to-white/10" />
-      <div className="my-[8%] flex flex-1 items-center overflow-hidden rounded-[3px]" style={{ background: t.bg }}>
-        <div className="flex h-full w-[17%] shrink-0 items-center justify-center font-crt leading-none" style={{ background: t.accent, color: t.surface, fontSize: 'min(12px, 52cqh)' }}>
+      <div className="my-[8%] flex flex-1 items-center overflow-hidden rounded-[3px]" style={{ background: c.label }}>
+        <div className="flex h-full w-[17%] shrink-0 items-center justify-center font-crt leading-none" style={{ background: c.tab, color: c.tabInk, fontSize: 'min(12px, 52cqh)' }}>
           {String(meta.channel).padStart(2, '0')}
         </div>
         <span
           className={`min-w-0 flex-1 truncate px-[5%] text-center leading-none ${FONT_CLASS[t.font]}`}
-          style={{ color: t.ink, fontSize: t.font === 'display' ? 'min(11px, 8.4cqw)' : 'min(13px, 10.5cqw)', fontWeight: t.font === 'sans' || t.font === 'mono' ? 800 : undefined }}
+          style={{ color: c.ink, fontSize: t.font === 'display' ? 'min(11px, 8.4cqw)' : 'min(13px, 10.5cqw)', fontWeight: t.font === 'sans' || t.font === 'mono' ? 800 : undefined }}
         >
           {meta.shortTitle}
         </span>
-        <div className="h-full w-[5%] shrink-0" style={{ background: t.accent2 }} />
+        <div className="h-full w-[5%] shrink-0" style={{ background: c.stripe }} />
       </div>
       <div className="flex w-[7%] flex-col items-center justify-center gap-[2px]">
         <span className="h-[2px] w-1.5 rounded bg-white/20" />

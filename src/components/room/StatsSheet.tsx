@@ -4,14 +4,17 @@
  */
 import { useState } from 'react';
 import { GAMES_BY_ID } from '@/config/gamesRegistry';
-import type { GameId } from '@/config/gameIds';
+import { GAME_IDS, type GameId } from '@/config/gameIds';
+import { GAME_MODES, WARMUP_RUNS } from '@/config/gameModes';
+import type { ProgressSummary } from '@/config/progress';
+import { SecretTimeTile } from '@/components/ui/SecretTime';
 import { Sheet } from '@/components/ui/Sheet';
 import { Icon } from '@/components/ui/Icon';
 import { RunBars } from '@/components/ui/RunBars';
 import { GameMotif } from '@/components/fallbacks/GameMotif';
 import { useArcadeStore, rankGames, improvementTrend, useProgress, type GameStats } from '@/store/useArcadeStore';
 import { hintCountLabel, HINT_RULE } from '@/games/hints';
-import { formatDuration, formatMetric, formatNumber, formatTime, relativeTime, cx } from '@/utils/format';
+import { formatMetric, formatNumber, formatTime, relativeTime, cx } from '@/utils/format';
 
 interface Props {
   open: boolean;
@@ -29,6 +32,7 @@ export function StatsSheet({ open, onClose, onPlay, onShare }: Props) {
   const totalSeconds = ranked.reduce((sum, id) => sum + stats[id].totalSecondsPlayed, 0);
   const totalHints = ranked.reduce((sum, id) => sum + stats[id].totalHints, 0);
   const anyPlays = progress.totalPlays > 0;
+  const [allOpen, setAllOpen] = useState(false);
 
   return (
     <Sheet
@@ -47,20 +51,34 @@ export function StatsSheet({ open, onClose, onPlay, onShare }: Props) {
       }
     >
       <div className="grid grid-cols-4 gap-2">
-        <Summary label="Plays" value={formatNumber(progress.totalPlays)} />
-        <Summary label="Clears" value={formatNumber(progress.totalClears)} />
-        <Summary label="Time" value={formatDuration(totalSeconds)} />
+        <Summary label="Games" value={formatNumber(progress.totalPlays)} />
+        <Summary label="Wins" value={formatNumber(progress.totalWins)} />
+        <SecretTimeTile label="Time" seconds={totalSeconds} size="lg" />
         <Summary label="Streak" value={`${days.streak}d`} sub={`best ${days.best}d`} icon />
       </div>
       <div className="mt-2 flex items-center gap-2 rounded-2xl bg-room-ink/5 px-3 py-2 ring-1 ring-room-line/60">
         <span className="text-lg" aria-hidden="true">💡</span>
         <div className="min-w-0 flex-1 leading-tight">
           <div className="text-sm font-bold">
-            {formatNumber(progress.hintFreeClears)} hint-free clear{progress.hintFreeClears === 1 ? '' : 's'}
+            {formatNumber(progress.hintFreeWins)} no-hint win{progress.hintFreeWins === 1 ? '' : 's'}
             <span className="font-normal text-room-muted"> · {formatNumber(totalHints)} hints used</span>
           </div>
           <div className="truncate text-[11px] text-room-muted">{HINT_RULE}</div>
         </div>
+      </div>
+
+      <div className="mt-2 overflow-hidden rounded-2xl bg-room-ink/5 ring-1 ring-room-line/60">
+        <button type="button" onClick={() => setAllOpen((o) => !o)} aria-expanded={allOpen} className="flex w-full items-center gap-2.5 p-2.5 text-left">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-room-accent/20 text-[22px]" aria-hidden="true">
+            📊
+          </span>
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block text-[15px] font-bold">All games combined</span>
+            <span className="block text-xs text-room-muted">Lifetime records across every tape</span>
+          </span>
+          <Icon name="back" size={16} className={cx('shrink-0 transition-transform', allOpen ? 'rotate-90' : '-rotate-90')} />
+        </button>
+        {allOpen && <AllGames stats={stats} progress={progress} bestStreak={days.best} />}
       </div>
 
       <div className="mt-4 mb-2 flex items-baseline justify-between">
@@ -101,8 +119,8 @@ function RankRow({ id, rank, stats, favorite, expanded, onToggle, onPlay }: { id
   const trend = improvementTrend(stats.recentRuns);
   const metricKey = meta.metricOrder.find((k) => stats.bestMetrics[k]) ?? Object.keys(stats.bestMetrics)[0];
   const best = metricKey ? stats.bestMetrics[metricKey] : undefined;
-  const clearRate = stats.timesPlayed ? Math.round((stats.timesCleared / stats.timesPlayed) * 100) : 0;
-  const avgScore = stats.recentRuns.length ? stats.recentRuns.reduce((s, r) => s + r.score, 0) / stats.recentRuns.length : 0;
+  const winRate = stats.timesPlayed ? Math.min(100, Math.round((stats.timesCleared / stats.timesPlayed) * 100)) : 0;
+  const avgScore = stats.finishedRuns ? stats.totalScore / stats.finishedRuns : 0;
   const accent = meta.theme.accent === '#111111' ? '#d8d3c4' : meta.theme.accent;
 
   return (
@@ -127,7 +145,7 @@ function RankRow({ id, rank, stats, favorite, expanded, onToggle, onPlay }: { id
             {favorite && <span className="sr-only"> — your #1 favorite</span>}
           </div>
           <div className="truncate text-xs text-room-muted">
-            {stats.timesPlayed} plays · {stats.timesCleared} clears
+            {formatNumber(stats.timesPlayed)} games · {formatNumber(stats.timesCleared)} wins
             {stats.hintFreeClears > 0 && <span className="font-semibold text-emerald-500"> · {stats.hintFreeClears} no-hint</span>}
           </div>
           <div className="truncate text-xs">
@@ -149,16 +167,20 @@ function RankRow({ id, rank, stats, favorite, expanded, onToggle, onPlay }: { id
       {expanded && (
         <div className="border-t border-room-line/50 px-3 pb-3 pt-2 text-sm animate-fade-up">
           <div className="grid grid-cols-3 gap-2 text-center">
-            <Mini label="Launches" value={formatNumber(stats.launches)} />
-            <Mini label="Clear rate" value={`${clearRate}%`} />
+            <Mini label="Games" value={formatNumber(stats.timesPlayed)} />
+            <Mini label="Wins" value={formatNumber(stats.timesCleared)} />
+            <Mini label="Win rate" value={`${winRate}%`} />
             <Mini label="Avg score" value={formatNumber(avgScore)} />
-            <Mini label="Moves" value={formatNumber(stats.totalMoves)} />
-            <Mini label="Clear streak" value={`${stats.clearStreak} (best ${stats.bestClearStreak})`} />
-            <Mini label="Last played" value={relativeTime(stats.lastPlayedAt)} />
-            <Mini label="Time played" value={formatDuration(stats.totalSecondsPlayed)} />
-            <Mini label="No-hint clears" value={`${stats.hintFreeClears} of ${stats.timesCleared}`} />
+            <Mini label="Win streak" value={`${stats.clearStreak} (best ${stats.bestClearStreak})`} />
+            <Mini label="High scores set" value={formatNumber(stats.newHighScores)} />
+            <Mini label="Daily Tapes" value={formatNumber(stats.dailyPlayed)} />
+            <Mini label="No-hint wins" value={formatNumber(stats.hintFreeClears)} />
             <Mini label="Hints used" value={formatNumber(stats.totalHints)} />
+            <Mini label="Moves" value={formatNumber(stats.totalMoves)} />
+            <Mini label="Last played" value={relativeTime(stats.lastPlayedAt)} />
+            <SecretTimeTile label="Time played" seconds={stats.totalSecondsPlayed} />
           </div>
+          <ModeTable id={id} stats={stats} />
           {Object.keys(stats.bestMetrics).length > 0 && (
             <div className="mt-3">
               <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-room-muted">Personal bests</div>
@@ -180,7 +202,7 @@ function RankRow({ id, rank, stats, favorite, expanded, onToggle, onPlay }: { id
                   <li key={i} className="flex items-center justify-between gap-2 text-xs">
                     <span className="w-14 text-room-muted">{relativeTime(r.at)}</span>
                     <span className="flex-1 truncate">
-                      {r.cleared ? 'Cleared' : 'Ended'} · {formatTime(r.seconds)} · {r.moves} moves
+                      {r.cleared ? 'Won' : 'Ended'} · {formatTime(r.seconds)} · {r.moves} moves
                       {r.hints !== undefined && <span className={r.hints === 0 ? 'font-semibold text-emerald-500' : ''}> · {r.hints === 0 ? 'no hints ✓' : hintCountLabel(r.hints).toLowerCase()}</span>}
                       {r.daily && ' · Daily'}
                     </span>
@@ -199,6 +221,105 @@ function RankRow({ id, rank, stats, favorite, expanded, onToggle, onPlay }: { id
         </div>
       )}
     </li>
+  );
+}
+
+/** Per-mode lifetime numbers, including the warm-up average the milestones use. */
+function ModeTable({ id, stats }: { id: GameId; stats: GameStats }) {
+  const modes = GAME_MODES[id].filter((m) => stats.modes[m.key]);
+  if (modes.length === 0) return null;
+  return (
+    <div className="mt-3">
+      <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-room-muted">By mode</div>
+      <ul className="space-y-1">
+        {modes.map((def) => {
+          const m = stats.modes[def.key];
+          const warm = m.warmupRuns >= WARMUP_RUNS;
+          return (
+            <li key={def.key} className="rounded-lg bg-room-ink/5 px-2 py-1 text-xs">
+              <div className="flex justify-between gap-2">
+                <span className="font-bold">{def.label}</span>
+                <span className="font-bold tabular-nums">
+                  {m.best >= def.target && '🎯 '}best {formatNumber(m.best)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2 text-[11px] text-room-muted">
+                <span>
+                  {formatNumber(m.runs)} finished · {formatNumber(m.wins)} won
+                </span>
+                <span className="tabular-nums">
+                  {warm ? `avg to beat ${formatNumber(m.warmupSum / m.warmupRuns)} · beaten ${formatNumber(m.beats)}×` : `warm-up ${m.warmupRuns}/${WARMUP_RUNS}`}
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** The drop-down of totals across every tape. */
+function AllGames({ stats, progress, bestStreak }: { stats: Record<GameId, GameStats>; progress: ProgressSummary; bestStreak: number }) {
+  const list = GAME_IDS.map((id) => stats[id]);
+  const sum = (pick: (s: GameStats) => number) => list.reduce((total, s) => total + pick(s), 0);
+  const finished = sum((s) => s.finishedRuns);
+  const played = progress.totalPlays;
+  const lastPlayed = Math.max(0, ...list.map((s) => s.lastPlayedAt ?? 0)) || null;
+  const recent = GAME_IDS.flatMap((id) => stats[id].recentRuns.map((r) => ({ ...r, id })))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 8);
+  return (
+    <div className="border-t border-room-line/50 px-3 pb-3 pt-2 animate-fade-up">
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <Mini label="Games" value={formatNumber(played)} />
+        <Mini label="Wins" value={formatNumber(progress.totalWins)} />
+        <Mini label="Win rate" value={`${played ? Math.min(100, Math.round((progress.totalWins / played) * 100)) : 0}%`} />
+        <Mini label="Avg score" value={formatNumber(finished ? sum((s) => s.totalScore) / finished : 0)} />
+        <Mini label="Total score" value={formatNumber(sum((s) => s.totalScore))} />
+        <Mini label="High scores set" value={formatNumber(progress.newHighScores)} />
+        <Mini label="Days played" value={formatNumber(progress.daysPlayed)} />
+        <Mini label="Best day streak" value={`${bestStreak}d`} />
+        <Mini label="Tapes played" value={`${progress.gamesPlayed}/${GAME_IDS.length}`} />
+        <Mini label="Daily Tapes" value={formatNumber(progress.dailyPlayed)} />
+        <Mini label={`${GAME_IDS.length}/${GAME_IDS.length} days`} value={formatNumber(progress.sweeps)} />
+        <Mini label="Best daily total" value={formatNumber(Math.max(0, ...progress.dailyTotals))} />
+        <Mini label="Best daily tape" value={formatNumber(Math.max(0, ...progress.dailyBests))} />
+        <Mini label="Modes won" value={`${progress.modesWon}/${Object.values(GAME_MODES).reduce((n, m) => n + m.length, 0)}`} />
+        <Mini label="Warm-ups beaten" value={formatNumber(GAME_IDS.reduce((n, id) => n + progress.games[id].warmupBeats, 0))} />
+        <Mini label="No-hint wins" value={formatNumber(progress.hintFreeWins)} />
+        <Mini label="Best win streak" value={formatNumber(progress.bestWinStreak)} />
+        <Mini label="No-Undo wins" value={formatNumber(progress.noUndoWins)} />
+        <Mini label="Wins under 3 min" value={formatNumber(progress.quickWins)} />
+        <Mini label="After-midnight games" value={formatNumber(progress.latePlays)} />
+        <Mini label="Weekend days" value={formatNumber(progress.weekendDays)} />
+        <Mini label="Hints used" value={formatNumber(sum((s) => s.totalHints))} />
+        <Mini label="Moves" value={formatNumber(sum((s) => s.totalMoves))} />
+        <Mini label="Launches" value={formatNumber(sum((s) => s.launches))} />
+        <Mini label="Last played" value={relativeTime(lastPlayed)} />
+        <SecretTimeTile label="Time played" seconds={sum((s) => s.totalSecondsPlayed)} />
+      </div>
+      {recent.length > 0 && (
+        <div className="mt-3">
+          <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-room-muted">Recent runs</div>
+          <ul className="space-y-1">
+            {recent.map((r, i) => (
+              <li key={i} className="flex items-center justify-between gap-2 text-xs">
+                <span className="w-14 shrink-0 text-room-muted">{relativeTime(r.at)}</span>
+                <span className="flex-1 truncate">
+                  {GAMES_BY_ID[r.id].shortTitle} · {r.cleared ? 'Won' : 'Ended'}
+                  {r.daily && ' · Daily'}
+                </span>
+                <span className="font-bold tabular-nums">
+                  {r.isNewHighScore && '★ '}
+                  {formatNumber(r.score)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 

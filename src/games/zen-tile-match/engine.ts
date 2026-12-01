@@ -207,7 +207,7 @@ export const zenEngine: GameEngine<ZenState, ZenOptions> = {
     const bonus = cleared ? BONUS[s.difficulty] + timeBonus(seconds, PAR[s.difficulty], 400) : 0;
     return {
       score: s.score + bonus,
-      metrics: cleared ? [{ key: `best-time-${s.difficulty}`, label: `Best Clear (${LABEL[s.difficulty]})`, value: seconds, better: 'lower', format: 'time' }] : [],
+      metrics: cleared ? [{ key: `best-time-${s.difficulty}`, label: `Fastest Win (${LABEL[s.difficulty]})`, value: seconds, better: 'lower', format: 'time' }] : [],
     };
   },
 };

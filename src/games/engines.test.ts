@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Rng, dailySeedCode, isValidSeedCode, normalizeSeedCode, randomSeedCode, rngFromCode } from '@/utils/seededRandom';
 import { applyPour, isSolved, smartPour, solve, generateSortDeal } from './shared/sortCore';
 import { spiderEngine, moveRun, dealRow, runStart } from './spider-solitaire/engine';
@@ -15,8 +15,14 @@ import { popEngine, popGroup, remainingTiles } from './pop-them/engine';
 import { canPair, pairCells, addRows, type TenCell } from './ten-crush/engine';
 import { sudokuEngine, countSolutions, geometry, cycleCell, cycleOrder, conflicts } from './sudoku/engine';
 import { hintBonus, hintTier } from './hints';
-import { equipPoster, equipTopper, isHolidaySeason, ruleProgress, isUnlocked, type DecorState, type ProgressSummary } from '@/config/decorCatalog';
-import { arcade, defaultDecor, selectProgress } from '@/store/useArcadeStore';
+import { DECOR_SLOTS, POSTERS, POSTER_FAMILIES, allCollectibles, equipPoster, equipTopper, isOwned, isSlotOpen, milestoneFor, nextCopy, posterCopies, toggleFlavor, visibleDecor, type DecorState, type ProgressSummary } from '@/config/decorCatalog';
+import { MILESTONES, TROPHIES, milestoneDone, seasonMissed, seasonOpens, tallyText } from '@/config/milestones';
+import { seasonDaysLeft, seasonState } from '@/config/seasons';
+import { featsFor, type RunFacts } from '@/config/feats';
+import { GAME_MODES, WARMUP_RUNS, modeKeyFor } from '@/config/gameModes';
+import { GAME_IDS, type GameId } from '@/config/gameIds';
+import { LETTERS, letterDate } from '@/config/letters';
+import { arcade, defaultDecor, emptyStats, selectProgress } from '@/store/useArcadeStore';
 
 const SEEDS = ['ABCD', 'ZZ99', 'MEOW', 'K7Q2', 'HJKP'];
 
@@ -360,7 +366,25 @@ describe('Share codes & Daily modes', () => {
   });
 });
 
-describe('Hints & decor', () => {
+const run = (score: number, extra: Partial<Parameters<ReturnType<typeof arcade>['recordRun']>[1]> = {}) => ({
+  score,
+  moves: 10,
+  seconds: 60,
+  cleared: true,
+  seedCode: 'ABCD',
+  daily: false,
+  metrics: [],
+  hints: 0,
+  ...extra,
+});
+
+/** A brand-new player. */
+function fresh(): ProgressSummary {
+  arcade().resetAllStats();
+  return selectProgress(arcade(), new Date(2026, 6, 1));
+}
+
+describe('Hints', () => {
   it('rewards hint-free and light-hint runs', () => {
     expect(hintTier(0)).toBe('free');
     expect(hintTier(2)).toBe('light');
@@ -371,38 +395,362 @@ describe('Hints & decor', () => {
     expect(hintBonus(0, 0).points).toBe(0);
   });
 
-  it('tracks hint-free clears and daily hints in the store', () => {
-    const before = arcade().stats.sudoku;
-    arcade().recordRun('sudoku', { score: 500, moves: 10, seconds: 60, cleared: true, seedCode: 'ABCD', daily: false, metrics: [], hints: 0 });
-    arcade().recordRun('sudoku', { score: 300, moves: 12, seconds: 80, cleared: true, seedCode: 'ABCE', daily: false, metrics: [], hints: 3 });
+  it('tracks hint-free wins and daily hints in the store', () => {
+    fresh();
+    arcade().recordRun('sudoku', run(500));
+    arcade().recordRun('sudoku', run(300, { seedCode: 'ABCE', hints: 3 }));
     const after = arcade().stats.sudoku;
-    expect(after.hintFreeClears).toBe(before.hintFreeClears + 1);
-    expect(after.totalHints).toBe(before.totalHints + 3);
+    expect(after.hintFreeClears).toBe(1);
+    expect(after.totalHints).toBe(3);
     expect(after.recentRuns[0].hints).toBe(3);
     const p = selectProgress(arcade(), new Date(2026, 6, 1));
-    expect(p.hintFreeClears).toBeGreaterThanOrEqual(1);
-    expect(p.hintFreeGames).toBeGreaterThanOrEqual(1);
-    expect(p.holidaySeason).toBe(false);
+    expect(p.hintFreeWins).toBe(1);
+    expect(p.hintFreeGames).toBe(1);
+  });
+});
+
+const JULY = new Date(2026, 6, 1);
+const summary = (now = JULY) => selectProgress(arcade(), now);
+const find = (id: string) => MILESTONES.find((m) => m.id === id)!;
+
+describe('Milestones', () => {
+  it('give every decoration and every room spot exactly one way to unlock', () => {
+    expect(new Set(MILESTONES.map((m) => m.id)).size).toBe(MILESTONES.length);
+    const rewards = MILESTONES.flatMap((m) => m.rewards);
+    expect(rewards.length).toBe(new Set(rewards).size);
+    expect([...rewards].sort()).toEqual(allCollectibles().map((c) => c.id).sort());
+    expect(MILESTONES.flatMap((m) => m.slots ?? []).sort()).toEqual([...DECOR_SLOTS].sort());
   });
 
-  it('swaps posters/toppers instead of hanging one twice', () => {
+  it('only keep the requested sets together', () => {
+    const sets = MILESTONES.filter((m) => m.rewards.length > 1).map((m) => m.id);
+    expect(sets.sort()).toEqual(['ratings-hit', 'tape-archivist']);
+  });
+
+  it('start locked for a new player and nothing is earned', () => {
+    const p = fresh();
+    expect(MILESTONES.filter((m) => milestoneDone(m, p))).toEqual([]);
+    expect(allCollectibles().filter((c) => isOwned(c.id, p, false))).toEqual([]);
+    expect(DECOR_SLOTS.filter((slot) => isSlotOpen(slot, p, false))).toEqual([]);
+  });
+
+  it('open just one spot and one poster in a first sitting', () => {
+    // An ordinary afternoon: holiday packs (like New Year's) have their own easy goals.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 6, 1, 14));
+    fresh();
+    // Eight quick, perfect, hint-free games: the most generous first session.
+    const session = ['sudoku', 'sudoku', 'sudoku', 'pop-them', 'tripeaks', 'drink-sort', 'zen-tile-match', 'sudoku'] as const;
+    session.forEach((id, i) => {
+      arcade().registerPlay(id);
+      arcade().recordRun(id, run(900 + i * 100, { mode: id === 'sudoku' ? '6x6-easy' : 'classic' }));
+    });
+    const p = summary();
+    expect(DECOR_SLOTS.filter((slot) => isSlotOpen(slot, p, false))).toEqual(['posterLeft']);
+    expect(allCollectibles().filter((c) => isOwned(c.id, p, false)).map((c) => c.id)).toEqual(['poster-right-1']);
+    expect(TROPHIES.filter((m) => milestoneDone(m, p)).map((m) => m.id).sort()).toEqual(['figured-it-out', 'opening-night', 'pressed-play']);
+    vi.useRealTimers();
+  });
+
+  it('open the first poster on the second game', () => {
+    fresh();
+    arcade().registerPlay('sudoku');
+    let p = summary();
+    expect(isSlotOpen('posterLeft', p, false)).toBe(true);
+    expect(isOwned('poster-right-1', p, false)).toBe(false);
+    arcade().registerPlay('sudoku');
+    p = summary();
+    expect(visibleDecor(arcade().decor, p, false)).toMatchObject({ posterLeft: 'poster-right-1', posterRight: null, topper: null, hanger: null, wallString: 'none' });
+  });
+
+  it('every game option maps to a known mode', () => {
+    for (const g of GAMES) {
+      for (const mode of g.dailyModes) {
+        const key = modeKeyFor(g.id, mode.options);
+        expect(GAME_MODES[g.id].map((m) => m.key), `${g.id} ${mode.label}`).toContain(key);
+      }
+    }
+    expect(modeKeyFor('sudoku', { mode: '9x9', difficulty: 'hard' })).toBe('9x9-hard');
+    expect(modeKeyFor('bento-blocks', { mode: 'endless', difficulty: 'hard' })).toBe('endless');
+  });
+
+  it('set a warm-up average first, then count runs that beat it', () => {
+    fresh();
+    for (let i = 0; i < WARMUP_RUNS; i++) arcade().recordRun('pop-them', run(1000, { mode: '4' }));
+    expect(arcade().stats['pop-them'].modes['4']).toMatchObject({ warmupRuns: WARMUP_RUNS, warmupSum: 1000 * WARMUP_RUNS, beats: 0 });
+    arcade().recordRun('pop-them', run(900, { mode: '4' }));
+    arcade().recordRun('pop-them', run(1900, { mode: '4' }));
+    const p = summary();
+    expect(p.games['pop-them']).toMatchObject({ warmupBeats: 1, modesOnTarget: 1, targetRuns: 1 });
+    expect(p.glowGames).toBe(1);
+    expect(p.modesWon).toBe(1);
+  });
+
+  it('count a high score only when an earlier best is beaten', () => {
+    fresh();
+    arcade().recordRun('sudoku', run(100));
+    expect(summary().newHighScores).toBe(0);
+    arcade().recordRun('sudoku', run(200));
+    arcade().recordRun('sudoku', run(150));
+    expect(summary().newHighScores).toBe(1);
+  });
+
+  it('count feats, and only the ones a run really pulled off', () => {
+    const facts: RunFacts = { cleared: true, seconds: 100, undos: 0, metrics: {}, flags: [] };
+    expect(featsFor('sudoku', facts)).toEqual(['noUndoWin', 'quickWin']);
+    expect(featsFor('sudoku', { ...facts, undos: 2, seconds: 500, flags: ['clean'] })).toEqual(['cleanSolve']);
+    expect(featsFor('arrow-tap-away', { ...facts, cleared: false, flags: ['no-bump'] })).toEqual([]);
+    expect(featsFor('pop-them', { ...facts, cleared: false, metrics: { 'biggest-pop': 15 } })).toEqual(['bigPop']);
+    expect(featsFor('tripeaks', { ...facts, cleared: false, metrics: { 'best-streak': 7 } })).toEqual([]);
+    fresh();
+    arcade().recordRun('arrow-tap-away', run(500, { flags: ['no-bump'], undos: 1, seconds: 500 }));
+    expect(summary().games['arrow-tap-away'].feats.noBump).toBe(1);
+    expect(summary().noUndoWins).toBe(0);
+  });
+
+  it('log days for the day-based goals', () => {
+    fresh();
+    arcade().registerPlay('sudoku');
+    arcade().registerPlay('tripeaks');
+    for (let i = 0; i < 8; i++) arcade().registerPlay('sudoku');
+    const p = summary();
+    expect(p).toMatchObject({ daysPlayed: 1, doubleDays: 1, bingeDays: 1, gamesPlayed: 2, regularTapes: 1 });
+  });
+
+  it('count full Daily days and keep counting', () => {
+    fresh();
+    GAME_IDS.forEach((id) => arcade().recordRun(id, run(2000, { daily: true })));
+    arcade().recordRun('sudoku', run(3000, { daily: true }));
+    const p = summary();
+    expect(p.dailyPlayed).toBe(GAME_IDS.length);
+    expect(p.sweeps).toBe(1);
+    expect(p.dailyTotals).toEqual([2000 * 8 + 3000]);
+    expect(p.dailyBests).toEqual([3000]);
+    expect(arcade().stats.sudoku.dailyPlayed).toBe(1);
+  });
+
+  it('earn extra poster copies by doing it again, and say what the next one needs', () => {
+    const p = fresh();
+    expect(posterCopies('poster-487', p, false)).toBe(0);
+    expect(nextCopy('poster-487', p)).toBeNull();
+    expect(posterCopies('poster-487', { ...p, totalWins: 205 }, false)).toBe(2);
+    expect(nextCopy('poster-487', { ...p, totalWins: 120 })).toEqual({ have: 1, current: 120, target: 200, unit: 'wins' });
+    expect(nextCopy('poster-487', { ...p, totalWins: 9999 })).toBeNull();
+    // Starter posters need a real stretch of play for the second copy.
+    expect(nextCopy('poster-right-1', { ...p, totalPlays: 2 })).toMatchObject({ target: 42, unit: 'games' });
+    expect(milestoneFor('poster-chrysler')).toBe(milestoneFor('topper-chrysler'));
+    expect(milestoneFor('poster-vetter')).toBe(milestoneFor('hang-vetter'));
+  });
+});
+
+describe('Holiday packs', () => {
+  const log = (key: string, wins = 1) => ({ [key]: { plays: 3, wins, games: ['sudoku' as const] } });
+  const withDays = (dayLog: ReturnType<typeof log>, now: Date) => {
+    arcade().resetAllStats();
+    return selectProgress({ ...arcade(), dayLog }, now);
+  };
+
+  it('run Christmas 2026 to Jan 1, then New Year 2027 from Jan 1', () => {
+    expect(seasonState('xmas-2026', '2026-11-14')).toBe('upcoming');
+    expect(seasonState('xmas-2026', '2026-11-15')).toBe('live');
+    expect(seasonState('xmas-2026', '2027-01-01')).toBe('live');
+    expect(seasonState('xmas-2026', '2027-01-02')).toBe('over');
+    expect(seasonState('newyear-2027', '2026-12-24')).toBe('upcoming');
+    expect(seasonState('newyear-2027', '2026-12-25')).toBe('live');
+    expect(seasonState('newyear-2027', '2027-01-31')).toBe('live');
+    expect(seasonState('newyear-2027', '2027-02-01')).toBe('over');
+    expect(seasonDaysLeft('xmas-2026', '2026-12-01')).toBe(31);
+  });
+
+  it('keep New Year locked until Dec 25, then open each goal easily', () => {
+    const early = withDays({ ...log('2026-12-23', 20), ...log('2026-12-24', 20) }, new Date(2026, 11, 24));
+    expect(isOwned('poster-newyear', early, false)).toBe(false);
+    expect(seasonOpens(find('ring-it-in'), early)).toContain('Opens');
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 26, 14));
+    arcade().resetAllStats();
+    arcade().registerPlay('sudoku');
+    let p = selectProgress(arcade(), new Date());
+    expect(['poster-newyear', 'topper-newyear', 'wp-newyear', 'hang-newyear'].map((id) => isOwned(id as 'poster-newyear', p, false))).toEqual([true, false, false, false]);
+    arcade().registerPlay('sudoku', true);
+    p = selectProgress(arcade(), new Date());
+    expect(isOwned('topper-newyear', p, false)).toBe(true);
+    arcade().recordRun('sudoku', run(500, { daily: true }));
+    p = selectProgress(arcade(), new Date());
+    expect(isOwned('wp-newyear', p, false)).toBe(true);
+    for (let i = 0; i < 23; i++) arcade().registerPlay('sudoku');
+    p = selectProgress(arcade(), new Date());
+    expect(isOwned('hang-newyear', p, false)).toBe(true);
+    expect(nextCopy('poster-newyear', p)).toMatchObject({ target: 26 });
+    vi.useRealTimers();
+    arcade().resetAllStats();
+  });
+
+  it('count late-night games only from midnight to 4am', () => {
+    vi.useFakeTimers();
+    arcade().resetAllStats();
+    for (const hour of [23, 0, 3, 4, 21]) {
+      vi.setSystemTime(new Date(2026, 6, 1, hour, 30));
+      arcade().registerPlay('sudoku');
+    }
+    expect(selectProgress(arcade()).latePlays).toBe(2);
+    expect(find('late-show').target).toBe(100);
+    vi.useRealTimers();
+    arcade().resetAllStats();
+  });
+
+  it('count only play inside the season, keep what was earned and close the rest', () => {
+    const days = { ...log('2026-11-10'), ...log('2026-12-01'), ...log('2026-12-02'), ...log('2027-01-01'), ...log('2027-02-10') };
+    const after = withDays(days, new Date(2027, 2, 1));
+    expect(after.seasons['xmas-2026']).toMatchObject({ days: 3, wins: 3 });
+    expect(isOwned('poster-christmas', after, false)).toBe(true);
+    expect(seasonMissed(find('wrapped-up'), after)).toBe(true);
+    expect(seasonMissed(find('deck-the-walls'), after)).toBe(false);
+    expect(nextCopy('poster-christmas', after)).toBeNull();
+    // Nothing is free just for being in season.
+    expect(isOwned('poster-christmas', withDays(log('2026-12-01'), new Date(2026, 11, 1)), false)).toBe(false);
+    arcade().resetAllStats();
+  });
+});
+
+describe('Times completed', () => {
+  it('keeps counting after a milestone is done', () => {
+    const p = fresh();
+    expect(tallyText(find('chart-topper'), { ...p, newHighScores: 40 })).toBe('Times completed: 40');
+    expect(tallyText(find('streak-7'), { ...p, bestDayStreak: 12 })).toBe('Best so far: 12 days in a row');
+  });
+
+  it('counts full rounds for goals that cover every tape', () => {
+    const p = fresh();
+    const games = Object.fromEntries(GAME_IDS.map((id) => [id, { ...p.games[id], plays: 11, wins: 3 }])) as typeof p.games;
+    expect(tallyText(find('channel-surfer'), { ...p, games })).toBe('Times completed: 2');
+    expect(tallyText(find('warp-zone'), { ...p, games })).toBe('Times completed: 3');
+  });
+});
+
+describe('Poster families', () => {
+  it('group the Bikini Bottom posters as requested', () => {
+    const family = (id: string) => POSTER_FAMILIES.find((f) => f.id === id)!.variants;
+    expect(family('spongebob')).toEqual(expect.arrayContaining(['poster-bb-employee', 'poster-bb-pineapple', 'poster-sb-patrick']));
+    expect(family('bikini-bottom')).toEqual(expect.arrayContaining(['poster-sb-frycook', 'poster-sb-jellyfish']));
+  });
+
+  it('never offer a copy that cannot be reached', () => {
+    const p = fresh();
+    const maxed = { ...p, games: { ...p.games, sudoku: { ...p.games.sudoku, modesOnTarget: GAME_MODES.sudoku.length } } };
+    expect(posterCopies('poster-svq-cathedral', maxed, false)).toBe(1);
+    expect(nextCopy('poster-svq-cathedral', maxed)).toBeNull();
+  });
+
+  it('hold every poster exactly once', () => {
+    const all = POSTER_FAMILIES.flatMap((f) => f.variants);
+    expect([...all].sort()).toEqual(POSTERS.map((p) => p.id).sort());
+    expect(POSTER_FAMILIES.find((f) => f.id === 'sevilla')!.variants).toHaveLength(4);
+    expect(POSTER_FAMILIES.find((f) => f.id === 'twilight')!.variants).toHaveLength(4);
+  });
+
+  it('earn each design on its own', () => {
+    const milestones = POSTER_FAMILIES.filter((f) => f.variants.length > 1).flatMap((f) => f.variants.map((v) => milestoneFor(v)!.id));
+    expect(new Set(milestones).size).toBe(milestones.length);
+  });
+});
+
+describe('Decor', () => {
+  it('hangs spare copies, otherwise swaps spots', () => {
     const d: DecorState = { ...defaultDecor(), posterLeft2: 'poster-sonic' };
-    expect(equipPoster(d, 'posterLeft', 'poster-sonic')).toEqual({ posterLeft: 'poster-sonic', posterLeft2: 'poster-left-1' });
-    expect(equipPoster(d, 'posterRight2', 'poster-487')).toEqual({ posterRight2: 'poster-487' });
+    expect(equipPoster(d, 'posterLeft', 'poster-sonic', 1)).toEqual({ posterLeft: 'poster-sonic', posterLeft2: 'poster-right-1' });
+    expect(equipPoster(d, 'posterLeft', 'poster-sonic', 2)).toEqual({ posterLeft: 'poster-sonic' });
     expect(equipPoster(d, 'posterLeft', null)).toEqual({ posterLeft: null });
     expect(equipTopper(d, 'topper2', 'topper-cans')).toEqual({ topper2: 'topper-cans', topper: null });
   });
 
-  it('holiday decor is free in season and kept after enough clears', () => {
-    expect(isHolidaySeason(new Date(2026, 10, 28))).toBe(true);
-    expect(isHolidaySeason(new Date(2027, 0, 6))).toBe(true);
-    expect(isHolidaySeason(new Date(2027, 0, 7))).toBe(false);
-    expect(isHolidaySeason(new Date(2026, 10, 14))).toBe(false);
-    const base: ProgressSummary = { totalClears: 3, totalPlays: 5, distinctGamesCleared: 1, newHighScores: 0, bestDayStreak: 1, hintFreeClears: 0, hintFreeGames: 0, dailyPlayed: 0, holidaySeason: false };
-    const rule = { kind: 'seasonal', n: 20 } as const;
-    expect(isUnlocked(rule, base, false)).toBe(false);
-    expect(isUnlocked(rule, { ...base, holidaySeason: true }, false)).toBe(true);
-    expect(isUnlocked(rule, { ...base, totalClears: 20 }, false)).toBe(true);
-    expect(ruleProgress({ kind: 'hint-free', n: 15 }, { ...base, hintFreeClears: 4 })).toEqual({ done: false, current: 4, target: 15 });
+  it('only shows as many of a poster as have been earned', () => {
+    const p = { ...fresh(), totalPlays: 400, daysPlayed: 30, totalWins: 100 };
+    const four: DecorState = { ...defaultDecor(), posterLeft: 'poster-487', posterRight: 'poster-487', posterLeft2: 'poster-487', posterRight2: null };
+    expect(visibleDecor(four, p, false)).toMatchObject({ posterLeft: 'poster-487', posterRight: null, posterLeft2: null });
+    expect(visibleDecor(four, p, true)).toMatchObject({ posterLeft: 'poster-487', posterRight: 'poster-487', posterLeft2: 'poster-487' });
+  });
+
+  it('keeps at least one can flavor showing', () => {
+    expect(toggleFlavor(['alani-pink-slush'], 'alani-witches-brew')).toEqual(['alani-witches-brew', 'alani-pink-slush']);
+    expect(toggleFlavor(['alani-pink-slush'], 'alani-pink-slush')).toEqual(['alani-pink-slush']);
+  });
+
+  it('a reset wipes progress and switches "Unlock all" off', () => {
+    arcade().setSetting('unlockAllDecor', true);
+    arcade().registerPlay('sudoku');
+    arcade().resetAllStats();
+    expect(arcade().settings.unlockAllDecor).toBe(false);
+    expect(summary().totalPlays).toBe(0);
+    expect(arcade().dayLog).toEqual({});
+  });
+});
+
+describe('Mail', () => {
+  it('every letter has a unique id, a real date and something to say', () => {
+    expect(new Set(LETTERS.map((l) => l.id)).size).toBe(LETTERS.length);
+    for (const l of LETTERS) {
+      expect(Number.isNaN(new Date(`${l.date}T12:00:00`).getTime())).toBe(false);
+      expect(l.title.length).toBeGreaterThan(0);
+      expect(l.body.length).toBeGreaterThan(0);
+      expect(l.signoff.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('writes dates the way she will read them', () => {
+    expect(letterDate('2026-12-01')).toBe('December 1st, 2026');
+    expect(letterDate('2027-01-02')).toBe('January 2nd, 2027');
+    expect(letterDate('2027-01-03')).toBe('January 3rd, 2027');
+    expect(letterDate('2027-01-11')).toBe('January 11th, 2027');
+    expect(letterDate('2027-01-22')).toBe('January 22nd, 2027');
+  });
+
+  it('remembers what was read, can mark it unread, and a reset brings the first note back', () => {
+    arcade().resetAllStats();
+    expect(arcade().lettersRead).toEqual([]);
+    arcade().markLettersRead([LETTERS[0].id]);
+    arcade().markLettersRead([LETTERS[0].id]);
+    expect(arcade().lettersRead).toEqual([LETTERS[0].id]);
+    arcade().markAllLettersUnread();
+    expect(arcade().lettersRead).toEqual([]);
+    arcade().markLettersRead([LETTERS[0].id]);
+    arcade().resetAllStats();
+    expect(arcade().lettersRead).toEqual([]);
+  });
+});
+
+describe('v1.2 saves', () => {
+  it('upgrade without losing progress', () => {
+    const stats = Object.fromEntries(GAME_IDS.map((id) => [id, emptyStats()])) as Record<GameId, ReturnType<typeof emptyStats>>;
+    stats.sudoku = {
+      ...emptyStats(),
+      timesPlayed: 12,
+      timesCleared: 9,
+      bestMetrics: { 'best-time-9x9-hard': { label: 'Best Clear (Hard)', value: 90, better: 'lower', format: 'time', at: 1 } },
+      recentRuns: [{ score: 400, moves: 5, seconds: 30, cleared: true, at: new Date(2026, 5, 3).getTime(), isNewHighScore: true, seedCode: 'ABCD', daily: false }],
+    };
+    // A v3 save has none of the new fields.
+    for (const id of GAME_IDS) {
+      const old = stats[id] as unknown as Record<string, unknown>;
+      ['modes', 'finishedRuns', 'totalScore', 'newHighScores', 'dailyPlayed'].forEach((k) => delete old[k]);
+    }
+    const ok = arcade().importData({
+      schemaVersion: 3,
+      stats,
+      days: { last: '2026-06-03', streak: 1, best: 2 },
+      dailyScores: { '2026-06-02': { sudoku: { score: 700, newRecord: false, cleared: true, mode: '', at: 1 } } },
+      dailyStats: { played: 1, bestDay: 1 },
+      decor: { posterLeft: 'poster-left-1', posterRight: 'poster-right-1', posterLeft2: 'poster-right-2', posterRight2: null, topper: 'topper-cans', topper2: null, wallString: 'photos' },
+    });
+    expect(ok).toBe(true);
+    const s = arcade();
+    expect(s.stats.sudoku.timesCleared).toBe(9);
+    expect(s.stats.sudoku.bestMetrics['best-time-9x9-hard'].label).toBe('Fastest Win (Hard)');
+    expect(s.stats.sudoku.modes['9x9-hard'].wins).toBe(1);
+    expect(s.stats.sudoku).toMatchObject({ finishedRuns: 1, totalScore: 400, newHighScores: 1, dailyPlayed: 1 });
+    expect(s.days.total).toBe(2);
+    expect(s.dailyLog['2026-06-02']).toEqual([1, 700, 700]);
+    expect(s.decor).toMatchObject({ posterLeft: 'poster-baby-goats', posterRight: 'poster-right-1', posterLeft2: null, wallString: 'photos', hanger: 'hang-clock', wallpaper: null, lavaColor: 'pink' });
+    arcade().resetAllStats();
   });
 });

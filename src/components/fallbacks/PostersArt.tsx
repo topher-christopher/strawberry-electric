@@ -6,9 +6,9 @@
 import type { ReactNode } from 'react';
 
 const full = { width: '100%', height: '100%', display: 'block' } as const;
-const DISPLAY = 'Bungee, Impact, sans-serif';
+export const DISPLAY = 'Bungee, Impact, sans-serif';
 
-function Poster({ children }: { children: ReactNode }) {
+export function Poster({ children }: { children: ReactNode }) {
   return (
     <svg viewBox="0 0 120 160" style={full} preserveAspectRatio="xMidYMid slice">
       {children}
@@ -174,60 +174,55 @@ export function MarioBrosPoster() {
 /* ------------------------------------------------------------------ */
 
 export function SonicPoster({ u }: { u: string }) {
-  const hill = 'M0 116 Q30 98 60 110 T120 102 V160 H0 Z';
+  const bumpers: [number, number, number, string][] = [
+    [30, 52, 13, '#ff3b6b'],
+    [90, 46, 13, '#ffd400'],
+    [62, 28, 9, '#38d97a'],
+  ];
   return (
     <Poster>
       <defs>
-        <linearGradient id={`${u}-so-sky`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#0b5fd3" />
-          <stop offset="1" stopColor="#68ccff" />
+        <linearGradient id={`${u}-so-table`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#16105a" />
+          <stop offset="1" stopColor="#5a1d8f" />
         </linearGradient>
-        <pattern id={`${u}-so-check`} width="12" height="12" patternUnits="userSpaceOnUse">
-          <rect width="12" height="12" fill="#c46a22" />
-          <rect width="6" height="6" fill="#ec9440" />
-          <rect x="6" y="6" width="6" height="6" fill="#ec9440" />
-        </pattern>
+        <radialGradient id={`${u}-so-ball`} cx="0.38" cy="0.32" r="0.75">
+          <stop offset="0" stopColor="#6fb4ff" />
+          <stop offset="0.6" stopColor="#1f50d8" />
+          <stop offset="1" stopColor="#0d2a7a" />
+        </radialGradient>
       </defs>
-      <rect width="120" height="160" fill={`url(#${u}-so-sky)`} />
-      {[
-        [6, 22, 40],
-        [70, 30, 44],
-        [10, 112, 30],
-        [60, 96, 26],
-        [86, 120, 30],
-      ].map(([x, y, w], i) => (
-        <rect key={i} x={x} y={y} width={w} height="1.6" rx="0.8" fill="#fff" opacity="0.45" />
-      ))}
-      {[
-        [18, 44],
-        [30, 36],
-        [43, 32],
-        [98, 52],
-        [106, 66],
-      ].map(([x, y], i) => (
-        <g key={i}>
-          <circle cx={x} cy={y} r="4.6" fill="none" stroke="#e8a800" strokeWidth="2.6" />
-          <circle cx={x} cy={y} r="4.6" fill="none" stroke="#ffe46b" strokeWidth="1.2" />
+      <rect width="120" height="160" fill={`url(#${u}-so-table)`} />
+      {/* rails */}
+      <path d="M6 128 V40 Q6 6 60 6 Q114 6 114 40 V128" fill="none" stroke="#5fe4ff" strokeWidth="3" />
+      <path d="M12 96 L34 112 M108 96 L86 112" stroke="#5fe4ff" strokeWidth="3" strokeLinecap="round" />
+      {bumpers.map(([x, y, r, c]) => (
+        <g key={c}>
+          <circle cx={x} cy={y} r={r} fill={c} stroke="#fff" strokeWidth="2" />
+          <path d={starPath(x, y, r * 0.55, r * 0.24)} fill="#fff" />
         </g>
       ))}
-      <path d={hill} fill={`url(#${u}-so-check)`} />
-      <path d={hill} fill="none" stroke="#38c048" strokeWidth="6" />
-      {/* hedgehog */}
-      <g stroke="#0d2a7a" strokeWidth="1.4" strokeLinejoin="round">
-        <path d="M70 52 L28 36 L52 60 L16 64 L50 76 L20 96 L56 88 L44 110 L70 94 Z" fill="#1f50d8" />
-        <path d="M60 55 L61 34 L76 50 Z" fill="#1f50d8" />
-        <circle cx="68" cy="74" r="22" fill="#1f50d8" />
-        <ellipse cx="81" cy="85" rx="14" ry="9.5" fill="#f6d0a4" />
-        <ellipse cx="76" cy="67" rx="10" ry="12.5" fill="#fff" />
+      {[[20, 24], [102, 22], [16, 74], [104, 72], [44, 40]].map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r="3" fill="none" stroke="#ffd400" strokeWidth="1.8" />
+      ))}
+      {/* speed trail into the spin-dash ball */}
+      <path d="M22 106 Q30 88 46 82 M28 114 Q40 98 50 94 M40 118 Q46 108 56 104" stroke="#9fd4ff" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+      <g stroke="#0d2a7a" strokeWidth="1.2" strokeLinejoin="round">
+        <path d="M66 58 L72 70 L88 66 L84 80 L98 88 L84 92 L88 108 L74 102 L66 114 L60 101 L44 104 L50 90 L38 80 L53 76 L52 62 L62 70 Z" fill="#1f50d8" />
+        <circle cx="68" cy="86" r="19" fill={`url(#${u}-so-ball)`} />
       </g>
-      <path d="M64 47 L64.5 39 L71 47 Z" fill="#f6d0a4" />
-      <ellipse cx="80" cy="68" rx="3.8" ry="5.4" fill="#1d8a3a" />
-      <ellipse cx="80.6" cy="68.4" rx="2" ry="3" fill="#111" />
-      <circle cx="81.6" cy="66.4" r="0.9" fill="#fff" />
-      <ellipse cx="94" cy="78.5" rx="3.6" ry="3" fill="#111" />
-      <path d="M78 90 Q86 94 93 86" stroke="#6b3b1e" strokeWidth="1.6" fill="none" strokeLinecap="round" />
-      <text x="60" y="148" textAnchor="middle" fontFamily={DISPLAY} fontSize="20" fill="#fff" stroke="#0d2a7a" strokeWidth="1.4" paintOrder="stroke" letterSpacing="1">
+      <path d="M57 80 Q68 66 80 80 M56 92 Q68 104 80 92" stroke="#bfe0ff" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+      <ellipse cx="76" cy="84" rx="5" ry="6.5" fill="#fff" />
+      <circle cx="77.4" cy="85" r="2.6" fill="#111" />
+      <ellipse cx="72" cy="95" rx="7" ry="4" fill="#f6d0a4" />
+      {/* flippers */}
+      <path d="M26 116 Q28 110 34 112 L55 124 Q56 128 52 128 L28 122 Z" fill="#ff3b4f" stroke="#fff" strokeWidth="1.4" />
+      <path d="M94 116 Q92 110 86 112 L65 124 Q64 128 68 128 L92 122 Z" fill="#ff3b4f" stroke="#fff" strokeWidth="1.4" />
+      <text x="60" y="143" textAnchor="middle" fontFamily={DISPLAY} fontSize="15" fill="#fff" stroke="#0d2a7a" strokeWidth="1.6" paintOrder="stroke">
         SONIC
+      </text>
+      <text x="60" y="156" textAnchor="middle" fontFamily={DISPLAY} fontSize="12" fill="#ffd400" stroke="#7a1030" strokeWidth="1.4" paintOrder="stroke" letterSpacing="1">
+        PINBALL
       </text>
     </Poster>
   );

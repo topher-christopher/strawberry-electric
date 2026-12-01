@@ -318,10 +318,11 @@ export const arrowEngine: GameEngine<ArrowState, ArrowOptions> = {
   finalize(s, { seconds, cleared }) {
     const perfect = s.bumps === 0 ? 200 : 0;
     const key = s.difficulty === 'standard' ? `best-time-${s.sizeKey}` : `best-time-${s.sizeKey}-${s.difficulty}`;
-    const label = `Best Clear (${SIZE_LABEL[s.sizeKey]}${s.difficulty === 'standard' ? '' : `, ${s.difficulty === 'easy' ? 'Easy' : 'Hard'}`})`;
+    const label = `Fastest Win (${SIZE_LABEL[s.sizeKey]}${s.difficulty === 'standard' ? '' : `, ${s.difficulty === 'easy' ? 'Easy' : 'Hard'}`})`;
     return {
       score: arrowScore(s) + (cleared ? timeBonus(seconds, s.pieces.length * 2.2, 300) + perfect : 0),
       metrics: cleared ? [{ key, label, value: seconds, better: 'lower', format: 'time' }] : [],
+      flags: s.bumps === 0 ? ['no-bump'] : [],
     };
   },
 };

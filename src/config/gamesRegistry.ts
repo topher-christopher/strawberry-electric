@@ -27,6 +27,16 @@ export interface ThemeColors {
   backdrop?: string;
 }
 
+/** Colours for a tape's spine on the shelf (defaults come from the game theme). */
+export interface SpineColors {
+  label: string;
+  ink: string;
+  /** The channel-number tab and the text on it. */
+  tab: string;
+  tabInk: string;
+  stripe: string;
+}
+
 export interface GameTheme extends ThemeColors {
   font: ThemeFont;
   /**
@@ -49,6 +59,7 @@ export interface GameMeta {
   title: string;
   /** Fits on a VHS spine. */
   shortTitle: string;
+  spine?: SpineColors;
   tagline: string;
   /** Channel number shown on the CRT on-screen display and used as the seed-code prefix. */
   channel: number;
@@ -76,6 +87,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
   'spider-solitaire': {
     title: 'Spider Solitaire',
     shortTitle: 'Spider',
+    spine: { label: '#a8c3b3', ink: '#1e3a2d', tab: '#3c6a54', tabInk: '#f1ead2', stripe: '#c9955a' },
     tagline: 'One-suit chill. Tap a card, it finds a home.',
     channel: 3,
     theme: {
@@ -111,6 +123,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
   'drink-sort': {
     title: 'Cafe Fizz',
     shortTitle: 'Cafe Fizz',
+    spine: { label: '#efc9ab', ink: '#4a2a1c', tab: '#9a5f4c', tabInk: '#fbeade', stripe: '#7f9a6a' },
     tagline: 'Pour every drink into its own tumbler.',
     channel: 4,
     theme: {
@@ -185,6 +198,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
   tripeaks: {
     title: 'TriPeaks Solitaire',
     shortTitle: 'TriPeaks',
+    spine: { label: '#d99c83', ink: '#46190f', tab: '#8f4634', tabInk: '#fbe6da', stripe: '#e3bd72' },
     tagline: 'One higher, one lower. Chain the streak.',
     channel: 6,
     theme: {
@@ -221,6 +235,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
   'arrow-tap-away': {
     title: 'Arrow Tap-Away',
     shortTitle: 'Arrows',
+    spine: { label: '#c8bfe4', ink: '#33295a', tab: '#675a9c', tabInk: '#efeafd', stripe: '#d996b0' },
     tagline: 'Slide the arrow blocks off, reveal the secret sketch.',
     channel: 7,
     theme: {
@@ -258,6 +273,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
   'bento-blocks': {
     title: 'Bento Blocks',
     shortTitle: 'Bento',
+    spine: { label: '#c4d09c', ink: '#2f3a16', tab: '#5d7038', tabInk: '#f3f6df', stripe: '#cf8a6c' },
     tagline: 'Pack the bento. Clear rows, columns and compartments.',
     channel: 8,
     theme: {
@@ -296,6 +312,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
   'pop-them': {
     title: 'Pop Them!',
     shortTitle: 'Pop Them!',
+    spine: { label: '#d7a7b8', ink: '#4a1d31', tab: '#8c546a', tabInk: '#fbeaf0', stripe: '#8fbcb8' },
     tagline: 'Pop big clusters. Watch them cascade.',
     channel: 9,
     theme: {
@@ -333,6 +350,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
   'ten-crush': {
     title: 'Ten Crush',
     shortTitle: 'Ten Crush',
+    spine: { label: '#a9c0d4', ink: '#1c3248', tab: '#486883', tabInk: '#eaf3fb', stripe: '#d9b27c' },
     tagline: 'Match pairs or tens. Clear the page.',
     channel: 10,
     theme: {
@@ -365,6 +383,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
   sudoku: {
     title: 'Pocket Sudoku',
     shortTitle: 'Sudoku',
+    spine: { label: '#e5d194', ink: '#3a2c07', tab: '#4d5c82', tabInk: '#f4f0dc', stripe: '#c98466' },
     tagline: 'Chill 6×6 tap mode or classic 9×9.',
     channel: 11,
     theme: {

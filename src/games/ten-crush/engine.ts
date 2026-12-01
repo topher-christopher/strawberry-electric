@@ -143,7 +143,7 @@ export const tenEngine: GameEngine<TenState, Record<string, never>> = {
       score: s.score + (cleared ? timeBonus(seconds, 600, 400) + s.addsLeft * 100 : 0),
       metrics: cleared
         ? [
-            { key: 'best-time', label: 'Best Clear', value: seconds, better: 'lower', format: 'time' },
+            { key: 'best-time', label: 'Fastest Win', value: seconds, better: 'lower', format: 'time' },
             { key: 'fewest-adds', label: 'Fewest + Rows', value: adds, better: 'lower', format: 'int' },
           ]
         : [{ key: 'most-pairs', label: 'Most Pairs', value: s.pairs, better: 'higher', format: 'int' }],

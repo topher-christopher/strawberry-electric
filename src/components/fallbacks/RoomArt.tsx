@@ -2,17 +2,23 @@
  * Built-in vector art for the living-room decor slots. Shown until matching
  * PNGs are dropped into `public/assets/room/...` (see artManifest.ts).
  */
-import type { CanId, PosterId, TopperId } from '@/config/artManifest';
+import type { AlaniId, LavaId, PosterId, TopperArtId } from '@/config/artManifest';
 import { useId } from 'react';
-import { CANS } from '@/config/decorCatalog';
-import { EmblemGroup } from './Emblem';
+import { ALANI_FLAVORS, LAVA_COLORS } from '@/config/decorCatalog';
+import { AlaniCanShape, CanShadeDef } from './shapes';
+import { PolaroidTopper, HaystackFrameTopper, ChryslerTopper, TillamookCartonTopper } from './ToppersMore';
+import { TwilightPoster, NoahKahnPoster, RedRocksPoster, AlaniPoster, HaystackPoster, ChapmanPoster, ChryslerPoster, TillamookPoster, WallaceGromitPoster, VetterPoster, SlaughterhousePoster } from './PostersMore';
+import { SagradaPoster, ParkGuellPoster, GothicPoster, AlcazarPoster, FlamencoPoster, SevillaCathedralPoster, BetisPoster, DouroPoster, PortoBridgesPoster, NataPoster, TramPoster, SardinesPoster } from './PostersTravel';
+import { SleepyMonkPoster, MonkRoastPoster, TillamookScoopPoster, WaluigiTimePoster, JurassicAmberPoster, NewMoonPoster, EclipsePoster, BreakingDawnPoster, BrooklynPoster, LindustriePoster, NewYearPoster, MtBachelorPoster } from './PostersVariants';
+import { SkyFlowersPoster, BalloonDayPoster, FryCookPoster, ImaginationPoster, JellyfishPoster, EmployeePoster, WeeniePoster, SpitoonPoster, PineapplePoster, GoofyGooberPoster, PatrickPoster } from './PostersSponge';
+import { PizzaBoxTopper, MonkCupTopper, SardinesTopper, NewYearTopper, SlaughterhouseTopper } from './ToppersTreats';
 import { BeaniesTopper, CameraTopper, DinosTopper, GameCubeTopper, XmasTreeTopper } from './ToppersArt';
 import { BabyGoatsPoster, ChristmasPoster, DkJamboreePoster, JurassicParkPoster, MarioBrosPoster, MarioPartyPoster, Poster487, SonicPoster, WaluigiPoster } from './PostersArt';
 
-export { StringPhotoArt, WallStringArt, SlotUpgradeArt } from './DecorThumbs';
+export { StringPhotoArt, WallStringArt } from './DecorThumbs';
 
 /** Unique, selector-safe SVG id prefix (duplicate ids break gradients in hidden copies). */
-function useSvgId(): string {
+export function useSvgId(): string {
   return 'se' + useId().replace(/[^a-zA-Z0-9]/g, '');
 }
 
@@ -39,79 +45,98 @@ export function PosterArt({ id }: { id: PosterId }) {
       return <JurassicParkPoster u={u} />;
     case 'poster-487':
       return <Poster487 />;
-    case 'poster-left-1':
-      return (
-        <svg viewBox="0 0 120 160" style={full} preserveAspectRatio="xMidYMid slice">
-          <defs>
-            <linearGradient id={`${u}-pl1-sky`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#2b1055" />
-              <stop offset="0.55" stopColor="#d53f8c" />
-              <stop offset="1" stopColor="#ff9a5a" />
-            </linearGradient>
-            <linearGradient id={`${u}-pl1-sun`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#ffe66d" />
-              <stop offset="1" stopColor="#ff5e7e" />
-            </linearGradient>
-            <clipPath id={`${u}-pl1-clip`}>
-              <circle cx="60" cy="78" r="30" />
-            </clipPath>
-          </defs>
-          <rect width="120" height="160" fill={`url(#${u}-pl1-sky)`} />
-          {[18, 30, 12, 44].map((x, i) => (
-            <circle key={i} cx={x + i * 20} cy={14 + (i % 2) * 10} r="0.9" fill="#fff" opacity="0.8" />
-          ))}
-          <g clipPath={`url(#${u}-pl1-clip)`}>
-            <rect x="28" y="46" width="64" height="64" fill={`url(#${u}-pl1-sun)`} />
-            {[0, 1, 2, 3, 4].map((i) => (
-              <rect key={i} x="28" y={84 + i * 5} width="64" height={1.5 + i * 0.6} fill="#2b1055" opacity="0.85" />
-            ))}
-          </g>
-          <rect x="0" y="104" width="120" height="56" fill="#1a0b33" />
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <line key={`h${i}`} x1="0" x2="120" y1={108 + i * i * 1.6 + i * 3} y2={108 + i * i * 1.6 + i * 3} stroke="#ff5ec4" strokeWidth="0.8" opacity="0.8" />
-          ))}
-          {[-60, -36, -12, 12, 36, 60, 84, 108, 132, 156, 180].map((x, i) => (
-            <line key={`v${i}`} x1="60" y1="104" x2={x} y2="160" stroke="#ff5ec4" strokeWidth="0.7" opacity="0.7" />
-          ))}
-          <text x="60" y="150" textAnchor="middle" fontFamily="Bungee, Impact, sans-serif" fontSize="11" fill="#7ff3ff" letterSpacing="1">
-            NEON SUNSET
-          </text>
-        </svg>
-      );
-    case 'poster-left-2':
-      return (
-        <svg viewBox="0 0 120 160" style={full} preserveAspectRatio="xMidYMid slice">
-          <rect width="120" height="160" fill="#0f1a3d" />
-          <circle cx="78" cy="44" r="22" fill="#fff4c2" />
-          <circle cx="88" cy="38" r="20" fill="#0f1a3d" />
-          {[
-            [16, 20],
-            [30, 52],
-            [100, 80],
-            [22, 88],
-            [60, 16],
-            [104, 18],
-          ].map(([x, y], i) => (
-            <path key={i} d={`M${x} ${y - 3}l1 2.2 2.4.3-1.8 1.6.5 2.4-2.1-1.2-2.1 1.2.5-2.4-1.8-1.6 2.4-.3z`} fill="#fff4c2" />
-          ))}
-          <rect x="8" y="96" width="104" height="26" fill="#111" />
-          {Array.from({ length: 12 }, (_, i) => (
-            <g key={i}>
-              <rect x={11 + i * 8.6} y="98" width="4" height="3" rx="0.6" fill="#f2f2f2" />
-              <rect x={11 + i * 8.6} y="117" width="4" height="3" rx="0.6" fill="#f2f2f2" />
-            </g>
-          ))}
-          <rect x="12" y="103" width="30" height="12" fill="#ff5e7e" opacity="0.85" />
-          <rect x="45" y="103" width="30" height="12" fill="#7fd1ff" opacity="0.85" />
-          <rect x="78" y="103" width="30" height="12" fill="#ffd166" opacity="0.85" />
-          <text x="60" y="138" textAnchor="middle" fontFamily="Bungee, Impact, sans-serif" fontSize="12" fill="#ff5e7e">
-            MIDNIGHT
-          </text>
-          <text x="60" y="152" textAnchor="middle" fontFamily="Bungee, Impact, sans-serif" fontSize="10" fill="#fff4c2" letterSpacing="2">
-            MOVIE
-          </text>
-        </svg>
-      );
+    case 'poster-twilight':
+      return <TwilightPoster u={u} />;
+    case 'poster-noah-kahn':
+      return <NoahKahnPoster />;
+    case 'poster-red-rocks':
+      return <RedRocksPoster u={u} />;
+    case 'poster-alani':
+      return <AlaniPoster u={u} />;
+    case 'poster-haystack':
+      return <HaystackPoster u={u} />;
+    case 'poster-chapman':
+      return <ChapmanPoster />;
+    case 'poster-chrysler':
+      return <ChryslerPoster u={u} />;
+    case 'poster-tillamook':
+      return <TillamookPoster />;
+    case 'poster-wallace-gromit':
+      return <WallaceGromitPoster />;
+    case 'poster-bcn-sagrada':
+      return <SagradaPoster u={u} />;
+    case 'poster-bcn-guell':
+      return <ParkGuellPoster u={u} />;
+    case 'poster-bcn-gothic':
+      return <GothicPoster u={u} />;
+    case 'poster-svq-alcazar':
+      return <AlcazarPoster />;
+    case 'poster-svq-flamenco':
+      return <FlamencoPoster />;
+    case 'poster-svq-cathedral':
+      return <SevillaCathedralPoster u={u} />;
+    case 'poster-svq-betis':
+      return <BetisPoster />;
+    case 'poster-porto-douro':
+      return <DouroPoster u={u} />;
+    case 'poster-porto-bridges':
+      return <PortoBridgesPoster u={u} />;
+    case 'poster-lisbon-nata':
+      return <NataPoster />;
+    case 'poster-lisbon-tram':
+      return <TramPoster u={u} />;
+    case 'poster-sardines':
+      return <SardinesPoster />;
+    case 'poster-monk-sleepy':
+      return <SleepyMonkPoster />;
+    case 'poster-monk-roast':
+      return <MonkRoastPoster />;
+    case 'poster-tillamook-scoop':
+      return <TillamookScoopPoster />;
+    case 'poster-waluigi-time':
+      return <WaluigiTimePoster />;
+    case 'poster-jurassic-amber':
+      return <JurassicAmberPoster u={u} />;
+    case 'poster-new-moon':
+      return <NewMoonPoster />;
+    case 'poster-eclipse':
+      return <EclipsePoster />;
+    case 'poster-breaking-dawn':
+      return <BreakingDawnPoster />;
+    case 'poster-nyc-brooklyn':
+      return <BrooklynPoster u={u} />;
+    case 'poster-nyc-lindustrie':
+      return <LindustriePoster />;
+    case 'poster-newyear':
+      return <NewYearPoster />;
+    case 'poster-mt-bachelor':
+      return <MtBachelorPoster u={u} />;
+    case 'poster-sb-flowers':
+      return <SkyFlowersPoster />;
+    case 'poster-sb-balloon':
+      return <BalloonDayPoster />;
+    case 'poster-sb-frycook':
+      return <FryCookPoster />;
+    case 'poster-sb-imagination':
+      return <ImaginationPoster />;
+    case 'poster-sb-jellyfish':
+      return <JellyfishPoster />;
+    case 'poster-bb-employee':
+      return <EmployeePoster />;
+    case 'poster-bb-weenie':
+      return <WeeniePoster />;
+    case 'poster-bb-spitoon':
+      return <SpitoonPoster />;
+    case 'poster-bb-pineapple':
+      return <PineapplePoster />;
+    case 'poster-bb-goofy':
+      return <GoofyGooberPoster />;
+    case 'poster-sb-patrick':
+      return <PatrickPoster />;
+    case 'poster-slaughterhouse':
+      return <SlaughterhousePoster />;
+    case 'poster-vetter':
+      return <VetterPoster />;
     case 'poster-right-1':
       return (
         <svg viewBox="0 0 120 160" style={full} preserveAspectRatio="xMidYMid slice">
@@ -145,119 +170,31 @@ export function PosterArt({ id }: { id: PosterId }) {
           </text>
         </svg>
       );
-    case 'poster-right-2':
-      return (
-        <svg viewBox="0 0 120 160" style={full} preserveAspectRatio="xMidYMid slice">
-          <defs>
-            <pattern id={`${u}-pr2-check`} width="16" height="16" patternUnits="userSpaceOnUse">
-              <rect width="16" height="16" fill="#1b1b2f" />
-              <rect width="8" height="8" fill="#2c2c54" />
-              <rect x="8" y="8" width="8" height="8" fill="#2c2c54" />
-            </pattern>
-          </defs>
-          <rect width="120" height="160" fill={`url(#${u}-pr2-check)`} />
-          <g transform="translate(60 70)">
-            <rect x="-30" y="16" width="60" height="16" rx="5" fill="#ff3d6e" />
-            <rect x="-4" y="-20" width="8" height="38" rx="3" fill="#cfd3dc" />
-            <circle cx="0" cy="-24" r="12" fill="#ff3d6e" stroke="#fff" strokeWidth="2" />
-            <circle cx="-4" cy="-28" r="3" fill="#fff" opacity="0.7" />
-            <circle cx="18" cy="24" r="4" fill="#ffd166" />
-            <circle cx="-18" cy="24" r="4" fill="#7fe7ff" />
-          </g>
-          {[
-            [18, 22],
-            [100, 30],
-            [24, 120],
-            [96, 112],
-          ].map(([x, y], i) => (
-            <path key={i} d={`M${x} ${y - 6}l1.8 4 4.4.5-3.3 3 .9 4.4L${x} ${y + 3.6}l-3.8 2.3.9-4.4-3.3-3 4.4-.5z`} fill="#ffd166" />
-          ))}
-          <text x="60" y="134" textAnchor="middle" fontFamily="Bungee, Impact, sans-serif" fontSize="13" fill="#ffd166">
-            ARCADE
-          </text>
-          <text x="60" y="150" textAnchor="middle" fontFamily="Bungee, Impact, sans-serif" fontSize="13" fill="#7fe7ff">
-            CHAMP
-          </text>
-        </svg>
-      );
   }
 }
 
-/** One branded Strawberry Electric can (20×46) drawn at the origin. */
-function BrandedCan({ shade, empty }: { shade: string; empty?: boolean }) {
+/** Alani Nu can art for one flavor (25×50, 1:2). */
+export function AlaniCanArt({ id, empty }: { id: AlaniId; empty?: boolean }) {
+  const f = ALANI_FLAVORS.find((x) => x.id === id) ?? ALANI_FLAVORS[0];
+  const shade = `${useSvgId()}-can`;
   return (
-    <g>
-      <rect x="0" y="4" width="20" height="42" rx="3.5" fill={empty ? '#e9356a' : '#ff3d6e'} />
-      <rect x="0" y="17" width="20" height="13" fill={empty ? '#ffd9e4' : '#ffe3ec'} />
-      {/* emblem badge */}
-      <circle cx="10" cy="23.5" r="5.6" fill="#3b1238" />
-      <EmblemGroup transform="translate(5.2 17.9) scale(0.096)" outline="#3b1238" />
-      <text x="10" y="40.5" textAnchor="middle" fontFamily="Bungee, Impact, sans-serif" fontSize="4.6" fill="#fff">SE</text>
-      <rect x="0" y="4" width="20" height="42" rx="3.5" fill={`url(#${shade})`} />
-      <rect x="1.5" y="0.8" width="17" height="4.4" rx="1.6" fill="#d7dae2" />
-      <rect x="6.5" y="0" width="7" height="2" rx="1" fill={empty ? '#9aa0ad' : '#eef0f4'} />
-      {empty && <path d="M3 12c3 1.5 5 1 7-.6M12 36c2.5-1 4.6-.4 6 1" stroke="#7a0f2d" strokeOpacity="0.55" strokeWidth="1.1" fill="none" strokeLinecap="round" />}
-    </g>
-  );
-}
-
-function CansTopper({ u }: { u: string }) {
-  const shade = `${u}-can-shade`;
-  return (
-    <svg viewBox="0 0 100 100" style={full}>
+    <svg viewBox="0 0 25 50" style={full}>
       <defs>
-        <linearGradient id={shade} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#000" stopOpacity="0.32" />
-          <stop offset="0.3" stopColor="#fff" stopOpacity="0.4" />
-          <stop offset="0.45" stopColor="#fff" stopOpacity="0" />
-          <stop offset="0.85" stopColor="#000" stopOpacity="0.1" />
-          <stop offset="1" stopColor="#000" stopOpacity="0.38" />
-        </linearGradient>
+        <CanShadeDef id={shade} />
       </defs>
-      {/* contact shadow */}
-      <ellipse cx="54" cy="97.5" rx="44" ry="3" fill="#000" opacity="0.3" />
-      {/* two upright, full cans */}
-      <g transform="translate(13 31) scale(1.3) rotate(-4 10 46)">
-        <BrandedCan shade={shade} />
-      </g>
-      <g transform="translate(41 29) scale(1.3) rotate(3 10 46)">
-        <BrandedCan shade={shade} />
-      </g>
-      {/* one empty can lying on its side in front, opening toward the right */}
-      <g transform="translate(98 72) rotate(90) scale(1.3)">
-        <BrandedCan shade={shade} empty />
-      </g>
+      <AlaniCanShape body={f.body} band={f.band} flavor={f.flavor} shade={shade} empty={empty} />
     </svg>
   );
 }
 
-export function TopperArt({ id }: { id: TopperId }) {
-  const u = useSvgId();
-  if (id === 'topper-cans') return <CansTopper u={u} />;
-  if (id === 'topper-xmas-tree') return <XmasTreeTopper />;
-  if (id === 'topper-camera') return <CameraTopper u={u} />;
-  if (id === 'topper-dinos') return <DinosTopper />;
-  if (id === 'topper-beanies') return <BeaniesTopper />;
-  if (id === 'topper-gamecube') return <GameCubeTopper />;
-  if (id === 'topper-1') {
-    return (
-      <svg viewBox="0 0 100 100" style={full}>
-        <line x1="50" y1="80" x2="16" y2="10" stroke="#c9ccd6" strokeWidth="3" strokeLinecap="round" />
-        <line x1="50" y1="80" x2="86" y2="14" stroke="#c9ccd6" strokeWidth="3" strokeLinecap="round" />
-        <circle cx="16" cy="10" r="4.5" fill="#ff3d6e" />
-        <circle cx="86" cy="14" r="4.5" fill="#ff3d6e" />
-        <path d="M24 100c0-18 12-28 26-28s26 10 26 28z" fill="#2c2833" />
-        <path d="M30 92c2-10 10-15 20-15" stroke="#ffffff" strokeOpacity="0.25" strokeWidth="3" fill="none" strokeLinecap="round" />
-        <rect x="44" y="84" width="12" height="5" rx="2" fill="#4b4654" />
-      </svg>
-    );
-  }
+function LavaLamp({ u, color }: { u: string; color: LavaId }) {
+  const c = LAVA_COLORS.find((x) => x.id === color) ?? LAVA_COLORS[0];
   return (
     <svg viewBox="0 0 100 100" style={full}>
       <defs>
         <linearGradient id={`${u}-lava-glass`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffb3d1" />
-          <stop offset="1" stopColor="#ff5e9a" />
+          <stop offset="0" stopColor={c.glass[0]} />
+          <stop offset="1" stopColor={c.glass[1]} />
         </linearGradient>
         <clipPath id={`${u}-lava-clip`}>
           <path d="M40 18h20l10 54H30z" />
@@ -266,13 +203,13 @@ export function TopperArt({ id }: { id: TopperId }) {
       <path d="M42 4h16l2 14H40z" fill="#9aa0ad" />
       <path d="M40 18h20l10 54H30z" fill={`url(#${u}-lava-glass)`} />
       <g clipPath={`url(#${u}-lava-clip)`}>
-        <circle cx="46" cy="60" r="7" fill="#ffe66d">
+        <circle cx="46" cy="60" r="7" fill={c.wax[0]}>
           <animate attributeName="cy" values="64;30;64" dur="7s" repeatCount="indefinite" />
         </circle>
-        <circle cx="56" cy="40" r="5" fill="#ffe66d">
+        <circle cx="56" cy="40" r="5" fill={c.wax[0]}>
           <animate attributeName="cy" values="30;62;30" dur="9s" repeatCount="indefinite" />
         </circle>
-        <circle cx="50" cy="70" r="9" fill="#ffd23f" />
+        <circle cx="50" cy="70" r="9" fill={c.wax[1]} />
       </g>
       <path d="M44 22l-6 44" stroke="#fff" strokeOpacity="0.4" strokeWidth="2" strokeLinecap="round" />
       <path d="M30 72h40l6 24H24z" fill="#9aa0ad" />
@@ -281,41 +218,50 @@ export function TopperArt({ id }: { id: TopperId }) {
   );
 }
 
-export function CanArt({ id, locked }: { id: CanId; locked?: boolean }) {
-  const can = CANS.find((c) => c.id === id) ?? CANS[0];
-  const body = locked ? '#2d2838' : can.body;
-  const band = locked ? '#3a3448' : can.band;
-  const bolt = locked ? '#4a4458' : can.bolt;
-  const gid = `${useSvgId()}-can`;
-  return (
-    <svg viewBox="0 0 50 100" style={full}>
-      <defs>
-        <linearGradient id={gid} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#000" stopOpacity="0.35" />
-          <stop offset="0.28" stopColor="#fff" stopOpacity="0.38" />
-          <stop offset="0.42" stopColor="#fff" stopOpacity="0" />
-          <stop offset="0.85" stopColor="#000" stopOpacity="0.1" />
-          <stop offset="1" stopColor="#000" stopOpacity="0.4" />
-        </linearGradient>
-      </defs>
-      <rect x="6" y="10" width="38" height="84" rx="7" fill={body} />
-      <rect x="6" y="40" width="38" height="22" fill={band} />
-      <path d="M28 30l-11 22h8l-4 18 13-24h-8l5-16z" fill={bolt} stroke={locked ? 'none' : '#00000055'} strokeWidth="1" strokeLinejoin="round" />
-      {!locked && (
-        <>
-          <circle cx="16" cy="78" r="4" fill="#ff2d55" stroke="#fff" strokeWidth="1" />
-          <path d="M14 74.5c1-1.6 3-1.6 4 0" stroke="#3fbf6a" strokeWidth="1.5" fill="none" />
-          <text x="31" y="82" textAnchor="middle" fontFamily="Bungee, Impact, sans-serif" fontSize="7" fill="#fff">SE</text>
-        </>
-      )}
-      <rect x="6" y="10" width="38" height="84" rx="7" fill={`url(#${gid})`} />
-      <rect x="8" y="5" width="34" height="8" rx="3" fill={locked ? '#3a3448' : '#cfd3dc'} />
-      <rect x="18" y="3" width="14" height="4" rx="2" fill={locked ? '#4a4458' : '#e7e9ee'} />
-      {locked && (
-        <text x="25" y="58" textAnchor="middle" fontFamily="Bungee, Impact, sans-serif" fontSize="16" fill="#6c6480">
-          ?
-        </text>
-      )}
-    </svg>
-  );
+export function TopperArt({ id, lava = 'pink' }: { id: TopperArtId; lava?: LavaId }) {
+  const u = useSvgId();
+  switch (id) {
+    case 'topper-xmas-tree':
+      return <XmasTreeTopper />;
+    case 'topper-camera':
+      return <CameraTopper u={u} />;
+    case 'topper-polaroid':
+      return <PolaroidTopper />;
+    case 'topper-dinos':
+      return <DinosTopper />;
+    case 'topper-beanies':
+      return <BeaniesTopper />;
+    case 'topper-gamecube':
+      return <GameCubeTopper />;
+    case 'topper-haystack':
+      return <HaystackFrameTopper u={u} />;
+    case 'topper-chrysler':
+      return <ChryslerTopper />;
+    case 'topper-tillamook':
+      return <TillamookCartonTopper />;
+    case 'topper-pizza':
+      return <PizzaBoxTopper />;
+    case 'topper-monk-cup':
+      return <MonkCupTopper />;
+    case 'topper-sardines':
+      return <SardinesTopper />;
+    case 'topper-newyear':
+      return <NewYearTopper />;
+    case 'topper-slaughterhouse':
+      return <SlaughterhouseTopper />;
+    case 'topper-2':
+      return <LavaLamp u={u} color={lava} />;
+    case 'topper-1':
+      return (
+        <svg viewBox="0 0 100 100" style={full}>
+          <line x1="50" y1="80" x2="16" y2="10" stroke="#c9ccd6" strokeWidth="3" strokeLinecap="round" />
+          <line x1="50" y1="80" x2="86" y2="14" stroke="#c9ccd6" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="16" cy="10" r="4.5" fill="#ff3d6e" />
+          <circle cx="86" cy="14" r="4.5" fill="#ff3d6e" />
+          <path d="M24 100c0-18 12-28 26-28s26 10 26 28z" fill="#2c2833" />
+          <path d="M30 92c2-10 10-15 20-15" stroke="#ffffff" strokeOpacity="0.25" strokeWidth="3" fill="none" strokeLinecap="round" />
+          <rect x="44" y="84" width="12" height="5" rx="2" fill="#4b4654" />
+        </svg>
+      );
+  }
 }

@@ -92,7 +92,7 @@ export function GameOptionsSheet<O extends GameOptions>({ open, onClose, meta, e
             <span className="flex items-center gap-1.5 text-sm">
               <Icon name="calendar" size={16} /> Daily Tape
             </span>
-            <span className="text-center text-[11px] font-semibold leading-tight text-game-muted">{dailyDone ? `Cleared today ✓ · ${todayMode.label}` : `Mode: ${todayMode.label}`}</span>
+            <span className="text-center text-[11px] font-semibold leading-tight text-game-muted">{dailyDone ? `Won today ✓ · ${todayMode.label}` : `Mode: ${todayMode.label}`}</span>
           </button>
           <button
             type="button"

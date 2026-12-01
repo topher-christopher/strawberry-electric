@@ -20,6 +20,8 @@ export interface SaveFile<S = unknown> {
   moves: number;
   /** Hints used so far this run (v1.2+). */
   hints?: number;
+  /** Undos used on the run so far (v1.3+). */
+  undos?: number;
   seconds: number;
   counted: boolean;
   updatedAt: number;

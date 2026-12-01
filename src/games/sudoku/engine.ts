@@ -330,6 +330,7 @@ export const sudokuEngine: GameEngine<SudokuState, SudokuOptions> = {
   finalize(s, { seconds, cleared }) {
     const base = BASE[s.mode][s.difficulty];
     return {
+      flags: s.mode === '9x9' && s.mistakes === 0 ? ['clean'] : [],
       score: liveScore(s) + (cleared ? timeBonus(seconds, PAR[s.mode][s.difficulty], Math.round(base * 0.6)) : 0),
       metrics: cleared
         ? [{ key: `best-time-${s.mode}-${s.difficulty}`, label: `Best ${s.mode === '9x9' ? '9×9' : '6×6'} ${LABEL[s.difficulty]}`, value: seconds, better: 'lower', format: 'time' }]

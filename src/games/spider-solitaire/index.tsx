@@ -64,7 +64,8 @@ export default function SpiderSolitaire() {
     return () => window.clearTimeout(t);
   }, [hint]);
 
-  const cardW = Math.max(26, Math.min(64, Math.floor((board.width - PAD * 2 - GAP * 9) / 10)));
+  // Wide tablet boards get bigger cards (portrait phones and tablets stay at 64).
+  const cardW = Math.max(26, Math.min(board.width >= 840 ? 82 : 64, Math.floor((board.width - PAD * 2 - GAP * 9) / 10)));
   const cardH = cardW * 1.4;
   const topH = Math.round(cardH * 0.75 + 10);
 

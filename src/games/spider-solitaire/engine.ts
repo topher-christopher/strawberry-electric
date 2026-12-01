@@ -198,7 +198,7 @@ export const spiderEngine: GameEngine<SpiderState, SpiderOptions> = {
       metrics: cleared
         ? [
             { key: `fewest-moves${suffix}`, label: `Fewest Moves${label}`, value: moves, better: 'lower', format: 'int' },
-            { key: `best-time${suffix}`, label: `Best Clear${label}`, value: seconds, better: 'lower', format: 'time' },
+            { key: `best-time${suffix}`, label: `Fastest Win${label}`, value: seconds, better: 'lower', format: 'time' },
           ]
         : [],
     };
