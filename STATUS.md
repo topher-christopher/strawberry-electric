@@ -3,10 +3,11 @@
 Phase 1 (solo offline) · v1.4.0 · 2026-12-01 · `npx tsc --noEmit`, `npm run build` and `npm test` (65 tests) pass. Older changelogs: [`archive/`](archive/).
 
 ## v1.4 changes
-- **iPad zoom fix:** `touch-action: manipulation` now covers the whole app, the viewport is locked to scale 1 and Safari's pinch gestures are blocked, so a fast double-tap never zooms in.
+- **iPad zoom:** an attempted double-tap zoom fix (locked viewport, blocked pinch gestures, app-wide `touch-action`) made zooming back out harder and was reverted to the v1.3 behaviour (`touch-action: manipulation` on buttons and boards only).
 - **TriPeaks:** Hint picks the card that keeps the longest run going (`bestPlay`), rings it until you move, rings the pile card it plays on, and a toast names it ("play the 5♣ on the 4♠" / "draw from the deck"). Drawing flashes the new pile card and floats a "Dealt 8♦" tag ("streak lost" when a run of 2+ ends).
-- **Pop Them! modes:** the 3-stamp chill mode is gone. **Classic** (4 stamps, one sheet) stays for quick games; **Refill** (4 stamps) and **Zen** (3 stamps, huge pops) drop new stamps in from the top after every pop out of a fixed reserve (160 / 240) — clear the sheet *and* the reserve to finish, otherwise it keeps going and never dead-ends. The reserve is dealt up front so Undo and seeds stay exact.
+- **Pop Them! modes:** the 3-stamp chill mode is gone. **Classic** (4 stamps, one sheet) stays for quick games; **Refill** (4 stamps), **Zen** (3 stamps, huge pops) and **Hard** (4 stamps, ~140-pop games) drop new stamps in from the top after every pop out of a fixed reserve (160 / 240 / 720) — clear the sheet *and* the reserve to finish, otherwise it keeps going and never dead-ends. Hard is never the Daily. The reserve is a seeded sequence (`seed` + `reserve` left), so Undo, saves and seeds stay exact. The bolt stamp is now a solid grey tile so it can't be mistaken for the hatched heart.
 - **Pop Them! backgrounds:** Options → Background (Plain · Surprise · TV · Couch · Berry) shows Arrow Tap-Away's secret sketches (same `arrow-tap-away/reveal-N` art) under the stamps. It is cosmetic (`OptionDef.cosmetic`), so it never changes the dealt board.
+- **Satisfying finishes:** a completed Spider run now tumbles into its foundation slot one card at a time (King first), then rings and floats **+100**. Pop Them! pops ripple outward from your tap; 6+ stamps throw confetti and a shock ring, 10+ (**BIG POP!**) also thumps the sheet, 15+ (**MEGA POP!**) thumps harder. All of it is skipped under Reduce Motion.
 - **Removed** the testing-only "Unlock all decor" setting and every code path behind it; old saves drop the stale flag on load.
 - Tests: `bestPlay` lookahead, refill/reserve invariants, cosmetic background; the reset test checks preferences survive.
 
@@ -19,7 +20,7 @@ Phase 1 (solo offline) · v1.4.0 · 2026-12-01 · `npx tsc --noEmit`, `npm run b
 | 06 | TriPeaks Solitaire (`tripeaks`) | classic |
 | 07 | Arrow Tap-Away (`arrow-tap-away`) | 6×6 / 8×8 / 10×10 · Easy bars / Standard L / Hard zig-zag |
 | 08 | Bento Blocks (`bento-blocks`) | Endless 8×8 / Bento Puzzle · Easy / Medium / Hard |
-| 09 | Pop Them! (`pop-them`) | Classic · Refill · Zen (+ background sketch) |
+| 09 | Pop Them! (`pop-them`) | Classic · Refill · Zen · Hard (+ background sketch) |
 | 10 | Ten Crush (`ten-crush`) | classic |
 | 11 | Pocket Sudoku (`sudoku`) | Chill 6×6 (numbers or Patterns) / Classic 9×9 · Easy / Medium / Hard |
 

@@ -61,14 +61,6 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* No double-tap zoom anywhere (iPad Safari zooms on a quick second tap otherwise). */
-  html,
-  body,
-  #root,
-  #root * {
-    touch-action: manipulation;
-  }
-
   button,
   [role='button'] {
     touch-action: manipulation;
@@ -591,6 +583,34 @@
   0% { transform: scale(1); opacity: 1; }
   40% { transform: scale(1.18, 0.82); opacity: 1; }
   100% { transform: scale(0.1); opacity: 0; }
+}
+
+/* Spider: a finished run tumbles into the foundation, then rings where it lands */
+@keyframes spider-tuck {
+  0% { transform: rotate(0deg) scale(1); }
+  35% { transform: rotate(var(--tilt, 8deg)) scale(1.18); }
+  75% { transform: rotate(calc(var(--tilt, 8deg) * -0.4)) scale(1.04); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+@keyframes spider-ring {
+  0% { transform: scale(0.8); opacity: 0.9; }
+  100% { transform: scale(2.3); opacity: 0; }
+}
+@keyframes spider-flash {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Pop Them!: big pops throw confetti and a shock ring */
+@keyframes pop-bit {
+  0% { transform: translate(0, 0) rotate(0deg) scale(0.4); opacity: 1; }
+  15% { transform: translate(calc(var(--dx) * 0.3), calc(var(--dy) * 0.3)) rotate(calc(var(--rot) * 0.2)) scale(1.15); opacity: 1; }
+  60% { opacity: 1; }
+  100% { transform: translate(var(--dx), calc(var(--dy) + 90px)) rotate(var(--rot)) scale(0.6); opacity: 0; }
+}
+@keyframes pop-shock {
+  0% { transform: scale(0.3); opacity: 0.85; }
+  100% { transform: scale(var(--grow, 3)); opacity: 0; }
 }
 
 /* Pop Them!: new stamps drop in from above the sheet */

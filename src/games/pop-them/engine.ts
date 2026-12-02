@@ -3,14 +3,17 @@
  * matching stamps; tiles fall down, then empty columns close in toward the
  * center. Score per pop = (size − 1)² × 5.
  *
- * Three modes:
+ * Four modes:
  *  - Classic: one 4-stamp sheet. Clear it for +1,000.
  *  - Refill:  4 stamps; every pop is topped back up from the top out of a fixed
  *             reserve. Clear the sheet *and* the reserve to finish (+2,000).
- *  - Zen:     3 stamps (big pops!) with the same endless refill and a bigger reserve.
- * The reserve is dealt up front (`queue`) so Undo and shared seeds stay exact.
+ *  - Zen:     3 stamps (big pops!) with the same refill and a bigger reserve.
+ *  - Hard:    4 stamps and a huge reserve, so a game runs for ages. Never in the Daily.
+ * The reserve is a seeded sequence (`seed` + how many are left), not a stored list,
+ * so Undo, saves and shared seeds stay exact and small.
  */
 import type { GameEngine } from '@/games/types';
+import { mulberry32 } from '@/utils/seededRandom';
 
 export interface PopTile {
   id: number;
@@ -27,21 +30,30 @@ export interface PopState {
   kinds: number;
   mode: PopMode;
   /** Stamps still waiting to drop in from the top (refill modes). */
-  queue: number[];
+  reserve: number;
+  /** Seeds the reserve's stamp sequence. */
+  seed: number;
   /** Next unused tile id; tiles with an id at or above a pop's `nextId` are the new arrivals. */
   nextId: number;
   /** Which of the three secret sketches "Surprise" shows. */
   reveal: number;
 }
 
-export type PopMode = 'classic' | 'refill' | 'zen';
+export type PopMode = 'classic' | 'refill' | 'zen' | 'hard';
 export type PopBackground = 'plain' | 'random' | 'tv' | 'couch' | 'berry';
 export type PopOptions = { mode: PopMode; background: PopBackground };
 
+const HARD_RESERVE = 720;
+
 /** Stamp kinds per mode, and how many extra stamps wait above the sheet. */
-export const MODE_KINDS: Record<PopMode, number> = { classic: 4, refill: 4, zen: 3 };
-export const MODE_RESERVE: Record<PopMode, number> = { classic: 0, refill: 160, zen: 240 };
-const CLEAR_BONUS: Record<PopMode, number> = { classic: 1000, refill: 2000, zen: 2000 };
+export const MODE_KINDS: Record<PopMode, number> = { classic: 4, refill: 4, zen: 3, hard: 4 };
+export const MODE_RESERVE: Record<PopMode, number> = { classic: 0, refill: 160, zen: 240, hard: HARD_RESERVE };
+const CLEAR_BONUS: Record<PopMode, number> = { classic: 1000, refill: 2000, zen: 2000, hard: 5000 };
+
+/** The stamp that arrives `index`th out of the reserve. */
+export function reserveKind(seed: number, index: number, kinds: number): number {
+  return Math.floor(mulberry32((seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0)() * kinds);
+}
 
 export const POP_SIZE = { width: 8, height: 10 };
 
@@ -87,12 +99,13 @@ export function popGroup(s: PopState, c: number, r: number): { next: PopState; p
   // Refill: top every column back up from the reserve, left to right.
   let used = 0;
   let id = s.nextId;
-  const filled = s.queue.length
+  const total = MODE_RESERVE[s.mode];
+  const filled = s.reserve > 0
     ? fallen.map((col) => {
-        const take = Math.min(s.height - col.length, s.queue.length - used);
+        const take = Math.min(s.height - col.length, s.reserve - used);
         if (take <= 0) return col;
         const add: PopTile[] = [];
-        for (let k = 0; k < take; k++) add.push({ id: id++, kind: s.queue[used++] });
+        for (let k = 0; k < take; k++) add.push({ id: id++, kind: reserveKind(s.seed, total - s.reserve + used++, s.kinds) });
         return [...col, ...add];
       })
     : fallen;
@@ -102,7 +115,7 @@ export function popGroup(s: PopState, c: number, r: number): { next: PopState; p
   const next: PopState = {
     ...s,
     cols,
-    queue: s.queue.slice(used),
+    reserve: s.reserve - used,
     nextId: id,
     score: s.score + popPoints(group.length),
     biggest: Math.max(s.biggest, group.length),
@@ -128,7 +141,7 @@ export function remainingTiles(s: PopState): number {
 
 /** Everything left to clear: the sheet plus the reserve still to drop in. */
 export function tilesToGo(s: PopState): number {
-  return remainingTiles(s) + s.queue.length;
+  return remainingTiles(s) + s.reserve;
 }
 
 export function largestGroup(s: PopState): [number, number][] {
@@ -158,7 +171,7 @@ export function hasMove(s: PopState): boolean {
 
 export const popEngine: GameEngine<PopState, PopOptions> = {
   id: 'pop-them',
-  saveVersion: 2,
+  saveVersion: 3,
   defaultOptions: { mode: 'classic', background: 'plain' },
   optionDefs: [
     {
@@ -168,6 +181,7 @@ export const popEngine: GameEngine<PopState, PopOptions> = {
         { value: 'classic', label: 'Classic' },
         { value: 'refill', label: 'Refill' },
         { value: 'zen', label: 'Zen' },
+        { value: 'hard', label: 'Hard' },
       ],
     },
     {
@@ -188,9 +202,9 @@ export const popEngine: GameEngine<PopState, PopOptions> = {
     const kinds = MODE_KINDS[mode];
     let id = 0;
     const cols = Array.from({ length: POP_SIZE.width }, () => Array.from({ length: POP_SIZE.height }, () => ({ id: id++, kind: rng.int(0, kinds - 1) })));
-    const queue = Array.from({ length: MODE_RESERVE[mode] }, () => rng.int(0, kinds - 1));
+    const seed = rng.int(0, 0x3fffffff);
     const reveal = rng.int(0, 2);
-    const state: PopState = { width: POP_SIZE.width, height: POP_SIZE.height, cols, score: 0, biggest: 0, kinds, mode, queue, nextId: id, reveal };
+    const state: PopState = { width: POP_SIZE.width, height: POP_SIZE.height, cols, score: 0, biggest: 0, kinds, mode, reserve: MODE_RESERVE[mode], seed, nextId: id, reveal };
     // Never open on a dead sheet.
     if (!hasMove(state)) state.cols[0][1] = { ...state.cols[0][1], kind: state.cols[0][0].kind };
     return state;

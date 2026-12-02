@@ -45,7 +45,7 @@ Source of truth: `src/config/milestones.ts`. "Games" = deals started (one move c
 | Chapman: Paws Up! | Paws Up | Finish all 9 Daily Tapes on 5 days |
 | New York: Chrysler Building | Tape Archivist | Finish 250 Daily Tapes |
 | New York: Brooklyn Bridge | Bullseye | Beat your Arrows warm-up average 15 times (the average of your first 5 finished games in a mode) |
-| New York: L'Industrie Pizza | Stamp Collector | Hit the score in every Pop Them! mode: Classic 1,800 · Refill 4,500 · Zen 16,000 |
+| New York: L'Industrie Pizza | Stamp Collector | Hit the score in every Pop Them! mode: Classic 1,800 · Refill 4,500 · Zen 16,000 · Hard 18,000 |
 | Tillamook: Cheddar | Lunch Rush | Play 25 games of Bento |
 | Tillamook: Ice Cream | Bento Chef | Hit the score in every Bento mode: Endless 2,000 · Puzzle Easy 400 · Puzzle Medium 700 · Puzzle Hard 1,100 |
 | Wallace & Gromit | Cracking Toast | Play 25 games of Sudoku |
@@ -322,7 +322,7 @@ Source of truth: `src/config/milestones.ts`. "Games" = deals started (one move c
 | --- | --- | --- |
 | Pop Star | Play 25 games of Pop Them! | DK Jamboree |
 | Barrel Blast | Pop 15+ at once in 15 games | Sevilla: Flamenco |
-| Stamp Collector | Hit the score in every Pop Them! mode: Classic 1,800 · Refill 4,500 · Zen 16,000 | New York: L'Industrie Pizza |
+| Stamp Collector | Hit the score in every Pop Them! mode: Classic 1,800 · Refill 4,500 · Zen 16,000 · Hard 18,000 | New York: L'Industrie Pizza |
 | Bigger Pop | Beat your Pop Them! warm-up average 15 times (the average of your first 5 finished games in a mode) | SpongeBob: Free Balloon Day |
 
 ### Ten Crush

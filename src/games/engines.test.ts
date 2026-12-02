@@ -228,43 +228,44 @@ describe('Pop Them!', () => {
   });
 
   it('classic has no reserve; refill and zen deal one', () => {
-    expect(deal('classic').queue.length).toBe(0);
-    expect(deal('refill').queue.length).toBe(MODE_RESERVE.refill);
+    expect(deal('classic').reserve).toBe(0);
+    expect(deal('refill').reserve).toBe(MODE_RESERVE.refill);
+    expect(deal('hard').reserve).toBeGreaterThan(MODE_RESERVE.zen * 2);
     expect(deal('zen').kinds).toBe(3);
   });
 
   it('refill tops columns back up from the top until the reserve runs out', () => {
-    for (const mode of ['refill', 'zen'] as const) {
+    for (const mode of ['refill', 'zen', 'hard'] as const) {
       let s = deal(mode);
       const seen = new Set(s.cols.flat().map((t) => t.id));
       const total = tilesToGo(s);
       let guard = 0;
-      while (s.queue.length > 0 && guard++ < 500) {
+      while (s.reserve > 0 && guard++ < 2000) {
         const g = largestGroup(s);
         expect(g.length).toBeGreaterThanOrEqual(2); // never a dead end while stamps are still dropping
         const res = popGroup(s, g[0][0], g[0][1])!;
         // The sheet stays full while the reserve lasts.
-        if (res.next.queue.length > 0) expect(remainingTiles(res.next)).toBe(s.width * s.height);
+        if (res.next.reserve > 0) expect(remainingTiles(res.next)).toBe(s.width * s.height);
         expect(tilesToGo(res.next)).toBe(tilesToGo(s) - res.popped.length);
         res.next.cols.flat().forEach((t) => {
           if (!seen.has(t.id)) seen.add(t.id);
         });
         s = res.next;
       }
-      expect(s.queue.length).toBe(0);
+      expect(s.reserve).toBe(0);
       expect(seen.size).toBe(total); // every stamp got a unique id
       expect(popEngine.status(s)).not.toBe('won');
     }
   });
 
   it('only ends when the sheet and the reserve are both cleared', () => {
-    const lone: PopState = { ...deal('refill'), cols: [[], [{ id: 1, kind: 0 }, { id: 2, kind: 0 }], [], [], [], [], [], []], queue: [], nextId: 3 };
+    const lone: PopState = { ...deal('refill'), cols: [[], [{ id: 1, kind: 0 }, { id: 2, kind: 0 }], [], [], [], [], [], []], reserve: 0, nextId: 3 };
     expect(popEngine.status(lone)).toBe('playing');
     expect(popEngine.status(popGroup(lone, 1, 0)!.next)).toBe('won');
-    const waiting = { ...lone, queue: [1, 1, 1] };
+    const waiting = { ...lone, reserve: 3 };
     const after = popGroup(waiting, 1, 0)!.next;
     expect(popEngine.status(after)).not.toBe('won');
-    expect(after.queue.length).toBe(0);
+    expect(after.reserve).toBe(0);
     expect(remainingTiles(after)).toBe(3);
   });
 

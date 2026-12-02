@@ -338,7 +338,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
     howTo: [
       'Tap any group of 2+ touching matching stamps to pop it.',
       'Bigger groups score way more: (size − 1)² × 5.',
-      'Classic is one quick sheet. Refill and Zen keep dropping new stamps in from the top — clear the sheet and the reserve to finish. Zen has only 3 stamps, so the pops are huge.',
+      'Classic is one quick sheet. Refill, Zen and Hard keep dropping new stamps in from the top — clear the sheet and everything still waiting to finish. Zen has only 3 stamps (huge pops); Hard has a giant reserve for a very long game.',
       'Options → Background hides a secret sketch under the stamps.',
     ],
     metricOrder: ['biggest-pop'],

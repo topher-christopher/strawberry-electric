@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MiniGameShell } from '@/components/MiniGameShell';
 import { UniversalCardBack } from '@/components/fallbacks/CardBackArt';
 import { BERRY_BODY, EmblemLineArt } from '@/components/fallbacks/Emblem';
@@ -8,6 +8,7 @@ import { useGameSession } from '@/games/useGameSession';
 import { PlayingCard } from '@/games/shared/PlayingCard';
 import { cardLabel, type Card } from '@/games/shared/cards';
 import { useElementSize } from '@/hooks/useElementSize';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
 import { canMoveFrom, dealRow, smartMove, spiderEngine, usefulMoves } from './engine';
@@ -47,8 +48,15 @@ interface Placed {
   scale: number;
   col: number;
   index: number;
+  /** Which finished run a `done` card belongs to. */
+  run: number;
   zone: 'tableau' | 'stock' | 'done';
 }
+
+/** A finished run's flight to the foundation: one card every 55ms, King first, then a ring where it lands. */
+const FLIGHT_MS = 620;
+const STEP_MS = 55;
+const RUN_GAP_MS = 320;
 
 export default function SpiderSolitaire() {
   const session = useGameSession(spiderEngine);
@@ -56,8 +64,13 @@ export default function SpiderSolitaire() {
   const [boardRef, board] = useElementSize<HTMLDivElement>();
   const [shake, setShake] = useState<{ id: number; n: number } | null>(null);
   const [hint, setHint] = useState<number[] | null>(null);
+  /** Runs from index `from` on just completed; they fly (and ring) instead of snapping into place. */
+  const [fresh, setFresh] = useState<{ from: number; n: number } | null>(null);
+  const freshTimer = useRef<number | undefined>(undefined);
+  const reduced = useReducedMotion();
 
   useEffect(() => setHint(null), [state]);
+  useEffect(() => () => window.clearTimeout(freshTimer.current), []);
   useEffect(() => {
     if (!hint) return;
     const t = window.setTimeout(() => setHint(null), 2600);
@@ -87,7 +100,7 @@ export default function SpiderSolitaire() {
       }
       let y = topH;
       col.forEach((card, i) => {
-        out.push({ card, x, y, z: 10 + i, scale: 1, col: c, index: i, zone: 'tableau' });
+        out.push({ card, x, y, z: 10 + i, scale: 1, col: c, index: i, run: -1, zone: 'tableau' });
         y += card.faceUp ? fu : fd;
       });
     });
@@ -96,21 +109,31 @@ export default function SpiderSolitaire() {
     state.done.forEach((run, r) => {
       const x = PAD + r * (miniW + 3);
       run.forEach((card, i) => {
-        out.push({ card: { ...card, faceUp: true }, x: x - (cardW - miniW) / 2, y: PAD - (cardH - cardH * miniScale) / 2, z: 300 + r * 13 + (12 - i), scale: miniScale, col: -1, index: i, zone: 'done' });
+        out.push({ card: { ...card, faceUp: true }, x: x - (cardW - miniW) / 2, y: PAD - (cardH - cardH * miniScale) / 2, z: 300 + r * 13 + (12 - i), scale: miniScale, col: -1, index: i, run: r, zone: 'done' });
       });
     });
     const stockX = board.width - PAD - cardW;
     state.stock.forEach((card, i) => {
       const group = Math.floor(i / 10);
-      out.push({ card, x: stockX - group * 5, y: PAD - (cardH - cardH * miniScale) / 2, z: 400 + i, scale: miniScale, col: -2, index: i, zone: 'stock' });
+      out.push({ card, x: stockX - group * 5, y: PAD - (cardH - cardH * miniScale) / 2, z: 400 + i, scale: miniScale, col: -2, index: i, run: -1, zone: 'stock' });
     });
     return out.sort((a, b) => a.card.id - b.card.id);
   }, [state, board.width, board.height, cardW, cardH, topH]);
 
+  /** Call alongside `session.apply` so the flight styles land in the same render as the new positions. */
+  const noteRuns = (next: { done: unknown[] }) => {
+    if (next.done.length <= state.done.length || reduced) return;
+    setFresh({ from: state.done.length, n: (fresh?.n ?? 0) + 1 });
+    window.clearTimeout(freshTimer.current);
+    const runs = next.done.length - state.done.length;
+    freshTimer.current = window.setTimeout(() => setFresh(null), FLIGHT_MS + 13 * STEP_MS + runs * RUN_GAP_MS + 1200);
+  };
+
   const deal = () => {
     const next = dealRow(state);
     if (!next) return;
-    feedback('deal');
+    feedback(next.done.length > state.done.length ? 'clear' : 'deal');
+    noteRuns(next);
     session.apply(next);
   };
 
@@ -131,6 +154,7 @@ export default function SpiderSolitaire() {
       return;
     }
     feedback(next.done.length > state.done.length ? 'clear' : 'move');
+    noteRuns(next);
     session.apply(next);
   };
 
@@ -188,9 +212,30 @@ export default function SpiderSolitaire() {
             ) : null,
           )}
 
+        {/* Landing rings + score where each finished run settles */}
+        {fresh !== null &&
+          board.width > 0 &&
+          state.done.slice(fresh.from).map((_, k) => {
+            const r = fresh.from + k;
+            const slotW = cardW * 0.75;
+            const left = PAD + r * (slotW + 3);
+            const at = (r - fresh.from) * RUN_GAP_MS + 12 * STEP_MS + FLIGHT_MS * 0.75;
+            return (
+              <div key={`land${fresh.n}-${r}`} className="pointer-events-none absolute z-[1000]" style={{ left, top: PAD, width: slotW, height: cardH * 0.75 }}>
+                <div className="absolute inset-0 rounded-md border-[3px] border-game-accent" style={{ animation: `spider-ring 0.8s ease-out ${at}ms both` }} />
+                <div className="absolute inset-0 rounded-md bg-game-accent/30" style={{ animation: `spider-flash 0.6s ease-out ${at}ms both` }} />
+                <span className="absolute left-1/2 top-full font-display text-xl text-game-accent [text-shadow:0_2px_0_rgb(var(--g-surface))]" style={{ animation: `float-up 1s ease-out ${at}ms both` }}>
+                  +100
+                </span>
+              </div>
+            );
+          })}
+
         {placed.map((p) => {
           const isShaking = shake?.id === p.card.id;
           const hinted = hint?.includes(p.card.id);
+          const flying = fresh !== null && p.zone === 'done' && p.run >= fresh.from;
+          const delay = flying ? (p.run - fresh.from) * RUN_GAP_MS + p.index * STEP_MS : 0;
           return (
             <button
               key={p.card.id}
@@ -198,10 +243,18 @@ export default function SpiderSolitaire() {
               aria-label={p.zone === 'stock' ? 'Deal a new row' : p.card.faceUp ? cardLabel(p.card) : 'Face-down card'}
               tabIndex={p.zone === 'tableau' && p.card.faceUp ? 0 : -1}
               onClick={() => onCardTap(p)}
-              className="absolute left-0 top-0 transition-transform duration-200 ease-out will-change-transform"
-              style={{ transform: `translate(${p.x}px, ${p.y}px) scale(${p.scale})`, zIndex: p.z }}
+              className={cx('absolute left-0 top-0 will-change-transform', !flying && 'transition-transform duration-200 ease-out')}
+              style={{
+                transform: `translate(${p.x}px, ${p.y}px) scale(${p.scale})`,
+                zIndex: flying ? 900 + p.run * 13 + (12 - p.index) : p.z,
+                ...(flying ? { transition: `transform ${FLIGHT_MS}ms cubic-bezier(0.25, 0.8, 0.25, 1) ${delay}ms` } : null),
+              }}
             >
-              <div key={isShaking ? `s${shake?.n}` : 'n'} className={cx(isShaking && 'animate-shake', hinted && 'rounded-md animate-hint')}>
+              <div
+                key={isShaking ? `s${shake?.n}` : flying ? `f${fresh.n}` : 'n'}
+                className={cx(isShaking && 'animate-shake', hinted && 'rounded-md animate-hint')}
+                style={flying ? { animation: `spider-tuck ${FLIGHT_MS}ms ease-out ${delay}ms both`, ['--tilt' as string]: `${(p.index % 2 ? 1 : -1) * (6 + (p.index % 4) * 3)}deg` } : undefined}
+              >
                 <PlayingCard
                   card={p.card}
                   width={cardW}

@@ -6,6 +6,7 @@ import { artManifest } from '@/config/artManifest';
 import { RevealArt } from '@/games/shared/RevealArt';
 import { useGameSession } from '@/games/useGameSession';
 import { useElementSize } from '@/hooks/useElementSize';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
 import { largestGroup, popEngine, popGroup, popPoints, tilesToGo, type PopBackground, type PopTile } from './engine';
@@ -18,7 +19,7 @@ const KIND_NAMES = ['black star', 'white ring', 'grey bolt', 'striped heart'];
 const TILE_BG: CSSProperties[] = [
   { background: '#111111', color: '#ffffff' },
   { background: '#ffffff', color: '#111111', boxShadow: 'inset 0 0 0 3px #111' },
-  { background: 'radial-gradient(#111 1.1px, transparent 1.4px) 0 0 / 5px 5px, #d9d6cc', color: '#111111', boxShadow: 'inset 0 0 0 1.5px #111' },
+  { background: '#8f8c82', color: '#111111', boxShadow: 'inset 0 0 0 1.5px #111' },
   { background: 'repeating-linear-gradient(45deg, #111 0 2px, #f6f3ea 2px 6px)', color: '#111111', boxShadow: 'inset 0 0 0 1.5px #111' },
 ];
 
@@ -44,7 +45,26 @@ interface Ghost {
   tile: PopTile;
   x: number;
   y: number;
+  /** Ripples outward from the tapped stamp. */
+  delay: number;
 }
+
+interface Bit {
+  key: string;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  rot: number;
+  size: number;
+  star: boolean;
+  dark: boolean;
+  delay: number;
+}
+
+/** How big a pop feels: 0 small, 1 nice (6+), 2 big (10+), 3 huge (15+). */
+const tierOf = (n: number) => (n >= 15 ? 3 : n >= 10 ? 2 : n >= 6 ? 1 : 0);
+const TIER_WORD = ['', 'Nice!', 'BIG POP!', 'MEGA POP!'];
 
 export default function PopThem() {
   const session = useGameSession(popEngine);
@@ -52,15 +72,25 @@ export default function PopThem() {
   const [boardRef, board] = useElementSize<HTMLDivElement>();
   const dark = useGameDark();
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
-  const [floater, setFloater] = useState<{ key: number; text: string; x: number; y: number } | null>(null);
+  const [floater, setFloater] = useState<{ key: number; text: string; points: number; x: number; y: number; tier: number } | null>(null);
   const [hint, setHint] = useState<Set<number> | null>(null);
   const [nudge, setNudge] = useState<{ id: number; n: number } | null>(null);
   /** Tiles with an id at or above this just dropped in from the top (refill modes). */
   const [freshFrom, setFreshFrom] = useState<number | null>(null);
+  const [bits, setBits] = useState<Bit[]>([]);
+  const [shock, setShock] = useState<{ key: number; x: number; y: number; tier: number } | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const bitsTimer = useRef<number | undefined>(undefined);
+  const reduced = useReducedMotion();
 
   useEffect(() => setHint(null), [state]);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+      window.clearTimeout(bitsTimer.current);
+    },
+    [],
+  );
 
   const cell = Math.floor(Math.max(24, Math.min((board.width - 16) / state.width, (board.height - 40) / state.height)));
   const W = cell * state.width;
@@ -78,15 +108,56 @@ export default function PopThem() {
       feedback('invalid');
       return;
     }
+    const n = res.popped.length;
+    const tier = tierOf(n);
     const idSet = new Set(res.popped.map((t) => t.id));
     const g: Ghost[] = [];
-    state.cols.forEach((col, x) => col.forEach((t, y) => idSet.has(t.id) && g.push({ key: `${t.id}-${Date.now()}`, tile: t, ...pos(x, y) })));
+    state.cols.forEach((col, x) =>
+      col.forEach((t, y) => idSet.has(t.id) && g.push({ key: `${t.id}-${Date.now()}`, tile: t, ...pos(x, y), delay: reduced ? 0 : Math.min(Math.abs(x - c) + Math.abs(y - r), 12) * 30 })),
+    );
     setGhosts(g);
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setGhosts([]), 360);
-    const p = pos(c, r);
-    setFloater({ key: Date.now(), text: `+${popPoints(res.popped.length)}`, x: p.x + cell / 2, y: p.y });
-    feedback(res.popped.length >= 8 ? 'clear' : 'pop');
+    timer.current = window.setTimeout(() => setGhosts([]), 400 + Math.max(...g.map((x) => x.delay)));
+    // Where the pop "is": the middle of the cleared group.
+    const mid = g.reduce((a, t) => ({ x: a.x + t.x / g.length, y: a.y + t.y / g.length }), { x: 0, y: 0 });
+    const cx = mid.x + cell / 2;
+    const cy = mid.y + cell / 2;
+    setFloater({
+      key: Date.now(),
+      text: `+${popPoints(n)}`,
+      points: popPoints(n),
+      x: Math.min(Math.max(cx, 70), board.width - 70),
+      y: tier ? cy - cell * 0.6 : pos(c, r).y,
+      tier,
+    });
+    if (tier >= 1 && !reduced) {
+      // Confetti of stamps + stars, a shock ring, and (for big pops) a thump of the whole sheet.
+      const count = Math.min(10 + n * 2, 44);
+      setBits(
+        Array.from({ length: count }, (_, i) => {
+          const a = Math.random() * Math.PI * 2;
+          const d = cell * (1.2 + Math.random() * (1.6 + tier));
+          return { key: `${Date.now()}-${i}`, x: cx, y: cy, dx: Math.cos(a) * d, dy: Math.sin(a) * d - cell * 0.6, rot: (Math.random() - 0.5) * 720, size: 6 + Math.random() * 7, star: i % 4 === 0, dark: i % 3 !== 0, delay: Math.random() * 80 };
+        }),
+      );
+      window.clearTimeout(bitsTimer.current);
+      bitsTimer.current = window.setTimeout(() => setBits([]), 1100);
+      setShock({ key: Date.now(), x: cx, y: cy, tier });
+      if (tier >= 2) {
+        const a = tier === 3 ? 7 : 4;
+        boardRef.current?.animate(
+          [
+            { transform: 'translate(0,0) scale(1)' },
+            { transform: `translate(${a}px, ${-a}px) scale(${1 + a / 400})`, offset: 0.15 },
+            { transform: `translate(${-a}px, ${a * 0.6}px)`, offset: 0.35 },
+            { transform: `translate(${a * 0.5}px, ${-a * 0.3}px)`, offset: 0.6 },
+            { transform: 'translate(0,0) scale(1)' },
+          ],
+          { duration: tier === 3 ? 520 : 380, easing: 'ease-out' },
+        );
+      }
+    }
+    feedback(tier >= 3 ? 'unlock' : n >= 8 ? 'clear' : 'pop');
     setFreshFrom(res.next.nextId > state.nextId ? state.nextId : null);
     session.apply(res.next);
   };
@@ -101,7 +172,7 @@ export default function PopThem() {
   };
 
   const left = tilesToGo(state);
-  const reserve = state.queue.length;
+  const reserve = state.reserve;
   const bg = session.options.background;
   const sketch = bg === 'plain' ? null : bg === 'random' ? state.reveal : SKETCH[bg];
   const sketchArt = sketch === null ? null : <ArtSlot art={reveals[sketch]} fallback={<RevealArt index={sketch} />} fill />;
@@ -155,16 +226,60 @@ export default function PopThem() {
           )}
         {ghosts.map((g) => (
           <span key={g.key} className="pointer-events-none absolute left-0 top-0 z-20 p-[2px]" style={{ transform: `translate(${g.x}px, ${g.y}px)`, width: cell, height: cell }}>
-            <span className="relative block h-full w-full overflow-hidden rounded-[6px]" style={{ ...TILE_BG[g.tile.kind], animation: 'squish-pop 0.34s ease-in forwards' }}>
+            <span className="relative block h-full w-full overflow-hidden rounded-[6px]" style={{ ...TILE_BG[g.tile.kind], animation: `squish-pop 0.34s ease-in ${g.delay}ms both` }}>
               <span className="absolute inset-[16%]">
                 <ArtSlot art={stamps[g.tile.kind]} fallback={<StampFallback kind={g.tile.kind} />} badge={false} fit="contain" className="h-full w-full" />
               </span>
             </span>
           </span>
         ))}
+        {shock && (
+          <span
+            key={`shock${shock.key}`}
+            className="pointer-events-none absolute z-[25] rounded-full border-[3px] border-[#111]"
+            style={{ left: shock.x - cell, top: shock.y - cell, width: cell * 2, height: cell * 2, animation: `pop-shock ${shock.tier >= 2 ? 0.55 : 0.4}s ease-out forwards`, ['--grow' as string]: shock.tier >= 3 ? 4.2 : shock.tier === 2 ? 3.2 : 2.2 } as CSSProperties}
+          />
+        )}
+        {bits.map((b) => (
+          <span
+            key={b.key}
+            className="pointer-events-none absolute z-[28] grid place-items-center leading-none"
+            style={
+              {
+                left: b.x - b.size / 2,
+                top: b.y - b.size / 2,
+                width: b.size,
+                height: b.size,
+                background: b.star ? 'transparent' : b.dark ? '#111' : '#fff',
+                color: '#111',
+                border: b.star ? undefined : '1.5px solid #111',
+                fontSize: b.size * 1.6,
+                ['--dx' as string]: `${b.dx}px`,
+                ['--dy' as string]: `${b.dy}px`,
+                ['--rot' as string]: `${b.rot}deg`,
+                animation: `pop-bit 0.85s cubic-bezier(0.2, 0.7, 0.4, 1) ${b.delay}ms forwards`,
+              } as CSSProperties
+            }
+          >
+            {b.star ? '★' : null}
+          </span>
+        ))}
         {floater && (
-          <span key={floater.key} className="pointer-events-none absolute z-30 font-display text-2xl text-[#111] [text-shadow:2px_2px_0_#fff] animate-float-up" style={{ left: floater.x, top: floater.y }}>
-            {floater.text}
+          <span
+            key={`pts${floater.key}`}
+            className={cx('pointer-events-none absolute z-30 whitespace-nowrap font-display text-[#111]', floater.tier ? 'rounded-lg border-2 border-[#111] bg-white px-2.5 py-0.5 shadow-[3px_3px_0_#111] animate-float-up-big' : 'text-2xl [text-shadow:2px_2px_0_#fff] animate-float-up')}
+            style={{ left: floater.x, top: floater.y }}
+          >
+            {floater.tier ? (
+              <span className="flex flex-col items-center leading-none">
+                <span className="text-[11px] uppercase tracking-wider" style={{ fontSize: 11 + floater.tier * 2 }}>
+                  {TIER_WORD[floater.tier]}
+                </span>
+                <span style={{ fontSize: 20 + floater.tier * 5 }}>+{floater.points}</span>
+              </span>
+            ) : (
+              floater.text
+            )}
           </span>
         )}
       </div>
