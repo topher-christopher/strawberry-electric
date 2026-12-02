@@ -2,7 +2,7 @@
 
 Source of truth: `src/config/milestones.ts`. "Games" = deals started (one move counts). "Wins" = games solved / cleared.
 
-117 trophies · 110 decorations · 9 room spots. Every spot and category can also be left empty.
+118 trophies · 111 decorations · 9 room spots. Every spot and category can also be left empty.
 
 ## Pacing (v1.5)
 
@@ -115,6 +115,7 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | GameCube | Big Brain | Win with no hints on all 9 tapes |
 | Charlie Brown Tree '26 | A Little Love | Finish 10 Daily Tapes this season |
 | Snow Globe '26 | Snow Day | Win 50 games this season |
+| Snow Globe Winter Village '26 (wide) | Winter Village | Win 150 games this season |
 | Midnight Toast '27 | First Toast | Play a Daily Tape this season |
 | L'Industrie Pizza Box | Eight-Legged Ace | Hit the score 40 times in every Spider mode: 1 suit 1,300 · 2 suits 1,100 |
 | Sleepy Monk Cup | Head Mixologist | Hit the score 40 times in every Cafe Fizz mode: 4 drinks 650 · 5 drinks 900 · 6 drinks 1,100 |
@@ -278,6 +279,7 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Hung with Care | Win 20 games this season | Hung Stockings '26 |
 | Counting Down | Play a game this season | Christmas Countdown '26 |
 | Snow Day | Win 50 games this season | Snow Globe '26 |
+| Winter Village | Win 150 games this season | Snow Globe Winter Village '26 (wide) |
 | Wrapped Up | Win 40 games this season | Candy Cane Wrap '26 |
 
 ### Holidays: New Year's 2027 (2026-12-25 to 2027-01-31)

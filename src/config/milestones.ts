@@ -266,6 +266,9 @@ const HOLIDAY = group('holiday', [
   // The countdown is the easiest Christmas piece: she should have it for the whole run-up.
   ...xmas((s) => s.plays, 'games', ['counting-down', 'Counting Down', '🗓️', 1, 'Play a game this season', 'hang-xmas-countdown-26']),
   ...xmas((s) => s.wins, 'wins', ['snow-day', 'Snow Day', '☃️', 50, 'Win 50 games this season', 'topper-snowglobe-26']),
+  // The pack's biggest grind, on the same counter as Snow Day so it can only come after the single globe.
+  // A wide topper: it also needs the TV Top Right spot (800 games) before it can be put up.
+  ...xmas((s) => s.wins, 'wins', ['winter-village', 'Winter Village', '🏘️', 150, 'Win 150 games this season', 'topper-snowglobe-village-26']),
   ...xmas((s) => s.wins, 'wins', ['wrapped-up', 'Wrapped Up', '🎁', 40, 'Win 40 games this season', 'wp-candy-cane']),
   ...newYear((s) => s.plays, 'games', ['ring-it-in', 'Ring It In', '🎉', 1, 'Play a game this season', 'poster-newyear'], { repeat: 25 }),
   ...newYear((s) => s.dailyStarts, 'Daily Tapes', ['first-toast', 'First Toast', '🥂', 1, 'Play a Daily Tape this season', 'topper-newyear']),

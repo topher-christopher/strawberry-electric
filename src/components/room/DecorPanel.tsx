@@ -27,6 +27,7 @@ import {
   equipTopper,
   isOwned,
   isSlotOpen,
+  isWideTopper,
   milestoneFor,
   posterCopies,
   shownFlavors,
@@ -128,6 +129,8 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
 
   const open = (s: DecorSlot) => isSlotOpen(s, progress);
   const slotOpen = open(slot);
+  /** A wide topper needs both TV spots open; everything else only needs this one. */
+  const fits = (id: ItemId) => slotOpen && (!isWideTopper(id) || (open('topper') && open('topper2')));
   const category = CATEGORIES.find((c) => c.slots.includes(slot)) ?? CATEGORIES[0];
   const current: string | null = slot === 'wallString' && decor.wallString === 'none' ? null : decor[slot];
 
@@ -155,13 +158,17 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
   const show = (key: string, id: ItemId) => {
     setFocus({ key, id });
     if (owns(id)) markViewed(statusId(id));
-    if (owns(id) && slotOpen) {
+    if (owns(id) && fits(id)) {
       feedback('select');
       onPreview(null);
       equip(id);
     } else {
       feedback('tap');
       onPreview({ slot, id });
+      if (owns(id) && slotOpen && isWideTopper(id)) {
+        const m = slotMilestone('topper2');
+        toast(m ? `Needs TV Top Right: ${progressText(m, progress)}` : 'Needs TV Top Right first', { icon: 'lock' });
+      }
     }
   };
 
@@ -191,6 +198,7 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
   const elsewhere = (item: GridItem) => {
     const group: readonly DecorSlot[] = isPosterSlot(slot) ? POSTER_SLOTS : isTopperSlot(slot) ? TOPPER_SLOTS : [];
     const other = group.find((s) => s !== slot && item.ids.includes(decor[s] as ItemId));
+    if (other && isWideTopper(item.ids[0])) return 'Both spots';
     return other ? `On ${SLOT_LABELS[other]}` : undefined;
   };
 
@@ -199,6 +207,7 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
     if (other) return other;
     if (item.ids.length > 1) return `${item.ids.filter(owns).length}/${item.ids.length} yours`;
     if (hasVariants(item.key)) return 'Has options';
+    if (isWideTopper(item.ids[0])) return ownedAny(item) && !open('topper2') ? 'Needs TV Top Right' : 'Both spots';
     return ownedAny(item) && !status(lead(item)).tally ? 'Yours' : undefined;
   };
 
@@ -308,7 +317,7 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
                 name={item.name}
                 status={tileStatus(item)}
                 thumb={thumb(lead(item))}
-                equipped={slotOpen && item.ids.some((id) => id === current && owns(id))}
+                equipped={fits(item.ids[0]) && item.ids.some((id) => id === current && owns(id))}
                 focused={focus?.key === item.key}
                 isNew={item.ids.some(isNew)}
                 looks={item.ids.length}
@@ -326,7 +335,7 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
             name={focused.name}
             status={status(focus.id)}
             thumb={thumb(focus.id)}
-            previewing={!(owns(focus.id) && slotOpen)}
+            previewing={!(owns(focus.id) && fits(focus.id))}
             caption={focused.ids.length > 1 ? posterName(focus.id) : undefined}
             onClose={() => {
               setFocus(null);

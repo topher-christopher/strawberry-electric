@@ -10,6 +10,7 @@ import {
   POSTER_IDS,
   TOPPER_IDS,
   WALLPAPER_IDS,
+  isWideTopper,
   type AlaniId,
   type HangerId,
   type LavaId,
@@ -22,6 +23,7 @@ import type { ProgressSummary } from './progress';
 import { seasonState } from './seasons';
 
 export type { ProgressSummary } from './progress';
+export { isWideTopper };
 
 export interface DecorItem<Id extends string> {
   id: Id;
@@ -221,6 +223,7 @@ export const TOPPERS = items<TopperId>(TOPPER_IDS, {
   'topper-mario-kart': 'Kart Racer',
   'topper-banana': 'Banana Peel',
   'topper-snowglobe-26': "Snow Globe '26",
+  'topper-snowglobe-village-26': "Snow Globe Winter Village '26",
 });
 
 export const ALANI_FLAVORS: (DecorItem<AlaniId> & { body: string; band: string; flavor: string })[] = [
@@ -379,6 +382,10 @@ export function visibleDecor(decor: DecorState, p: ProgressSummary): DecorState 
     const id = decor[slot];
     if (!id || !open(slot) || !isOwned(id, p)) out[slot] = null;
   }
+  // A wide topper needs both halves (both spots open and the same id in each), or it isn't shown.
+  for (const slot of TOPPER_SLOTS) {
+    if (isWideTopper(out[slot]) && out.topper !== out.topper2) out[slot] = null;
+  }
   if (!open('wallString') || !isOwned(decor.wallString, p)) out.wallString = 'none';
   if (!decor.wallpaper || !open('wallpaper') || !isOwned(decor.wallpaper, p)) out.wallpaper = null;
   if (!decor.hanger || !open('hanger') || !isOwned(decor.hanger, p)) out.hanger = null;
@@ -402,12 +409,25 @@ export function equipPoster(decor: DecorState, slot: PosterSlot, id: PosterId | 
   return { [slot]: id, [elsewhere[0]]: decor[slot] };
 }
 
-/** Each topper is one object, so picking it again moves it (the spots swap). */
+/**
+ * Each topper is one object, so picking it again moves it (the spots swap). A wide topper takes both
+ * spots (the same id in each); putting a normal topper on either half, or clearing either half,
+ * frees the other.
+ */
 export function equipTopper(decor: DecorState, slot: TopperSlot, id: TopperId | null): Partial<DecorState> {
-  if (id === null) return { [slot]: null };
+  const other = TOPPER_SLOTS.find((s) => s !== slot)!;
+  if (id === null) return isWideTopper(decor[slot]) ? { topper: null, topper2: null } : { [slot]: null };
+  if (isWideTopper(id)) return decor.topper === id && decor.topper2 === id ? {} : { topper: id, topper2: id };
   if (decor[slot] === id) return {};
-  const other = TOPPER_SLOTS.find((s) => s !== slot && decor[s] === id);
-  return other ? { [slot]: id, [other]: decor[slot] } : { [slot]: id };
+  if (isWideTopper(decor[slot])) return { [slot]: id, [other]: null };
+  return decor[other] === id ? { [slot]: id, [other]: decor[slot] } : { [slot]: id };
+}
+
+/** What the room shows when `id` is only being tried on in `slot` (a wide topper fills both spots). */
+export function previewTopper(shown: DecorState, slot: TopperSlot, id: TopperId | null): DecorState {
+  const other = TOPPER_SLOTS.find((s) => s !== slot)!;
+  if (isWideTopper(id)) return { ...shown, topper: id, topper2: id };
+  return { ...shown, [slot]: id, ...(isWideTopper(shown[slot]) || isWideTopper(shown[other]) ? { [other]: null } : {}) };
 }
 
 /** Show or hide one can flavor; the last one on show stays. */

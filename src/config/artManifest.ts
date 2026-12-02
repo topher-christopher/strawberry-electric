@@ -10,7 +10,7 @@
  */
 import type { GameId } from './gameIds';
 
-export type AspectRatio = '1:1' | '1:2' | '3:4' | '4:1' | '4:3' | '4:5' | '5:7' | '16:10';
+export type AspectRatio = '1:1' | '1:2' | '2:1' | '3:4' | '4:1' | '4:3' | '4:5' | '5:7' | '16:10';
 
 export interface ArtEntry {
   /** Stable id, e.g. `room.posters.poster-left-1`. */
@@ -196,8 +196,16 @@ export const TOPPER_IDS = [
   'topper-mario-kart',
   'topper-banana',
   'topper-snowglobe-26',
+  'topper-snowglobe-village-26',
 ] as const;
 export type TopperId = (typeof TOPPER_IDS)[number];
+
+/**
+ * Wide toppers span both TV spots (art is drawn 2:1). The same id is stored in `topper` and
+ * `topper2`, so a saved room needs no migration; more can be added here later.
+ */
+export const WIDE_TOPPER_IDS: readonly TopperId[] = ['topper-snowglobe-village-26'];
+export const isWideTopper = (id: string | null | undefined): id is TopperId => Boolean(id) && (WIDE_TOPPER_IDS as readonly string[]).includes(id!);
 
 /**
  * `topper-cans` has no art slot of its own (it is built from the Alani can slots).
@@ -226,6 +234,7 @@ const TOPPER_LABELS: Record<TopperArtId, string> = {
   'topper-mario-kart': 'TV topper — red go-kart with a driver (it tosses a banana peel when tapped)',
   'topper-banana': 'TV topper — smiling banana peel with eyes',
   'topper-snowglobe-26': "TV topper — Christmas '26 snow globe (little cabin and pines inside)",
+  'topper-snowglobe-village-26': "WIDE TV topper (2:1, spans both TV spots) — Christmas '26 Snow Globe Winter Village: a scatter of globes of different sizes",
 };
 
 /** Lava lamp colors (all unlock together). */
@@ -290,7 +299,10 @@ const cans = Object.fromEntries(
 ) as Record<AlaniId, ArtEntry>;
 
 const toppers = Object.fromEntries(
-  (Object.keys(TOPPER_LABELS) as TopperArtId[]).map((id) => [id, art('Room · TV Toppers', `room.toppers.${id}`, `${ROOM}/toppers/${id}.png`, '1:1', TOPPER_LABELS[id])]),
+  (Object.keys(TOPPER_LABELS) as TopperArtId[]).map((id) => [
+    id,
+    art(isWideTopper(id) ? 'Room · Wide TV Toppers (2:1)' : 'Room · TV Toppers', `room.toppers.${id}`, `${ROOM}/toppers/${id}.png`, isWideTopper(id) ? '2:1' : '1:1', TOPPER_LABELS[id]),
+  ]),
 ) as Record<TopperArtId, ArtEntry>;
 
 /** Art for each lava lamp color; Strawberry Pink reuses the `topper-2` slot. */

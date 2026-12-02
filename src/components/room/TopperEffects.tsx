@@ -10,11 +10,12 @@ import { SnapshotArt } from '@/components/fallbacks/DecorThumbs';
 import { heartPath } from '@/components/fallbacks/shapes';
 import { ThrownPeel } from '@/components/fallbacks/ToppersMario';
 import { countdownLines, useToday } from '@/components/fallbacks/HangersHoliday';
+import { VILLAGE_GLOBES, globeCentre } from '@/components/fallbacks/ToppersHoliday';
 import { daysUntilChristmas } from '@/config/seasons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 /** Toppers that stay put when tapped (everything else gives a little hop too). */
-export const STILL_TOPPERS: TopperId[] = ['topper-cans', 'topper-camera', 'topper-polaroid', 'topper-2', 'topper-gamecube', 'topper-haystack', 'topper-chrysler', 'topper-pizza', 'topper-monk-cup', 'topper-sardines', 'topper-newyear', 'topper-slaughterhouse'];
+export const STILL_TOPPERS: TopperId[] = ['topper-cans', 'topper-camera', 'topper-polaroid', 'topper-2', 'topper-gamecube', 'topper-haystack', 'topper-chrysler', 'topper-pizza', 'topper-monk-cup', 'topper-sardines', 'topper-newyear', 'topper-slaughterhouse', 'topper-snowglobe-village-26'];
 
 interface Props {
   id: TopperId;
@@ -83,6 +84,8 @@ export function TopperEffect({ id, anchor }: Props) {
       );
     case 'topper-snowglobe-26':
       return <GlobeFlurry />;
+    case 'topper-snowglobe-village-26':
+      return <VillageFlurry />;
   }
 }
 
@@ -442,6 +445,37 @@ function GlobeFlurry() {
               style={{ ['--dx' as string]: `${((i * 13) % 21) - 10}px`, ...delay((i % 8) * 70) }}
             />
           );
+        })}
+      </svg>
+    </span>
+  );
+}
+
+/** Shake the whole village: a flurry swirls up in every globe at once, a little out of step, then settles. */
+function VillageFlurry() {
+  return (
+    <span className={layer}>
+      <svg viewBox="0 0 200 100" style={overlay}>
+        {VILLAGE_GLOBES.flatMap((g, gi) => {
+          const [cx, cy] = globeCentre(g);
+          const count = Math.max(8, Math.round(g.r * 0.7));
+          return Array.from({ length: count }, (_, i) => {
+            const a = ((i + gi * 3) * 137.5 * Math.PI) / 180;
+            const r = (g.r * (0.15 + ((i * 7) % 20) / 30)) % (g.r * 0.9);
+            return (
+              <circle
+                key={`${gi}-${i}`}
+                cx={cx + r * Math.cos(a)}
+                cy={cy + r * Math.sin(a) * 0.8}
+                r={0.9 + (i % 3) * 0.4}
+                fill="#fff"
+                stroke="#9cc6e0"
+                strokeWidth="0.250"
+                className="globe-flake"
+                style={{ ['--dx' as string]: `${((i * 13) % 15) - 7}px`, ...delay(((i + gi) % 8) * 70) }}
+              />
+            );
+          });
         })}
       </svg>
     </span>

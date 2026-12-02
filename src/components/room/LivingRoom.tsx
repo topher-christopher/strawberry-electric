@@ -17,9 +17,9 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { GAME_IDS, type GameId } from '@/config/gameIds';
-import { SLOT_LABELS, allCollectibles, isOwned, isSlotOpen, visibleDecor, type DecorSlot, type PosterSlot } from '@/config/decorCatalog';
+import { SLOT_LABELS, allCollectibles, isOwned, isSlotOpen, isWideTopper, previewTopper, visibleDecor, type DecorSlot, type PosterSlot, type TopperSlot } from '@/config/decorCatalog';
 import { SPOT_UPGRADES, TROPHIES, milestoneDone } from '@/config/milestones';
-import { artManifest } from '@/config/artManifest';
+import { artManifest, type TopperId } from '@/config/artManifest';
 import { ArtSlot } from '@/components/ArtSlot';
 import { WallpaperArt } from '@/components/fallbacks/Wallpapers';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -207,7 +207,7 @@ export function LivingRoom() {
   // Something being previewed from the Decorate grid is drawn over what's equipped.
   const equipped = visibleDecor(decor, progress);
   const trying = decorating ? preview : null;
-  const shown = trying ? { ...equipped, [trying.slot]: trying.id } : equipped;
+  const shown = trying ? (trying.slot === 'topper' || trying.slot === 'topper2' ? previewTopper(equipped, trying.slot as TopperSlot, trying.id as TopperId | null) : { ...equipped, [trying.slot]: trying.id }) : equipped;
   const pickSlot = (slot: DecorSlot) => {
     feedback('select');
     setDecorTab(slot);
@@ -219,9 +219,11 @@ export function LivingRoom() {
   const showRight = uses('posterRight', shown.posterRight);
   const showLeft2 = uses('posterLeft2', shown.posterLeft2);
   const showRight2 = uses('posterRight2', shown.posterRight2);
-  const showTopperL = uses('topper', shown.topper);
-  const showTopperR = uses('topper2', shown.topper2);
-  const showTopper = showTopperL || showTopperR;
+  // A wide topper has the same id in both spots and is drawn once across them.
+  const wideTopper = isWideTopper(shown.topper) && shown.topper2 === shown.topper ? shown.topper : null;
+  const showTopperL = !wideTopper && uses('topper', shown.topper);
+  const showTopperR = !wideTopper && uses('topper2', shown.topper2);
+  const showTopper = Boolean(wideTopper) || showTopperL || showTopperR;
   const showHanger = uses('hanger', shown.hanger);
 
   // ── Sizing ────────────────────────────────────────────────────────
@@ -368,6 +370,18 @@ export function LivingRoom() {
                 <div className="flex flex-col items-center">
                   {showTopper && (
                     <div className="relative z-10 -mb-[2px] flex items-end justify-center" style={{ height: topperSize, gap: topperGap(topperSize) }}>
+                      {wideTopper && (
+                        <TvTopper
+                          id={wideTopper}
+                          size={topperSize}
+                          width={topperSize * 2 + topperGap(topperSize)}
+                          flavors={shown.alaniFlavors}
+                          lava={shown.lavaColor}
+                          {...slotProps('topper')}
+                          active={decorating && (decorTab === 'topper' || decorTab === 'topper2')}
+                          label="TV Top (both)"
+                        />
+                      )}
                       {showTopperL && <TvTopper id={shown.topper} size={topperSize} flavors={shown.alaniFlavors} lava={shown.lavaColor} {...slotProps('topper')} />}
                       {showTopperR && <TvTopper id={shown.topper2} size={topperSize} flavors={shown.alaniFlavors} lava={shown.lavaColor} {...slotProps('topper2')} />}
                     </div>

@@ -15,7 +15,7 @@ import { popEngine, popGroup, remainingTiles, tilesToGo, largestGroup, MODE_RESE
 import { canPair, pairCells, addRows, type TenCell } from './ten-crush/engine';
 import { sudokuEngine, countSolutions, geometry, cycleCell, cycleOrder, conflicts } from './sudoku/engine';
 import { hintBonus, hintTier } from './hints';
-import { DECOR_SLOTS, POSTER_SLOTS, TOPPER_SLOTS, POSTERS, POSTER_FAMILIES, allCollectibles, equipPoster, equipTopper, isOwned, isSlotOpen, milestoneFor, nextCopy, posterCopies, toggleFlavor, visibleDecor, type DecorState, type ProgressSummary } from '@/config/decorCatalog';
+import { DECOR_SLOTS, POSTER_SLOTS, TOPPER_SLOTS, POSTERS, POSTER_FAMILIES, allCollectibles, equipPoster, equipTopper, isOwned, isWideTopper, previewTopper, isSlotOpen, milestoneFor, nextCopy, posterCopies, toggleFlavor, visibleDecor, type DecorState, type ProgressSummary } from '@/config/decorCatalog';
 import { nudgesFor, pickNudge } from '@/config/nudges';
 import { MILESTONES, TROPHIES, milestoneDone, seasonMissed, seasonOpens, tallyText } from '@/config/milestones';
 import { daysUntilChristmas, seasonDaysLeft, seasonState } from '@/config/seasons';
@@ -25,6 +25,7 @@ import { featsFor, type RunFacts } from '@/config/feats';
 import { GAME_MODES, WARMUP_RUNS, modeKeyFor } from '@/config/gameModes';
 import { GAME_IDS, type GameId } from '@/config/gameIds';
 import { LETTERS, letterDate } from '@/config/letters';
+import { artManifest, WIDE_TOPPER_IDS } from '@/config/artManifest';
 import { arcade, defaultDecor, emptyStats, selectProgress } from '@/store/useArcadeStore';
 
 const SEEDS = ['ABCD', 'ZZ99', 'MEOW', 'K7Q2', 'HJKP'];
@@ -712,6 +713,81 @@ describe('Holiday decor and the Christmas countdown', () => {
       expect(milestoneFor(id), id).toBeDefined();
       expect(milestoneFor(id)!.season).toBeUndefined();
     }
+  });
+});
+
+describe('Wide toppers', () => {
+  const V = 'topper-snowglobe-village-26';
+  const base = defaultDecor();
+
+  it('the Winter Village is the first and only wide topper, drawn 2:1', () => {
+    expect([...WIDE_TOPPER_IDS]).toEqual([V]);
+    expect(isWideTopper(V)).toBe(true);
+    expect(isWideTopper('topper-snowglobe-26')).toBe(false);
+    expect(artManifest.room.toppers[V].aspect).toBe('2:1');
+    expect(artManifest.room.toppers['topper-snowglobe-26'].aspect).toBe('1:1');
+  });
+
+  it('takes both spots with the same id, and clearing either half frees both', () => {
+    const on = { ...base, ...equipTopper(base, 'topper', V) };
+    expect([on.topper, on.topper2]).toEqual([V, V]);
+    expect(equipTopper(on, 'topper2', V)).toEqual({});
+    expect(equipTopper(on, 'topper', null)).toEqual({ topper: null, topper2: null });
+    expect(equipTopper(on, 'topper2', null)).toEqual({ topper: null, topper2: null });
+    // From the right tab it is the same thing.
+    expect(equipTopper(base, 'topper2', V)).toEqual({ topper: V, topper2: V });
+  });
+
+  it('a normal topper on either half frees the other', () => {
+    const on: DecorState = { ...base, topper: V, topper2: V };
+    expect(equipTopper(on, 'topper', 'topper-1')).toEqual({ topper: 'topper-1', topper2: null });
+    expect(equipTopper(on, 'topper2', 'topper-cans')).toEqual({ topper2: 'topper-cans', topper: null });
+    // Putting the wide one on over two normal toppers replaces both.
+    const two: DecorState = { ...base, topper: 'topper-1', topper2: 'topper-2' };
+    expect(equipTopper(two, 'topper2', V)).toEqual({ topper: V, topper2: V });
+  });
+
+  it('previews fill both spots, and a normal preview over it frees the other half', () => {
+    expect(previewTopper(base, 'topper2', V)).toMatchObject({ topper: V, topper2: V });
+    const on: DecorState = { ...base, topper: V, topper2: V };
+    expect(previewTopper(on, 'topper2', 'topper-1')).toMatchObject({ topper: null, topper2: 'topper-1' });
+  });
+
+  it('is the hardest Christmas goal, on the same counter as (so after) the single globe', () => {
+    const village = find('winter-village');
+    const globe = find('snow-day');
+    expect(village.season).toBe('xmas-2026');
+    expect(village.rewards).toEqual([V]);
+    expect(village.unit).toBe(globe.unit);
+    expect(village.target).toBeGreaterThan(globe.target);
+    const christmas = MILESTONES.filter((m) => m.season === 'xmas-2026' && m.unit === village.unit);
+    expect(village.target).toBe(Math.max(...christmas.map((m) => m.target)));
+    // Nothing else in the pack asks for more of any kind of count.
+    for (const m of MILESTONES.filter((x) => x.season === 'xmas-2026')) expect(m.target).toBeLessThanOrEqual(village.target);
+  });
+
+  it('is only shown when it has both halves and both spots are open', () => {
+    arcade().resetAllStats();
+    const today = new Date(2026, 11, 2);
+    const wins = (n: number) => selectProgress({ ...arcade(), dayLog: { '2026-12-02': { plays: n, wins: n, games: ['sudoku'] } } }, today);
+    const open = { ...wins(150), totalPlays: 999999 };
+    const on: DecorState = { ...base, topper: V, topper2: V };
+    expect(isOwned(V, open)).toBe(true);
+    expect(visibleDecor(on, open)).toMatchObject({ topper: V, topper2: V });
+    // One half on its own is not a wide topper.
+    expect(visibleDecor({ ...on, topper2: null }, open)).toMatchObject({ topper: null, topper2: null });
+    expect(visibleDecor({ ...on, topper: 'topper-1' }, open)).toMatchObject({ topper: 'topper-1', topper2: null });
+    // TV Top Right shut (under 800 games): the village waits, even though it is earned.
+    const early = { ...wins(150), totalPlays: 150 };
+    expect(isOwned(V, early)).toBe(true);
+    expect(isSlotOpen('topper2', early)).toBe(false);
+    expect(visibleDecor(on, early)).toMatchObject({ topper: null, topper2: null });
+    // 149 wins is not enough.
+    expect(isOwned(V, { ...wins(149), totalPlays: 999999 })).toBe(false);
+    // The single globe comes first: 50 wins gets it, not the village.
+    const fifty = { ...wins(50), totalPlays: 999999 };
+    expect([isOwned('topper-snowglobe-26', fifty), isOwned(V, fifty)]).toEqual([true, false]);
+    arcade().resetAllStats();
   });
 });
 

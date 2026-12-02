@@ -3,7 +3,7 @@
  * view — plus the thumbnail art and the "how far along am I?" numbers for it.
  */
 import type { ReactNode } from 'react';
-import { artManifest } from '@/config/artManifest';
+import { artManifest, isWideTopper } from '@/config/artManifest';
 import { ALANI_FLAVORS, HANGERS, POSTERS, TOPPERS, WALLPAPERS, WALL_STRINGS, isOwned, milestoneFor, nextCopy, type DecorId, type ProgressSummary } from '@/config/decorCatalog';
 import { milestoneDone, progressText, seasonMissed, seasonOpens, tallyText, type Milestone } from '@/config/milestones';
 import { ArtSlot } from '@/components/ArtSlot';
@@ -29,6 +29,14 @@ export function DecorThumb({ id }: { id: DecorId }) {
   if (TOPPERS.some((t) => t.id === id)) {
     const key = id as Exclude<(typeof TOPPERS)[number]['id'], 'topper-cans'>;
     const art = key === 'topper-2' ? artManifest.lava[lavaColor] : artManifest.room.toppers[key];
+    // A wide (2:1) topper sits letterboxed in the same square as the rest.
+    if (isWideTopper(key)) {
+      return (
+        <div className="flex h-full items-center" style={{ aspectRatio: '1 / 1' }}>
+          <ArtSlot art={art} fallback={<TopperArt id={key} />} badge={false} fit="contain" className="w-full" />
+        </div>
+      );
+    }
     return <ArtSlot art={art} fallback={<TopperArt id={key} lava={lavaColor} />} badge={false} fit="contain" className="h-full" />;
   }
   if (WALL_STRINGS.some((w) => w.id === id)) {

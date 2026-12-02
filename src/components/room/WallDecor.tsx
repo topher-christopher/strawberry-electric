@@ -87,13 +87,15 @@ export function TopperView({ id, flavors, lava, badge = true }: { id: TopperId; 
   return <ArtSlot key={art.id} art={art} fallback={<TopperArt id={id} lava={lava} />} fit="contain" className="h-full w-full" badge={badge} badgePosition="tr" />;
 }
 
-export function TvTopper({ id, size, flavors, lava, decorating, active, label, onTap }: SlotProps & { id: TopperId | null; size: number; flavors: AlaniId[]; lava: LavaId }) {
+/** `width` is wider than `size` for a wide topper, which spans both TV spots. */
+export function TvTopper({ id, size, width = size, flavors, lava, decorating, active, label, onTap }: SlotProps & { id: TopperId | null; size: number; width?: number; flavors: AlaniId[]; lava: LavaId }) {
   const [play, setPlay] = useState(0);
   const ref = useRef<HTMLButtonElement>(null);
   if (!id && !decorating) return null;
   // Outside Decorate mode every topper is a toy with its own trick.
   const toy = !decorating && Boolean(id);
   const name = TOPPERS.find((t) => t.id === id)?.name ?? 'TV topper';
+  const spans = width > size;
   const hops = Boolean(id) && !STILL_TOPPERS.includes(id!);
   return (
     <button
@@ -107,10 +109,10 @@ export function TvTopper({ id, size, flavors, lava, decorating, active, label, o
         }
         onTap();
       }}
-      aria-label={decorating ? `${label}: ${id ? 'change topper' : 'add a topper'}` : `${name} — tap to play`}
+      aria-label={decorating ? `${spans ? 'TV top, both spots' : label}: ${id ? 'change topper' : 'add a topper'}` : `${name} — tap to play`}
       aria-pressed={decorating ? active : undefined}
       className="relative block shrink-0 active:scale-95"
-      style={{ width: size, height: size }}
+      style={{ width, height: size }}
     >
       {id ? (
         <div key={hops ? play : 'still'} className={cx('h-full w-full', play > 0 && hops && 'topper-hop')}>

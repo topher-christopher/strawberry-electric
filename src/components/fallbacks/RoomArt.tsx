@@ -15,7 +15,7 @@ import { PizzaBoxTopper, MonkCupTopper, SardinesTopper, NewYearTopper, Slaughter
 import { BeaniesTopper, CameraTopper, DinosTopper, GameCubeTopper, XmasTreeTopper } from './ToppersArt';
 import { MarioKartPoster } from './PostersKart';
 import { WaluigiTopper, ShyGuyTopper, MarioKartTopper, BananaTopper } from './ToppersMario';
-import { SnowGlobeTopper } from './ToppersHoliday';
+import { SnowGlobeTopper, SnowGlobeVillageTopper } from './ToppersHoliday';
 import { BabyGoatsPoster, ChristmasPoster, DkJamboreePoster, JurassicParkPoster, MarioBrosPoster, MarioPartyPoster, Poster487, SonicPoster, WaluigiPoster } from './PostersArt';
 
 export { StringPhotoArt, WallStringArt } from './DecorThumbs';
@@ -264,6 +264,8 @@ export function TopperArt({ id, lava = 'pink' }: { id: TopperArtId; lava?: LavaI
       return <BananaTopper />;
     case 'topper-snowglobe-26':
       return <SnowGlobeTopper u={u} />;
+    case 'topper-snowglobe-village-26':
+      return <SnowGlobeVillageTopper u={u} />;
     case 'topper-2':
       return <LavaLamp u={u} color={lava} />;
     case 'topper-1':
