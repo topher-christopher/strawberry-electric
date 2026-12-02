@@ -8,6 +8,9 @@ import { createPortal } from 'react-dom';
 import type { TopperId } from '@/config/artManifest';
 import { SnapshotArt } from '@/components/fallbacks/DecorThumbs';
 import { heartPath } from '@/components/fallbacks/shapes';
+import { ThrownPeel } from '@/components/fallbacks/ToppersMario';
+import { countdownLines, useToday } from '@/components/fallbacks/HangersHoliday';
+import { daysUntilChristmas } from '@/config/seasons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 /** Toppers that stay put when tapped (everything else gives a little hop too). */
@@ -55,6 +58,31 @@ export function TopperEffect({ id, anchor }: Props) {
       return <Popper />;
     case 'topper-slaughterhouse':
       return <Songbird />;
+    case 'topper-waluigi':
+      return (
+        <>
+          <Sparkles color="#b98cff" />
+          <Bubble text="WAHHH!" color="#5b2392" />
+        </>
+      );
+    case 'topper-shy-guy':
+      return (
+        <>
+          <Hearts />
+          <Bubble text="...hi!" color="#c8372d" />
+        </>
+      );
+    case 'topper-mario-kart':
+      return <BananaToss />;
+    case 'topper-banana':
+      return (
+        <>
+          <Sparkles color="#ffe033" />
+          <Bubble text="wheee!" color="#b88400" />
+        </>
+      );
+    case 'topper-snowglobe-26':
+      return <GlobeFlurry />;
   }
 }
 
@@ -285,7 +313,7 @@ function Steam() {
   );
 }
 
-/** One sardine leaps out of the tin and flops back in. */
+/** One sardine leaps out of the tin and flops back in, cheering "À nossa!". */
 function FishHop() {
   return (
     <span className={layer}>
@@ -295,8 +323,9 @@ function FishHop() {
           <circle cx="40" cy="60.500" r="1.800" fill="#14325c" />
         </g>
       </svg>
+      {/* "À nossa!" is the Portuguese cheers (to us!) */}
       <span className="speech-pop" style={{ color: '#c8372d' }}>
-        olá!
+        À nossa!
       </span>
     </span>
   );
@@ -336,14 +365,84 @@ function Popper() {
   );
 }
 
-/** Windows light up and the spire twinkles. */
-function Sparkles() {
+/** Windows light up and the spire twinkles (or sparks fly, in another colour). */
+function Sparkles({ color = '#fff4b0' }: { color?: string }) {
   return (
     <span className={layer}>
       <svg viewBox="0 0 100 100" style={overlay}>
         {[[50, 6], [41, 34], [59, 44], [45, 58], [57, 66], [43, 76], [52, 82]].map(([x, y], i) => (
-          <path key={i} d={`M${x} ${y - 7}Q${x} ${y} ${x + 7} ${y}Q${x} ${y} ${x} ${y + 7}Q${x} ${y} ${x - 7} ${y}Q${x} ${y} ${x} ${y - 7}Z`} fill="#fff4b0" className="twinkle" style={delay(i * 150)} />
+          <path key={i} d={`M${x} ${y - 7}Q${x} ${y} ${x + 7} ${y}Q${x} ${y} ${x} ${y + 7}Q${x} ${y} ${x - 7} ${y}Q${x} ${y} ${x} ${y - 7}Z`} fill={color} className="twinkle" style={delay(i * 150)} />
         ))}
+      </svg>
+    </span>
+  );
+}
+
+/** The kart tosses a banana peel out the back: it tumbles, lands in the road and wobbles. */
+function BananaToss() {
+  return (
+    <span className={layer}>
+      <svg viewBox="0 0 100 100" style={overlay}>
+        {[66, 76, 86].map((y, i) => (
+          <path key={y} d={`M8 ${y} h-12`} stroke="#fff" strokeWidth="2.400" strokeLinecap="round" className="speed-line" style={delay(i * 70)} />
+        ))}
+        <g transform="translate(14 72)">
+          <g className="banana-throw">
+            <ThrownPeel />
+          </g>
+        </g>
+      </svg>
+      <span className="speech-pop" style={{ color: '#b88400' }}>
+        BANANA!
+      </span>
+    </span>
+  );
+}
+
+/** Christmas countdown hanger: snow drifts down and the bubble says exactly how many sleeps are left. */
+export function CountdownCheer() {
+  const days = daysUntilChristmas(useToday());
+  const text = days === 0 ? 'MERRY CHRISTMAS!' : `${days} ${days === 1 ? 'sleep' : 'sleeps'}!`;
+  const { small } = countdownLines(days);
+  return (
+    <span className={layer} aria-label={`${days} ${small}`}>
+      <svg viewBox="0 0 100 100" style={overlay}>
+        {Array.from({ length: 12 }, (_, i) => (
+          <circle key={i} cx={14 + ((i * 31) % 74)} cy="6" r={1.2 + (i % 3) * 0.6} fill="#fff" className="snow-flake" style={delay(i * 80)} />
+        ))}
+        {[[20, 20], [80, 24], [50, 8]].map(([x, y], i) => (
+          <circle key={`l${i}`} cx={x} cy={y} r="2.600" fill={['#ff3b30', '#2fb344', '#ffd60a'][i]} className="tree-light" style={delay(i * 140)} />
+        ))}
+      </svg>
+      <span className="speech-pop" style={{ color: '#c8372d' }}>
+        {text}
+      </span>
+    </span>
+  );
+}
+
+/** Shake it: a flurry swirls up inside the dome, then settles. */
+function GlobeFlurry() {
+  return (
+    <span className={layer}>
+      <svg viewBox="0 0 100 100" style={overlay}>
+        {Array.from({ length: 28 }, (_, i) => {
+          const a = (i * 137.5 * Math.PI) / 180;
+          const r = 6 + ((i * 7) % 26);
+          return (
+            <circle
+              key={i}
+              cx={50 + r * Math.cos(a)}
+              cy={46 + r * Math.sin(a) * 0.8}
+              r={1.2 + (i % 3) * 0.5}
+              fill="#fff"
+              stroke="#9cc6e0"
+              strokeWidth="0.3"
+              className="globe-flake"
+              style={{ ['--dx' as string]: `${((i * 13) % 21) - 10}px`, ...delay((i % 8) * 70) }}
+            />
+          );
+        })}
       </svg>
     </span>
   );

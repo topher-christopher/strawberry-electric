@@ -18,7 +18,8 @@ import { hintBonus, hintTier } from './hints';
 import { DECOR_SLOTS, POSTER_SLOTS, TOPPER_SLOTS, POSTERS, POSTER_FAMILIES, allCollectibles, equipPoster, equipTopper, isOwned, isSlotOpen, milestoneFor, nextCopy, posterCopies, toggleFlavor, visibleDecor, type DecorState, type ProgressSummary } from '@/config/decorCatalog';
 import { nudgesFor, pickNudge } from '@/config/nudges';
 import { MILESTONES, TROPHIES, milestoneDone, seasonMissed, seasonOpens, tallyText } from '@/config/milestones';
-import { seasonDaysLeft, seasonState } from '@/config/seasons';
+import { daysUntilChristmas, seasonDaysLeft, seasonState } from '@/config/seasons';
+import { countdownLines } from '@/components/fallbacks/HangersHoliday';
 import { BINGE_GAMES, REGULAR_PLAYS } from '@/config/progress';
 import { featsFor, type RunFacts } from '@/config/feats';
 import { GAME_MODES, WARMUP_RUNS, modeKeyFor } from '@/config/gameModes';
@@ -676,6 +677,41 @@ describe('Milestones', () => {
     expect(nextCopy('poster-right-1', { ...p, totalPlays: 2 })).toMatchObject({ target: 502, unit: 'games' });
     expect(milestoneFor('poster-chrysler')).toBe(milestoneFor('topper-chrysler'));
     expect(milestoneFor('poster-vetter')).toBe(milestoneFor('hang-vetter'));
+  });
+});
+
+describe('Holiday decor and the Christmas countdown', () => {
+  it('counts the real days until Christmas', () => {
+    expect(daysUntilChristmas('2026-12-02')).toBe(23);
+    expect(daysUntilChristmas('2026-12-24')).toBe(1);
+    expect(daysUntilChristmas('2026-12-25')).toBe(0);
+    // After Christmas it counts to the next one.
+    expect(daysUntilChristmas('2026-12-26')).toBe(364);
+    expect(daysUntilChristmas('2027-01-01')).toBe(358);
+    expect(countdownLines(23)).toEqual({ big: '23', small: 'DAYS TO GO' });
+    expect(countdownLines(1).small).toBe('DAY TO GO');
+    expect(countdownLines(0)).toEqual({ big: 'MERRY', small: 'CHRISTMAS!' });
+  });
+
+  it('puts the year on every holiday item so later years can add their own', () => {
+    const names = new Map(allCollectibles().map((c) => [c.id, c.name]));
+    const holiday = MILESTONES.filter((m) => m.season).flatMap((m) => m.rewards);
+    expect(holiday.length).toBeGreaterThanOrEqual(11);
+    for (const id of holiday) expect(names.get(id), id).toMatch(/'2[67]|2027/);
+    // New holiday ids end in their two-digit year too.
+    for (const id of ['hang-xmas-countdown-26', 'topper-snowglobe-26'] as const) expect(milestoneFor(id)?.season).toBe('xmas-2026');
+    // The countdown is the easiest Christmas unlock (one game), and the snow globe takes 50 wins.
+    const christmas = MILESTONES.filter((m) => m.season === 'xmas-2026');
+    expect(milestoneFor('hang-xmas-countdown-26')!.target).toBe(Math.min(...christmas.map((m) => m.target)));
+    expect(milestoneFor('hang-xmas-countdown-26')!.target).toBe(1);
+    expect(milestoneFor('topper-snowglobe-26')!.target).toBe(50);
+  });
+
+  it('earns the new Mario Kart and Christmas pieces from their own milestones', () => {
+    for (const id of ['poster-mario-kart', 'topper-waluigi', 'topper-shy-guy', 'topper-mario-kart', 'topper-banana'] as const) {
+      expect(milestoneFor(id), id).toBeDefined();
+      expect(milestoneFor(id)!.season).toBeUndefined();
+    }
   });
 });
 

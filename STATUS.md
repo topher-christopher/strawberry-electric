@@ -1,6 +1,6 @@
 # STATUS.md — Strawberry Electric v1.5
 
-Phase 1 (solo offline) · v1.5.0 · 2026-12-02 · `npx tsc --noEmit`, `npm run build` and `npm test` (73 tests) pass. Older changelogs: [`archive/`](archive/).
+Phase 1 (solo offline) · v1.5.0 · 2026-12-02 · `npx tsc --noEmit`, `npm run build` and `npm test` (76 tests) pass. Older changelogs: [`archive/`](archive/).
 
 ## v1.5 changes
 - **Everything is a grind** (Trophies sheet, categories and rewards unchanged; only targets moved). Kept as before: Front Left spot, Pressed Play, Tune In, Snack Break, Warp Zone, Big Brain, Opening Night, Figured It Out, The Late Show (100). Every other non-holiday milestone is at least ~2.3× harder, most 5–15× (Mode Hopper / Glow Up are capped at every mode / every tape). Streak and Daily-sweep trophies that carried their length in the name were renamed (Three Weeks on the Couch, Six-Week Rental, Three-Month Membership, The Daily Two Thousand, Perfect Double Century).
@@ -10,6 +10,9 @@ Phase 1 (solo offline) · v1.5.0 · 2026-12-02 · `npx tsc --noEmit`, `npm run b
 - **Room spots:** TV Top Left 15 games (matches Tune In), then 10 days · 150 · 400 games · 30 days · 800 games · 75 days · 2,000 games.
 - **Holiday packs untouched.** Unlocks are derived, so raising a goal re-locks anything already earned below it.
 - **Copies match spots:** posters ×4 (4 poster spots), toppers are single objects for the 2 TV spots, wallpaper / hanger / string are one each; counters keep counting past the cap. Pinned by tests.
+- **New decor:** Mario Kart poster (Shy Guy × Waluigi on Rainbow Road), toppers for Waluigi ("WAHHH!"), Shy Guy (blushing "…hi!"), a Kart Racer (tosses a banana peel out the back and it lands in the road) and a smiling Banana Peel ("wheee!"). Unlocked by five new grind trophies: Mushroom Cup (1,000 wins), Flower Cup (3,000 games), Star Cup (600 Daily Tapes), Special Cup (400 high scores), Rainbow Road (180 days).
+- **Christmas '26:** a **Christmas Countdown** wall hanger (a calendar plaque with a live "days to go", flips at midnight, "MERRY CHRISTMAS!" on the day, then counts to next year; tap for "N sleeps!") and a **Snow Globe** (shake for a flurry). Both are in the Christmas pack: the countdown is the easiest unlock (play one game this season) so she has it for the whole run-up; the snow globe is 50 wins. Every holiday item's name now carries its year ('26 / '27); new holiday ids end in the year (`-26`) so the next Christmas can add its own. A "Bad Day to Be a Hot Dog" Fourth of July pack is sketched (commented out) in `seasons.ts` until closer to the date.
+- **Lisbon tram poster** now says **À nossa!** (was "Eléctrico 28"), and the sardine tin's bubble is **À nossa!** (Portuguese cheers) instead of "olá!".
 - Tests: a flawless 40-games-a-day month opens ≤5 items on day 1, ≤10 in week 1, ≤35% of the collection by day 30. `MILESTONES.md` regenerated from code (Pacing section).
 
 ## Game roster
@@ -27,10 +30,10 @@ Phase 1 (solo offline) · v1.5.0 · 2026-12-02 · `npx tsc --noEmit`, `npm run b
 
 ## Art drop-in paths (`public/assets/`)
 PNG, WebP or JPG with these names, then rebuild. Live status: Settings → Art slot checklist. Source of truth: `src/config/artManifest.ts`.
-- `room/posters/` (3:4) — `poster-right-1`, `poster-baby-goats`, `poster-christmas`, `poster-mario-bros`, `poster-sonic`, `poster-mario-party`, `poster-waluigi`, `poster-waluigi-time`, `poster-dk-jamboree`, `poster-jurassic-park`, `poster-jurassic-amber`, `poster-487`, `poster-twilight`, `poster-new-moon`, `poster-eclipse`, `poster-breaking-dawn`, `poster-noah-kahn`, `poster-red-rocks`, `poster-alani`, `poster-haystack`, `poster-chapman`, `poster-chrysler`, `poster-nyc-brooklyn`, `poster-nyc-lindustrie`, `poster-tillamook`, `poster-tillamook-scoop`, `poster-wallace-gromit`, `poster-vetter`, `poster-bcn-sagrada`, `poster-bcn-guell`, `poster-bcn-gothic`, `poster-svq-alcazar`, `poster-svq-flamenco`, `poster-svq-cathedral`, `poster-svq-betis`, `poster-porto-douro`, `poster-porto-bridges`, `poster-lisbon-nata`, `poster-lisbon-tram`, `poster-sardines`, `poster-monk-sleepy`, `poster-monk-roast`, `poster-newyear`, `poster-mt-bachelor`, `poster-sb-flowers`, `poster-sb-balloon`, `poster-sb-frycook`, `poster-sb-imagination`, `poster-sb-jellyfish`, `poster-bb-employee`, `poster-bb-weenie`, `poster-bb-spitoon`, `poster-bb-pineapple`, `poster-bb-goofy`, `poster-sb-patrick`, `poster-slaughterhouse`
-- `room/toppers/` (1:1, transparent) — `topper-1`, `topper-2`, `topper-xmas-tree`, `topper-camera`, `topper-polaroid`, `topper-dinos`, `topper-beanies`, `topper-gamecube`, `topper-haystack`, `topper-chrysler`, `topper-tillamook`, `topper-pizza`, `topper-monk-cup`, `topper-sardines`, `topper-newyear`, `topper-slaughterhouse`, `topper-2-lavender|ocean|slime|sunset`
+- `room/posters/` (3:4) — `poster-mario-kart`, `poster-right-1`, `poster-baby-goats`, `poster-christmas`, `poster-mario-bros`, `poster-sonic`, `poster-mario-party`, `poster-waluigi`, `poster-waluigi-time`, `poster-dk-jamboree`, `poster-jurassic-park`, `poster-jurassic-amber`, `poster-487`, `poster-twilight`, `poster-new-moon`, `poster-eclipse`, `poster-breaking-dawn`, `poster-noah-kahn`, `poster-red-rocks`, `poster-alani`, `poster-haystack`, `poster-chapman`, `poster-chrysler`, `poster-nyc-brooklyn`, `poster-nyc-lindustrie`, `poster-tillamook`, `poster-tillamook-scoop`, `poster-wallace-gromit`, `poster-vetter`, `poster-bcn-sagrada`, `poster-bcn-guell`, `poster-bcn-gothic`, `poster-svq-alcazar`, `poster-svq-flamenco`, `poster-svq-cathedral`, `poster-svq-betis`, `poster-porto-douro`, `poster-porto-bridges`, `poster-lisbon-nata`, `poster-lisbon-tram`, `poster-sardines`, `poster-monk-sleepy`, `poster-monk-roast`, `poster-newyear`, `poster-mt-bachelor`, `poster-sb-flowers`, `poster-sb-balloon`, `poster-sb-frycook`, `poster-sb-imagination`, `poster-sb-jellyfish`, `poster-bb-employee`, `poster-bb-weenie`, `poster-bb-spitoon`, `poster-bb-pineapple`, `poster-bb-goofy`, `poster-sb-patrick`, `poster-slaughterhouse`
+- `room/toppers/` (1:1, transparent) — `topper-1`, `topper-2`, `topper-xmas-tree`, `topper-camera`, `topper-polaroid`, `topper-dinos`, `topper-beanies`, `topper-gamecube`, `topper-haystack`, `topper-chrysler`, `topper-tillamook`, `topper-pizza`, `topper-monk-cup`, `topper-sardines`, `topper-newyear`, `topper-slaughterhouse`, `topper-waluigi`, `topper-shy-guy`, `topper-mario-kart`, `topper-banana`, `topper-snowglobe-26`, `topper-2-lavender|ocean|slime|sunset`
 - `room/cans/` (1:2) — `alani-witches-brew`, `alani-shaved-ice`, `alani-pink-slush`
-- `room/hangers/` (1:1; the Vetter pennant is shown wider) — `hang-clock`, `hang-berry-neon`, `hang-hoop`, `hang-record`, `hang-wahh-neon`, `hang-vetter`, `hang-cheese-neon`, `hang-disco`, `hang-newyear`
+- `room/hangers/` (1:1; the Vetter pennant is shown wider) — `hang-clock`, `hang-berry-neon`, `hang-hoop`, `hang-record`, `hang-wahh-neon`, `hang-vetter`, `hang-cheese-neon`, `hang-disco`, `hang-newyear` (the Christmas countdown hanger, `hang-xmas-countdown-26`, has no drop-in slot: its number is live, so it is always drawn in code)
 - `room/wallpapers/` (3:4, fills the screen) — `wp-lavender`, `wp-sage`, `wp-strawberry`, `wp-wood`, `wp-mario`, `wp-cannon-beach`, `wp-red-rocks`, `wp-cheddar`, `wp-twilight`, `wp-candy-cane`, `wp-waluigi`, `wp-newyear`, `wp-flowers`, `wp-bamboo`
 - `room/string/` (4:5) — `photo-1` … `photo-6` (Cozy Strings), `wah-1` … `wah-8` (Waluigi's Decor)
 - `games/<id>/` — `spine` (4:1), `tv-preview` (16:10) for every tape
@@ -62,8 +65,8 @@ src/
 │   │               VhsShelf · WallDecor (posters, toppers, hanger, strings) · TopperEffects
 │   │               DecorPanel · DecorCard · BottomDock · StatsSheet · ShareCardSheet · ReceiptCard
 │   │               SeedSheet · DailyHubSheet · TrophiesSheet · SettingsSheet · LetterSheet · PostItNote
-│   ├── fallbacks/  Emblem · shapes · CardBackArt · RoomArt · PostersArt · PostersMore · PostersTravel · PostersVariants · PostersSponge
-│   │               ToppersArt · ToppersMore · ToppersTreats · HangersArt · Wallpapers · DecorThumbs
+│   ├── fallbacks/  Emblem · shapes · CardBackArt · RoomArt · PostersArt · PostersMore · PostersTravel · PostersVariants · PostersSponge · PostersKart
+│   │               ToppersArt · ToppersMore · ToppersTreats · ToppersMario · ToppersHoliday · HangersArt · HangersHoliday · Wallpapers · DecorThumbs
 │   │               GameMotif · ShelfArt
 │   └── ui/         Icon · Sheet · Toast · Confetti · RunBars · Controls · SecretTime · ProgressBar
 └── games/

@@ -13,6 +13,9 @@ import { SleepyMonkPoster, MonkRoastPoster, TillamookScoopPoster, WaluigiTimePos
 import { SkyFlowersPoster, BalloonDayPoster, FryCookPoster, ImaginationPoster, JellyfishPoster, EmployeePoster, WeeniePoster, SpitoonPoster, PineapplePoster, GoofyGooberPoster, PatrickPoster } from './PostersSponge';
 import { PizzaBoxTopper, MonkCupTopper, SardinesTopper, NewYearTopper, SlaughterhouseTopper } from './ToppersTreats';
 import { BeaniesTopper, CameraTopper, DinosTopper, GameCubeTopper, XmasTreeTopper } from './ToppersArt';
+import { MarioKartPoster } from './PostersKart';
+import { WaluigiTopper, ShyGuyTopper, MarioKartTopper, BananaTopper } from './ToppersMario';
+import { SnowGlobeTopper } from './ToppersHoliday';
 import { BabyGoatsPoster, ChristmasPoster, DkJamboreePoster, JurassicParkPoster, MarioBrosPoster, MarioPartyPoster, Poster487, SonicPoster, WaluigiPoster } from './PostersArt';
 
 export { StringPhotoArt, WallStringArt } from './DecorThumbs';
@@ -95,6 +98,8 @@ export function PosterArt({ id }: { id: PosterId }) {
       return <TillamookScoopPoster />;
     case 'poster-waluigi-time':
       return <WaluigiTimePoster />;
+    case 'poster-mario-kart':
+      return <MarioKartPoster />;
     case 'poster-jurassic-amber':
       return <JurassicAmberPoster u={u} />;
     case 'poster-new-moon':
@@ -249,6 +254,16 @@ export function TopperArt({ id, lava = 'pink' }: { id: TopperArtId; lava?: LavaI
       return <NewYearTopper />;
     case 'topper-slaughterhouse':
       return <SlaughterhouseTopper />;
+    case 'topper-waluigi':
+      return <WaluigiTopper />;
+    case 'topper-shy-guy':
+      return <ShyGuyTopper />;
+    case 'topper-mario-kart':
+      return <MarioKartTopper />;
+    case 'topper-banana':
+      return <BananaTopper />;
+    case 'topper-snowglobe-26':
+      return <SnowGlobeTopper u={u} />;
     case 'topper-2':
       return <LavaLamp u={u} color={lava} />;
     case 'topper-1':

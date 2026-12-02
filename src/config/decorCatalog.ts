@@ -101,10 +101,11 @@ const items = <Id extends string>(ids: readonly Id[], names: Record<Id, string>)
 export const POSTERS = items<PosterId>(POSTER_IDS, {
   'poster-right-1': 'Strawberry Wave',
   'poster-baby-goats': 'Baby Goats',
-  'poster-christmas': 'Merry & Bright',
+  'poster-christmas': "Merry & Bright '26",
   'poster-mario-bros': 'Mario Bros. Pixel',
   'poster-sonic': 'Sonic Pinball',
   'poster-mario-party': 'Mario Party',
+  'poster-mario-kart': 'Mario Kart',
   'poster-waluigi': 'Classic',
   'poster-waluigi-time': 'Waluigi Time',
   'poster-dk-jamboree': 'DK Jamboree',
@@ -201,7 +202,7 @@ export const TOPPERS = items<TopperId>(TOPPER_IDS, {
   'topper-cans': 'Alani Nu Cans',
   'topper-1': 'Bunny-Ear Antenna',
   'topper-2': 'Lava Lamp',
-  'topper-xmas-tree': 'Charlie Brown Tree',
+  'topper-xmas-tree': "Charlie Brown Tree '26",
   'topper-camera': 'Film Camera',
   'topper-polaroid': 'Polaroid Camera',
   'topper-dinos': 'Dino Figurines',
@@ -213,8 +214,13 @@ export const TOPPERS = items<TopperId>(TOPPER_IDS, {
   'topper-pizza': "L'Industrie Pizza Box",
   'topper-monk-cup': 'Sleepy Monk Cup',
   'topper-sardines': 'Tin of Sardines',
-  'topper-newyear': 'Midnight Toast',
+  'topper-newyear': "Midnight Toast '27",
   'topper-slaughterhouse': 'Slaughterhouse-Five Book',
+  'topper-waluigi': 'Waluigi Figure',
+  'topper-shy-guy': 'Shy Guy Figure',
+  'topper-mario-kart': 'Kart Racer',
+  'topper-banana': 'Banana Peel',
+  'topper-snowglobe-26': "Snow Globe '26",
 });
 
 export const ALANI_FLAVORS: (DecorItem<AlaniId> & { body: string; band: string; flavor: string })[] = [
@@ -234,9 +240,9 @@ export const LAVA_COLORS: (DecorItem<LavaId> & { glass: [string, string]; wax: [
 export const WALL_STRINGS = items<WallStringId>(WALL_STRING_IDS, {
   photos: 'Cozy Strings',
   waluigi: "Waluigi's Decor",
-  holiday: 'Christmas Bulbs',
+  holiday: "Christmas Bulbs '26",
   snowflakes: 'Snowflakes',
-  stockings: 'Hung Stockings',
+  stockings: "Hung Stockings '26",
   none: 'Bare Wall',
 });
 
@@ -250,9 +256,9 @@ export const WALLPAPERS = items<WallpaperId>(WALLPAPER_IDS, {
   'wp-red-rocks': 'Red Rocks Dusk',
   'wp-cheddar': 'Cheddar Wheel',
   'wp-twilight': 'Douglas Fir under Northern Lights',
-  'wp-candy-cane': 'Candy Cane Wrap',
+  'wp-candy-cane': "Candy Cane Wrap '26",
   'wp-waluigi': 'Waluigi Zigzag',
-  'wp-newyear': 'Midnight Fireworks',
+  'wp-newyear': "Midnight Fireworks '27",
   'wp-flowers': 'Sky Flowers',
   'wp-bamboo': 'Tiki Bamboo',
 });
@@ -267,6 +273,7 @@ export const HANGERS = items<HangerId>(HANGER_IDS, {
   'hang-cheese-neon': 'Neon Cheese',
   'hang-disco': 'Disco Ball',
   'hang-newyear': 'Neon 2027',
+  'hang-xmas-countdown-26': "Christmas Countdown '26",
 });
 
 export type DecorId = PosterId | TopperId | AlaniId | Exclude<WallStringId, 'none'> | WallpaperId | HangerId;

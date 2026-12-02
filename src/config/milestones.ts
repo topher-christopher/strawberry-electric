@@ -160,6 +160,8 @@ const COUCH = group('couch', [
   ...counted((p) => p.latePlays, 'late games', [['midnight-snack', 'Midnight Snack', '🍔', 250, 'Play 250 games between midnight and 4am', 'poster-sb-patrick']]),
   ...counted(days, 'days', [['flower-power', 'Flower Power', '🌺', 75, 'Play on 75 different days', 'wp-flowers']]),
   ...counted(days, 'days', [['stick-season', 'Stick Season', '🍂', 150, 'Play on 150 different days', 'poster-noah-kahn']]),
+  ...counted(days, 'days', [['rainbow-road', 'Rainbow Road', '🌈', 180, 'Play on 180 different days', 'poster-mario-kart']]),
+  ...counted(plays, 'games', [['flower-cup', 'Flower Cup', '🌼', 3000, 'Play 3,000 games', 'topper-waluigi']]),
   ...counted(plays, 'games', [
     ['couch-legend', 'Couch Legend', '🛋️', 2000, 'Play 2,000 games', 'poster-jurassic-amber'],
     ['syndication', 'In Syndication', '📡', 4000, 'Play 4,000 games'],
@@ -180,6 +182,7 @@ const WINS = group('wins', [
   ...counted((p) => p.quickWins, 'fast wins', [['gotta-go-fast', 'Gotta Go Fast', '💨', 250, `Win 250 games in under ${QUICK_WIN_SECONDS / 60} minutes each`, 'poster-sonic']]),
   ...counted((p) => p.noUndoWins, 'wins', [['no-rewinds', 'No Rewinds', '⏮️', 300, 'Win 300 games without touching Undo', 'waluigi']]),
   ...counted((p) => p.gamesWon, 'tapes', [['warp-zone', 'Warp Zone', '🍄', ALL, `Win on all ${ALL} tapes`, 'wp-mario']], { cap: ALL, times: everyTape((g) => g.wins), needs: { verb: 'Win on', missing: tapesLacking((g) => g.wins) } }),
+  ...counted(wins, 'wins', [['mushroom-cup', 'Mushroom Cup', '🍄', 1000, 'Win 1,000 games', 'topper-shy-guy']]),
   ...counted(wins, 'wins', [['tiki-time', 'Tiki Time', '🎍', 400, 'Win 400 games', 'wp-bamboo']]),
   ...counted(wins, 'wins', [['hall-of-fame', 'Hall of Fame', '🌟', 5000, 'Win 5,000 games']]),
 ]);
@@ -205,6 +208,7 @@ const DAILY = group('daily', [
     ['tape-archivist', 'Tape Archivist', '🗽', 900, 'Finish 900 Daily Tapes', 'poster-chrysler', 'topper-chrysler'],
     ['daily-1000', 'The Daily Two Thousand', '💎', 2000, 'Finish 2,000 Daily Tapes'],
   ]),
+  ...counted(dailies, 'Daily Tapes', [['star-cup', 'Star Cup', '⭐', 600, 'Finish 600 Daily Tapes', 'topper-mario-kart']]),
   ...counted(sweeps, '9/9 days', [
     ['perfect-day', 'Perfect Day', '🌈', 5, `Finish all ${ALL} Daily Tapes on 5 days`, 'alani-shaved-ice'],
     ['paws-up', 'Paws Up', '🐾', 15, `Finish all ${ALL} Daily Tapes on 15 days`, 'poster-chapman'],
@@ -230,6 +234,7 @@ const SKILL = group('skill', [
     ['chart-topper', 'Chart Topper', '📊', 250, 'Beat your own high score 250 times', 'poster-mario-bros'],
     ['unbeatable', 'Unbeatable', '👑', 600, 'Beat your own high score 600 times'],
   ]),
+  ...counted(records, 'records', [['special-cup', 'Special Cup', '🏁', 400, 'Beat your own high score 400 times', 'topper-banana']]),
   ...counted(solo, 'no-hint wins', [
     ['figured-it-out', 'Figured It Out', '🧠', 1, 'Win without a single hint'],
     ['no-peeking', 'No Peeking', '🙈', 300, 'Win 300 games with no hints', 'poster-waluigi'],
@@ -248,11 +253,19 @@ const seasonal = (season: SeasonId, pick: (s: SeasonProgress) => number, unit: s
 const xmas = (pick: (s: SeasonProgress) => number, unit: string, row: Row, extra?: Partial<Draft>) => seasonal('xmas-2026', pick, unit, row, extra);
 const newYear = (pick: (s: SeasonProgress) => number, unit: string, row: Row, extra?: Partial<Draft>) => seasonal('newyear-2027', pick, unit, row, extra);
 
+/*
+ * Holiday decor ids end in the pack's two-digit year (`-26`) and names carry it (`Snow Globe '26`),
+ * so next year's Christmas can add its own. A later pack (e.g. a Fourth of July with "Bad Day to Be a
+ * Hot Dog" designs, held back until closer to the date) is sketched in `seasons.ts`.
+ */
 const HOLIDAY = group('holiday', [
   ...xmas((s) => s.days, 'days', ['deck-the-walls', 'Deck the Walls', '🎄', 3, 'Play on 3 days this season', 'poster-christmas'], { repeat: 10 }),
   ...xmas((s) => s.dailies, 'Daily Tapes', ['little-tree', 'A Little Love', '🌲', 10, 'Finish 10 Daily Tapes this season', 'topper-xmas-tree']),
   ...xmas((s) => s.days, 'days', ['all-is-bright', 'All Is Bright', '💡', 10, 'Play on 10 days this season', 'holiday']),
   ...xmas((s) => s.wins, 'wins', ['stockings-hung', 'Hung with Care', '🧦', 20, 'Win 20 games this season', 'stockings']),
+  // The countdown is the easiest Christmas piece: she should have it for the whole run-up.
+  ...xmas((s) => s.plays, 'games', ['counting-down', 'Counting Down', '🗓️', 1, 'Play a game this season', 'hang-xmas-countdown-26']),
+  ...xmas((s) => s.wins, 'wins', ['snow-day', 'Snow Day', '☃️', 50, 'Win 50 games this season', 'topper-snowglobe-26']),
   ...xmas((s) => s.wins, 'wins', ['wrapped-up', 'Wrapped Up', '🎁', 40, 'Win 40 games this season', 'wp-candy-cane']),
   ...newYear((s) => s.plays, 'games', ['ring-it-in', 'Ring It In', '🎉', 1, 'Play a game this season', 'poster-newyear'], { repeat: 25 }),
   ...newYear((s) => s.dailyStarts, 'Daily Tapes', ['first-toast', 'First Toast', '🥂', 1, 'Play a Daily Tape this season', 'topper-newyear']),

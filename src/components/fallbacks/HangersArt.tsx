@@ -6,6 +6,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import type { HangerId } from '@/config/artManifest';
+import { XmasCountdownHanger } from './HangersHoliday';
 import { BERRY_BODY, BERRY_LEAVES, BERRY_STEM, BOLT } from './Emblem';
 
 const full = { width: '100%', height: '100%', display: 'block', overflow: 'visible' } as const;
@@ -265,5 +266,7 @@ export function HangerArt({ id, play = 0 }: { id: HangerId; play?: number }) {
       return <DiscoBall play={play} />;
     case 'hang-newyear':
       return <NewYearNeon />;
+    case 'hang-xmas-countdown-26':
+      return <XmasCountdownHanger />;
   }
 }

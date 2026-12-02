@@ -47,6 +47,8 @@ export function DecorThumb({ id }: { id: DecorId }) {
     );
   }
   const key = id as (typeof HANGERS)[number]['id'];
+  // The Christmas countdown shows a live number, so it is always drawn in code.
+  if (key === 'hang-xmas-countdown-26') return <div className="h-full" style={{ aspectRatio: '1 / 1' }}><HangerArt id={key} /></div>;
   return <ArtSlot art={artManifest.room.hangers[key]} fallback={<HangerArt id={key} />} badge={false} fit="contain" className="h-full" />;
 }
 

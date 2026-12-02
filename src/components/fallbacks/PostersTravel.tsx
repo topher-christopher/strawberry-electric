@@ -394,7 +394,8 @@ export function TramPoster({ u }: { u: string }) {
         <circle cx="40" cy="124" r="6" fill="#2b2233" />
         <circle cx="80" cy="124" r="6" fill="#2b2233" />
       </g>
-      <Titles city="LISBOA" sight="Eléctrico 28" band="#a8321e" ink="#ffe27a" accent="#fff4de" />
+      {/* "À nossa!" is the Portuguese cheers (to us!) */}
+      <Titles city="LISBOA" sight="À nossa!" band="#a8321e" ink="#ffe27a" accent="#fff4de" />
     </Poster>
   );
 }

@@ -9,7 +9,7 @@ import type { PhotoStringId } from '@/components/fallbacks/DecorThumbs';
 import { Icon } from '@/components/ui/Icon';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
-import { STILL_TOPPERS, TopperEffect } from './TopperEffects';
+import { CountdownCheer, STILL_TOPPERS, TopperEffect } from './TopperEffects';
 
 interface SlotProps {
   decorating: boolean;
@@ -171,13 +171,19 @@ export function WallHanger({ id, size, lit, decorating, active, label, onTap }: 
     >
       {id ? (
         <div key={flicker} className={cx('h-full w-full', neon && flicker > 0 && 'neon-flicker', neon && !lit && 'saturate-[0.9]')}>
-          <ArtSlot art={artManifest.room.hangers[id]} fallback={<HangerArt id={id} play={play} />} fit="contain" className="!overflow-visible h-full w-full" badgePosition="bl" />
+          {id === 'hang-xmas-countdown-26' ? (
+            // Its number is live, so it is always drawn in code.
+            <HangerArt id={id} play={play} />
+          ) : (
+            <ArtSlot art={artManifest.room.hangers[id]} fallback={<HangerArt id={id} play={play} />} fit="contain" className="!overflow-visible h-full w-full" badgePosition="bl" />
+          )}
         </div>
       ) : (
         <div className="grid h-full w-full place-items-center rounded-full border-2 border-dashed border-room-ink/40 bg-room-panel/35 text-room-ink/70">
           <Icon name="plus" size={Math.max(14, size * 0.24)} />
         </div>
       )}
+      {!decorating && play > 0 && id === 'hang-xmas-countdown-26' && <CountdownCheer key={play} />}
       {decorating && <DecorHint active={active} label={label} />}
     </button>
   );

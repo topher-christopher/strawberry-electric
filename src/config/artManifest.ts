@@ -49,6 +49,7 @@ export const POSTER_IDS = [
   'poster-mario-bros',
   'poster-sonic',
   'poster-mario-party',
+  'poster-mario-kart',
   'poster-waluigi',
   'poster-waluigi-time',
   'poster-dk-jamboree',
@@ -105,10 +106,11 @@ export type PosterId = (typeof POSTER_IDS)[number];
 const POSTER_LABELS: Record<PosterId, string> = {
   'poster-right-1': 'Wall poster — Strawberry Wave',
   'poster-baby-goats': 'Wall poster — baby goats',
-  'poster-christmas': 'Wall poster — Christmas (Merry & Bright)',
+  'poster-christmas': "Wall poster — Christmas '26 (Merry & Bright)",
   'poster-mario-bros': 'Wall poster — Mario Bros. pixel art',
   'poster-sonic': 'Wall poster — Sonic Pinball',
   'poster-mario-party': 'Wall poster — Mario Party',
+  'poster-mario-kart': 'Wall poster — Mario Kart, Shy Guy and Waluigi racing on Rainbow Road',
   'poster-waluigi': 'Wall poster — Waluigi',
   'poster-waluigi-time': 'Wall poster — Waluigi Time',
   'poster-dk-jamboree': 'Wall poster — Donkey Kong Jamboree',
@@ -189,16 +191,23 @@ export const TOPPER_IDS = [
   'topper-sardines',
   'topper-newyear',
   'topper-slaughterhouse',
+  'topper-waluigi',
+  'topper-shy-guy',
+  'topper-mario-kart',
+  'topper-banana',
+  'topper-snowglobe-26',
 ] as const;
 export type TopperId = (typeof TOPPER_IDS)[number];
 
-/** `topper-cans` has no art slot of its own: it is built from the Alani can slots. */
+/**
+ * `topper-cans` has no art slot of its own (it is built from the Alani can slots).
+ */
 export type TopperArtId = Exclude<TopperId, 'topper-cans'>;
 
 const TOPPER_LABELS: Record<TopperArtId, string> = {
   'topper-1': 'TV topper — bunny-ear antenna',
   'topper-2': 'TV topper — lava lamp (Strawberry Pink)',
-  'topper-xmas-tree': 'TV topper — little Charlie Brown Christmas tree (one red ornament, blue blanket)',
+  'topper-xmas-tree': "TV topper — Christmas '26: little Charlie Brown Christmas tree (one red ornament, blue blanket)",
   'topper-camera': 'TV topper — retro film camera + stacked 35mm film rolls',
   'topper-polaroid': 'TV topper — Polaroid instant camera',
   'topper-dinos': 'TV topper — stack of dinosaur figurine toys',
@@ -210,8 +219,13 @@ const TOPPER_LABELS: Record<TopperArtId, string> = {
   'topper-pizza': "TV topper — L'Industrie pizza box",
   'topper-monk-cup': 'TV topper — Sleepy Monk coffee cup',
   'topper-sardines': 'TV topper — tin of sardines',
-  'topper-newyear': 'TV topper — New Year 2027 toast',
+  'topper-newyear': "TV topper — New Year '27 toast",
   'topper-slaughterhouse': 'TV topper — Slaughterhouse-Five, lying flat with the spine showing',
+  'topper-waluigi': 'TV topper — little Waluigi figure, arms out',
+  'topper-shy-guy': 'TV topper — little Shy Guy figure',
+  'topper-mario-kart': 'TV topper — red go-kart with a driver (it tosses a banana peel when tapped)',
+  'topper-banana': 'TV topper — smiling banana peel with eyes',
+  'topper-snowglobe-26': "TV topper — Christmas '26 snow globe (little cabin and pines inside)",
 };
 
 /** Lava lamp colors (all unlock together). */
@@ -236,10 +250,13 @@ export const WALLPAPER_IDS = [
 ] as const;
 export type WallpaperId = (typeof WALLPAPER_IDS)[number];
 
-export const HANGER_IDS = ['hang-clock', 'hang-berry-neon', 'hang-hoop', 'hang-record', 'hang-wahh-neon', 'hang-vetter', 'hang-cheese-neon', 'hang-disco', 'hang-newyear'] as const;
+export const HANGER_IDS = ['hang-clock', 'hang-berry-neon', 'hang-hoop', 'hang-record', 'hang-wahh-neon', 'hang-vetter', 'hang-cheese-neon', 'hang-disco', 'hang-newyear', 'hang-xmas-countdown-26'] as const;
 export type HangerId = (typeof HANGER_IDS)[number];
 
-const HANGER_LABELS: Record<HangerId, string> = {
+/** `hang-xmas-countdown-26` has no art slot: its number is live (days until Christmas), so it is always drawn in code. */
+export type HangerArtId = Exclude<HangerId, 'hang-xmas-countdown-26'>;
+
+const HANGER_LABELS: Record<HangerArtId, string> = {
   'hang-clock': 'Wall hanger — clock',
   'hang-berry-neon': 'Wall hanger — strawberry + bolt neon sign',
   'hang-hoop': 'Wall hanger — mini basketball hoop',
@@ -287,8 +304,8 @@ const wallpapers = Object.fromEntries(
 ) as Record<WallpaperId, ArtEntry>;
 
 const hangers = Object.fromEntries(
-  HANGER_IDS.map((id) => [id, art('Room · Wall Hangers', `room.hangers.${id}`, `${ROOM}/hangers/${id}.png`, '1:1', HANGER_LABELS[id])]),
-) as Record<HangerId, ArtEntry>;
+  HANGER_IDS.filter((id): id is HangerArtId => id !== 'hang-xmas-countdown-26').map((id) => [id, art('Room · Wall Hangers', `room.hangers.${id}`, `${ROOM}/hangers/${id}.png`, '1:1', HANGER_LABELS[id])]),
+) as Record<HangerArtId, ArtEntry>;
 
 /* ------------------------------------------------------------------ */
 /* Mini-games                                                          */
