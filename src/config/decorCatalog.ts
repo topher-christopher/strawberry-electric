@@ -307,21 +307,20 @@ export function slotMilestone(slot: DecorSlot): Milestone | undefined {
   return MILESTONES.find((m) => m.slots?.includes(slot));
 }
 
-export function isSlotOpen(slot: DecorSlot, p: ProgressSummary, unlockAll: boolean): boolean {
+export function isSlotOpen(slot: DecorSlot, p: ProgressSummary): boolean {
   const m = slotMilestone(slot);
-  return unlockAll || !m || milestoneDone(m, p);
+  return !m || milestoneDone(m, p);
 }
 
-export function isOwned(id: DecorId | 'none', p: ProgressSummary, unlockAll: boolean): boolean {
-  if (unlockAll || id === 'none') return true;
-  if (id === 'topper-cans') return ALANI_FLAVORS.some((f) => isOwned(f.id, p, false));
+export function isOwned(id: DecorId | 'none', p: ProgressSummary): boolean {
+  if (id === 'none') return true;
+  if (id === 'topper-cans') return ALANI_FLAVORS.some((f) => isOwned(f.id, p));
   const m = milestoneFor(id);
   return m ? milestoneDone(m, p) : false;
 }
 
 /** How many of a poster can hang at once: one per time its milestone was earned. */
-export function posterCopies(id: PosterId, p: ProgressSummary, unlockAll: boolean): number {
-  if (unlockAll) return POSTER_SLOTS.length;
+export function posterCopies(id: PosterId, p: ProgressSummary): number {
   const m = milestoneFor(id);
   return m ? Math.min(POSTER_SLOTS.length, timesEarned(m, p)) : 0;
 }
@@ -349,8 +348,8 @@ export function nextCopy(id: PosterId, p: ProgressSummary): NextCopy | null {
 }
 
 /** Flavors the can topper shows: the chosen ones you own (or everything owned if none of them are). */
-export function shownFlavors(decor: DecorState, p: ProgressSummary, unlockAll: boolean): AlaniId[] {
-  const owned = ALANI_IDS.filter((f) => isOwned(f, p, unlockAll));
+export function shownFlavors(decor: DecorState, p: ProgressSummary): AlaniId[] {
+  const owned = ALANI_IDS.filter((f) => isOwned(f, p));
   const picked = owned.filter((f) => decor.alaniFlavors.includes(f));
   return picked.length ? picked : owned;
 }
@@ -359,24 +358,24 @@ export function shownFlavors(decor: DecorState, p: ProgressSummary, unlockAll: b
  * What is actually on show: locked spots and locked items are left out, and a
  * poster only appears as many times as copies have been earned.
  */
-export function visibleDecor(decor: DecorState, p: ProgressSummary, unlockAll: boolean): DecorState {
-  const open = (slot: DecorSlot) => isSlotOpen(slot, p, unlockAll);
+export function visibleDecor(decor: DecorState, p: ProgressSummary): DecorState {
+  const open = (slot: DecorSlot) => isSlotOpen(slot, p);
   const out: DecorState = { ...decor };
   const used = new Map<PosterId, number>();
   for (const slot of POSTER_SLOTS) {
     const id = decor[slot];
     const count = id ? (used.get(id) ?? 0) : 0;
-    if (id && open(slot) && count < posterCopies(id, p, unlockAll)) used.set(id, count + 1);
+    if (id && open(slot) && count < posterCopies(id, p)) used.set(id, count + 1);
     else out[slot] = null;
   }
   for (const slot of TOPPER_SLOTS) {
     const id = decor[slot];
-    if (!id || !open(slot) || !isOwned(id, p, unlockAll)) out[slot] = null;
+    if (!id || !open(slot) || !isOwned(id, p)) out[slot] = null;
   }
-  if (!open('wallString') || !isOwned(decor.wallString, p, unlockAll)) out.wallString = 'none';
-  if (!decor.wallpaper || !open('wallpaper') || !isOwned(decor.wallpaper, p, unlockAll)) out.wallpaper = null;
-  if (!decor.hanger || !open('hanger') || !isOwned(decor.hanger, p, unlockAll)) out.hanger = null;
-  out.alaniFlavors = shownFlavors(decor, p, unlockAll);
+  if (!open('wallString') || !isOwned(decor.wallString, p)) out.wallString = 'none';
+  if (!decor.wallpaper || !open('wallpaper') || !isOwned(decor.wallpaper, p)) out.wallpaper = null;
+  if (!decor.hanger || !open('hanger') || !isOwned(decor.hanger, p)) out.hanger = null;
+  out.alaniFlavors = shownFlavors(decor, p);
   return out;
 }
 

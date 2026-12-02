@@ -81,7 +81,6 @@ export function LivingRoom() {
   const wide = useMediaQuery(TABLET_LANDSCAPE);
 
   const lighting = useArcadeStore((s) => s.settings.lighting);
-  const unlockAll = useArcadeStore((s) => s.settings.unlockAllDecor);
   const decor = useArcadeStore((s) => s.decor);
   const selectedId = useArcadeStore((s) => s.selectedGameId);
   const seenUnlocks = useArcadeStore((s) => s.seenUnlocks);
@@ -95,10 +94,9 @@ export function LivingRoom() {
 
   // Celebrate decor and room spots unlocked since the last visit.
   useEffect(() => {
-    if (unlockAll) return;
     const fresh = [
       ...SPOT_UPGRADES.filter((m) => milestoneDone(m, progress)).map((m) => ({ id: m.id, name: `${m.name} spot` })),
-      ...allCollectibles().filter((i) => isOwned(i.id, progress, false)),
+      ...allCollectibles().filter((i) => isOwned(i.id, progress)),
     ].filter((i) => !seenUnlocks.includes(i.id));
     if (fresh.length === 0) return;
     const t = window.setTimeout(() => {
@@ -108,7 +106,7 @@ export function LivingRoom() {
       markUnlocksSeen(fresh.map((i) => i.id));
     }, 500);
     return () => window.clearTimeout(t);
-  }, [progress, unlockAll, seenUnlocks, markUnlocksSeen]);
+  }, [progress, seenUnlocks, markUnlocksSeen]);
 
   const decorating = tab === 'decorate';
 
@@ -204,7 +202,7 @@ export function LivingRoom() {
   // ── Decor ───────────────────────────────────────────────────────
   // Spots open as room upgrades are earned; only unlocked items are shown.
   // Something being previewed from the Decorate grid is drawn over what's equipped.
-  const equipped = visibleDecor(decor, progress, unlockAll);
+  const equipped = visibleDecor(decor, progress);
   const trying = decorating ? preview : null;
   const shown = trying ? { ...equipped, [trying.slot]: trying.id } : equipped;
   const pickSlot = (slot: DecorSlot) => {
@@ -213,7 +211,7 @@ export function LivingRoom() {
   };
   const slotProps = (slot: DecorSlot) => ({ decorating, active: decorating && decorTab === slot, label: SLOT_LABELS[slot], onTap: () => pickSlot(slot) });
   /** An open spot takes up room when something is in it, or while decorating. */
-  const uses = (slot: DecorSlot, value: unknown) => trying?.slot === slot || (isSlotOpen(slot, progress, unlockAll) && (Boolean(value) || decorating));
+  const uses = (slot: DecorSlot, value: unknown) => trying?.slot === slot || (isSlotOpen(slot, progress) && (Boolean(value) || decorating));
   const showLeft = uses('posterLeft', shown.posterLeft);
   const showRight = uses('posterRight', shown.posterRight);
   const showLeft2 = uses('posterLeft2', shown.posterLeft2);

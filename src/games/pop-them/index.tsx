@@ -3,13 +3,16 @@ import { MiniGameShell } from '@/components/MiniGameShell';
 import { useGameDark } from '@/components/shell/theme';
 import { ArtSlot } from '@/components/ArtSlot';
 import { artManifest } from '@/config/artManifest';
+import { RevealArt } from '@/games/shared/RevealArt';
 import { useGameSession } from '@/games/useGameSession';
 import { useElementSize } from '@/hooks/useElementSize';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
-import { largestGroup, popEngine, popGroup, popPoints, remainingTiles, type PopTile } from './engine';
+import { largestGroup, popEngine, popGroup, popPoints, tilesToGo, type PopBackground, type PopTile } from './engine';
 
 const stamps = artManifest.games['pop-them'].stamps;
+const reveals = artManifest.games['arrow-tap-away'].reveals;
+const SKETCH: Record<Exclude<PopBackground, 'plain' | 'random'>, number> = { tv: 0, couch: 1, berry: 2 };
 const KIND_NAMES = ['black star', 'white ring', 'grey bolt', 'striped heart'];
 
 const TILE_BG: CSSProperties[] = [
@@ -52,6 +55,8 @@ export default function PopThem() {
   const [floater, setFloater] = useState<{ key: number; text: string; x: number; y: number } | null>(null);
   const [hint, setHint] = useState<Set<number> | null>(null);
   const [nudge, setNudge] = useState<{ id: number; n: number } | null>(null);
+  /** Tiles with an id at or above this just dropped in from the top (refill modes). */
+  const [freshFrom, setFreshFrom] = useState<number | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => setHint(null), [state]);
@@ -82,6 +87,7 @@ export default function PopThem() {
     const p = pos(c, r);
     setFloater({ key: Date.now(), text: `+${popPoints(res.popped.length)}`, x: p.x + cell / 2, y: p.y });
     feedback(res.popped.length >= 8 ? 'clear' : 'pop');
+    setFreshFrom(res.next.nextId > state.nextId ? state.nextId : null);
     session.apply(res.next);
   };
 
@@ -94,19 +100,26 @@ export default function PopThem() {
     }
   };
 
-  const left = remainingTiles(state);
+  const left = tilesToGo(state);
+  const reserve = state.queue.length;
+  const bg = session.options.background;
+  const sketch = bg === 'plain' ? null : bg === 'random' ? state.reveal : SKETCH[bg];
+  const sketchArt = sketch === null ? null : <ArtSlot art={reveals[sketch]} fallback={<RevealArt index={sketch} />} fill />;
 
   return (
-    <MiniGameShell session={session} onHint={onHint}>
+    <MiniGameShell session={session} onHint={onHint} victoryArt={sketch === null ? undefined : <ArtSlot art={reveals[sketch]} fallback={<RevealArt index={sketch} />} />}>
       {/* Dark Mode: the monochrome sheet simply inverts (black ink on white → light ink on charcoal). */}
       <div ref={boardRef} className="relative h-full w-full overflow-hidden transition-[filter] duration-300" style={dark ? { filter: 'invert(0.9) hue-rotate(180deg)' } : undefined}>
         {board.width > 0 && (
           <>
             <div className="absolute flex items-center justify-between font-display text-[11px] uppercase tracking-wider text-game-muted" style={{ left: ox, width: W, top: oy - 22 }}>
               <span>{left} left</span>
+              {state.mode !== 'classic' && <span>{reserve > 0 ? `↓ ${reserve} to drop` : 'last sheet!'}</span>}
               <span>Biggest ×{state.biggest}</span>
             </div>
-            <div className="absolute rounded-md bg-white shadow-[4px_4px_0_#111] ring-2 ring-[#111]" style={{ left: ox - 4, top: oy - 4, width: W + 8, height: H + 8 }} />
+            <div className="absolute overflow-hidden rounded-md bg-white shadow-[4px_4px_0_#111] ring-2 ring-[#111]" style={{ left: ox - 4, top: oy - 4, width: W + 8, height: H + 8 }}>
+              {sketchArt}
+            </div>
           </>
         )}
         {board.width > 0 &&
@@ -114,6 +127,7 @@ export default function PopThem() {
             col.map((t, r) => {
               const p = pos(c, r);
               const isNudge = nudge?.id === t.id;
+              const isFresh = freshFrom !== null && t.id >= freshFrom;
               return (
                 <button
                   key={t.id}
@@ -121,12 +135,15 @@ export default function PopThem() {
                   aria-label={KIND_NAMES[t.kind]}
                   onClick={() => tap(c, r)}
                   className="absolute left-0 top-0 p-[2px] transition-transform duration-[260ms] ease-[cubic-bezier(0.3,1.3,0.5,1)]"
-                  style={{ transform: `translate(${p.x}px, ${p.y}px)`, width: cell, height: cell }}
+                  style={{ transform: `translate(${p.x}px, ${p.y}px)`, width: cell, height: cell, ...(sketch === null ? null : { background: '#fff' }) }}
                 >
                   <span
                     key={isNudge ? `n${nudge?.n}` : 'n'}
                     className={cx('relative block h-full w-full overflow-hidden rounded-[6px]', isNudge && 'animate-shake', hint?.has(t.id) && 'animate-hint')}
-                    style={TILE_BG[t.kind]}
+                    style={{
+                      ...TILE_BG[t.kind],
+                      ...(isFresh ? ({ ['--drop' as string]: `${-(state.height - r) * cell}px`, animation: `tile-drop 0.42s cubic-bezier(0.3, 1.2, 0.5, 1) ${c * 18}ms both` } as CSSProperties) : null),
+                    }}
                   >
                     <span className="absolute inset-[16%]">
                       <ArtSlot art={stamps[t.kind]} fallback={<StampFallback kind={t.kind} />} badge={t.id < 4} fit="contain" className="h-full w-full" />

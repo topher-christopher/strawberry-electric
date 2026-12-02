@@ -10,6 +10,8 @@ export interface OptionDef {
   key: string;
   label: string;
   choices: { value: string; label: string }[];
+  /** Looks only: leaves the dealt board (and its seed) unchanged. */
+  cosmetic?: boolean;
 }
 
 export interface FinishContext<O extends GameOptions> {

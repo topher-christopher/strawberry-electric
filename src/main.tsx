@@ -14,6 +14,12 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>,
 );
 
+// iOS/iPadOS Safari ignores `user-scalable=no`; block its pinch gesture so a stray double-tap
+// never leaves the screen zoomed in. (Scrolling and ordinary taps are untouched.)
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+}
+
 // Offline support: precache the whole arcade after the first visit (production only).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {

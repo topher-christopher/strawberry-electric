@@ -94,6 +94,46 @@ export function playableSlots(state: TriPeaksState): number[] {
   return out;
 }
 
+/**
+ * The best card to play right now: the one that keeps the longest run of
+ * plays going before the player has to draw. Ties go to the card that
+ * is highest up a peak (clears toward the +500 bonuses). Null if nothing plays.
+ */
+export function bestPlay(state: TriPeaksState): number | null {
+  const first = playableSlots(state);
+  if (first.length === 0) return null;
+  const memo = new Map<string, number>();
+  // Longest chain from a board (bitmask of cleared slots) with `rank` showing on the waste.
+  const chain = (tableau: (Card | null)[], mask: number, rank: number): number => {
+    const key = `${mask}:${rank}`;
+    const hit = memo.get(key);
+    if (hit !== undefined) return hit;
+    let best = 0;
+    for (let i = 0; i < 28; i++) {
+      const card = tableau[i];
+      if (!card || !isExposed(tableau, i) || !isAdjacentRank(card.rank, rank)) continue;
+      const next = tableau.slice();
+      next[i] = null;
+      best = Math.max(best, 1 + chain(next, mask | (1 << i), card.rank));
+    }
+    memo.set(key, best);
+    return best;
+  };
+  let pick = first[0];
+  let pickLen = -1;
+  for (const slot of first) {
+    const next = state.tableau.slice();
+    const card = next[slot]!;
+    next[slot] = null;
+    const len = 1 + chain(next, 1 << slot, card.rank);
+    if (len > pickLen || (len === pickLen && slot < pick)) {
+      pick = slot;
+      pickLen = len;
+    }
+  }
+  return pick;
+}
+
 export function cardsLeft(state: TriPeaksState): number {
   return state.tableau.filter(Boolean).length;
 }

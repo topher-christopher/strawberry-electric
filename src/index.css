@@ -61,6 +61,14 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  /* No double-tap zoom anywhere (iPad Safari zooms on a quick second tap otherwise). */
+  html,
+  body,
+  #root,
+  #root * {
+    touch-action: manipulation;
+  }
+
   button,
   [role='button'] {
     touch-action: manipulation;
@@ -583,6 +591,13 @@
   0% { transform: scale(1); opacity: 1; }
   40% { transform: scale(1.18, 0.82); opacity: 1; }
   100% { transform: scale(0.1); opacity: 0; }
+}
+
+/* Pop Them!: new stamps drop in from above the sheet */
+@keyframes tile-drop {
+  0% { transform: translateY(var(--drop)); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(0); opacity: 1; }
 }
 
 /* ================================================================== */

@@ -6,13 +6,14 @@ import { toast } from '@/components/ui/Toast';
 import { artManifest } from '@/config/artManifest';
 import { useGameSession } from '@/games/useGameSession';
 import { PlayingCard } from '@/games/shared/PlayingCard';
-import { cardLabel, type Card } from '@/games/shared/cards';
+import { cardLabel, RANK_LABEL, SUIT_GLYPH, type Card } from '@/games/shared/cards';
 import { useElementSize } from '@/hooks/useElementSize';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
-import { SLOTS, canPlay, cardsLeft, drawStock, isExposed, playCard, playableSlots, tripeaksEngine } from './engine';
+import { SLOTS, bestPlay, canPlay, cardsLeft, drawStock, isExposed, playCard, tripeaksEngine } from './engine';
 
 const art = artManifest.games.tripeaks;
+const short = (c: Pick<Card, 'rank' | 'suit'>) => `${RANK_LABEL[c.rank]}${SUIT_GLYPH[c.suit]}`;
 const FACE = { bg: '#fffdf8', ink: '#2f2622', red: '#c8402f', font: '"DM Serif Display", Georgia, serif' };
 
 /** Fine-line geometric mandala; the parent turns it once every 120s. */
@@ -75,6 +76,8 @@ export default function TriPeaks() {
   const [shake, setShake] = useState<{ id: number; n: number } | null>(null);
   const [hint, setHint] = useState<number | 'stock' | null>(null);
   const [pop, setPop] = useState<{ n: number; text: string } | null>(null);
+  /** The card just dealt from the deck (rings the waste pile until the next play). */
+  const [dealt, setDealt] = useState<{ n: number; id: number; text: string } | null>(null);
 
   useEffect(() => setHint(null), [state]);
 
@@ -108,7 +111,9 @@ export default function TriPeaks() {
   const draw = () => {
     const next = drawStock(state);
     if (!next) return;
+    const card = state.stock[state.stock.length - 1];
     feedback('deal');
+    setDealt({ n: (dealt?.n ?? 0) + 1, id: card.id, text: state.streak >= 2 ? `Dealt ${short(card)} · streak lost` : `Dealt ${short(card)}` });
     session.apply(next);
   };
 
@@ -122,6 +127,7 @@ export default function TriPeaks() {
       setShake({ id: p.card.id, n: (shake?.n ?? 0) + 1 });
       return;
     }
+    setDealt(null);
     const gained = next.score - state.score;
     setPop({ n: (pop?.n ?? 0) + 1, text: `+${gained}` });
     if (next.peaksCleared > state.peaksCleared) toast(next.peaksCleared === 3 ? 'All three peaks!' : 'Peak cleared! +500', { icon: 'sparkle', tone: 'success' });
@@ -130,10 +136,15 @@ export default function TriPeaks() {
   };
 
   const onHint = () => {
-    const [slot] = playableSlots(state);
-    if (slot !== undefined) setHint(slot);
-    else if (state.stock.length) setHint('stock');
-    else return;
+    const slot = bestPlay(state);
+    const top = state.waste[state.waste.length - 1];
+    if (slot !== null) {
+      setHint(slot);
+      toast(`Hint: play the ${short(state.tableau[slot]!)} on the ${short(top)}`, { icon: 'sparkle' });
+    } else if (state.stock.length) {
+      setHint('stock');
+      toast('Hint: nothing plays — draw from the deck', { icon: 'sparkle' });
+    } else return;
     session.noteHint();
     feedback('tap');
   };
@@ -182,6 +193,9 @@ export default function TriPeaks() {
           const isShaking = shake?.id === p.card.id;
           const hinted = (hint === 'stock' && p.zone === 'stock' && p.card.id === state.stock[state.stock.length - 1]?.id) || (typeof hint === 'number' && p.slot === hint);
           const isPile = p.zone !== 'tableau';
+          const isTopWaste = p.zone === 'waste' && p.card.id === state.waste[state.waste.length - 1]?.id;
+          const wasteRing = isTopWaste && typeof hint === 'number';
+          const justDealt = isTopWaste && dealt?.id === p.card.id;
           const playable = p.zone === 'tableau' && canPlay(state, p.slot);
           return (
             <button
@@ -193,7 +207,7 @@ export default function TriPeaks() {
               className="absolute left-0 top-0 transition-transform duration-[260ms] ease-out will-change-transform"
               style={{ transform: `translate(${p.x}px, ${p.y}px) scale(${isPile ? pileW / cardW : 1})`, transformOrigin: '0 0', zIndex: p.z }}
             >
-              <div key={isShaking ? `s${shake?.n}` : 'n'} className={cx(isShaking && 'animate-shake', hinted && 'animate-hint rounded-md', playable && 'drop-shadow-[0_0_6px_rgba(255,255,255,0.85)]')}>
+              <div key={isShaking ? `s${shake?.n}` : 'n'} className={cx(isShaking && 'animate-shake', hinted && 'rounded-md ring-[5px] ring-game-accent animate-pulse-soft', wasteRing && 'rounded-md ring-2 ring-game-accent/70', justDealt && 'rounded-md animate-hint', playable && 'drop-shadow-[0_0_6px_rgba(255,255,255,0.85)]')}>
                 <PlayingCard
                   card={p.card}
                   width={cardW}
@@ -209,6 +223,12 @@ export default function TriPeaks() {
         {pop && board.width > 0 && (
           <span key={pop.n} className="pointer-events-none absolute z-[400] font-display text-xl text-game-accent [text-shadow:0_2px_0_rgb(var(--g-surface))] animate-float-up" style={{ left: wasteX + pileW / 2, top: bottomY - 6 }}>
             {pop.text}
+          </span>
+        )}
+
+        {dealt && board.width > 0 && (
+          <span key={dealt.n} className="pointer-events-none absolute z-[400] whitespace-nowrap rounded-full bg-game-ink px-2.5 py-0.5 font-crt text-[15px] leading-tight text-game-surface shadow-[0_2px_6px_rgba(0,0,0,0.35)] animate-float-up" style={{ left: wasteX + pileW / 2, top: bottomY - 30 }}>
+            {dealt.text}
           </span>
         )}
 

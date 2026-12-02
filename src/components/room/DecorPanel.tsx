@@ -103,7 +103,6 @@ interface Props {
 
 export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
   const decor = useArcadeStore((s) => s.decor);
-  const unlockAll = useArcadeStore((s) => s.settings.unlockAllDecor);
   const viewed = useArcadeStore((s) => s.viewedDecor);
   const setDecor = useArcadeStore((s) => s.setDecor);
   const markViewed = useArcadeStore((s) => s.markDecorViewed);
@@ -127,14 +126,14 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
   }, [slot]);
   useEffect(() => () => onPreview(null), [onPreview]);
 
-  const open = (s: DecorSlot) => isSlotOpen(s, progress, unlockAll);
+  const open = (s: DecorSlot) => isSlotOpen(s, progress);
   const slotOpen = open(slot);
   const category = CATEGORIES.find((c) => c.slots.includes(slot)) ?? CATEGORIES[0];
   const current: string | null = slot === 'wallString' && decor.wallString === 'none' ? null : decor[slot];
 
-  const status = (id: ItemId): DecorStatus => decorStatus(statusId(id), progress, unlockAll);
-  const owns = (id: ItemId) => isOwned(id, progress, unlockAll);
-  const isNew = (id: ItemId) => !unlockAll && owns(id) && !viewed.includes(statusId(id));
+  const status = (id: ItemId): DecorStatus => decorStatus(statusId(id), progress);
+  const owns = (id: ItemId) => isOwned(id, progress);
+  const isNew = (id: ItemId) => owns(id) && !viewed.includes(statusId(id));
   /** How close a locked design is (holiday packs that are shut sort last). */
   const ratio = (id: ItemId) => {
     const s = status(id);
@@ -146,7 +145,7 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
 
   const equip = (id: ItemId | null) => {
     let patch: Partial<DecorState>;
-    if (isPosterSlot(slot)) patch = equipPoster(decor, slot, id as PosterId | null, id ? posterCopies(id as PosterId, progress, unlockAll) : 1);
+    if (isPosterSlot(slot)) patch = equipPoster(decor, slot, id as PosterId | null, id ? posterCopies(id as PosterId, progress) : 1);
     else if (isTopperSlot(slot)) patch = equipTopper(decor, slot, id as TopperId | null);
     else patch = { [slot]: slot === 'wallString' ? (id ?? 'none') : id };
     setDecor(patch);
@@ -209,7 +208,7 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
     return item.ids.length > 1 && ownedAny(item) ? { ...s, owned: true, tally: null, bar: null, copyBadge: null } : s;
   };
 
-  const flavors = shownFlavors(decor, progress, unlockAll);
+  const flavors = shownFlavors(decor, progress);
   const thumb = (id: ItemId) =>
     id === 'topper-cans' || id === 'topper-2' ? (
       <div className="h-full" style={{ aspectRatio: '1 / 1' }}>
@@ -346,7 +345,7 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
             {focused.key === 'topper-cans' && owns('topper-cans') && (
               <Drawer label="Alani Nu flavors">
                 {ALANI_FLAVORS.map((f) => {
-                  const have = isOwned(f.id, progress, unlockAll);
+                  const have = isOwned(f.id, progress);
                   const m = milestoneFor(f.id);
                   return (
                     <Variant

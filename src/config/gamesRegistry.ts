@@ -313,7 +313,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
     title: 'Pop Them!',
     shortTitle: 'Pop Them!',
     spine: { label: '#d7a7b8', ink: '#4a1d31', tab: '#8c546a', tabInk: '#fbeaf0', stripe: '#8fbcb8' },
-    tagline: 'Pop big clusters. Watch them cascade.',
+    tagline: 'Pop big clusters. Stamps keep dropping in.',
     channel: 9,
     theme: {
       bg: '#f1eee5',
@@ -337,13 +337,15 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
     },
     howTo: [
       'Tap any group of 2+ touching matching stamps to pop it.',
-      'Bigger groups score way more: (size − 2)².',
-      'Clear the whole sheet for a 1,000-point bonus.',
+      'Bigger groups score way more: (size − 1)² × 5.',
+      'Classic is one quick sheet. Refill and Zen keep dropping new stamps in from the top — clear the sheet and the reserve to finish. Zen has only 3 stamps, so the pops are huge.',
+      'Options → Background hides a secret sketch under the stamps.',
     ],
     metricOrder: ['biggest-pop'],
     dailyModes: [
-      { label: '3 Stamps · Chill', options: { kinds: '3' } },
-      { label: '4 Stamps · Classic', options: { kinds: '4' }, weight: 2 },
+      { label: 'Classic', options: { mode: 'classic' }, weight: 2 },
+      { label: 'Refill', options: { mode: 'refill' } },
+      { label: 'Zen', options: { mode: 'zen' } },
     ],
     load: () => import('@/games/pop-them'),
   },

@@ -52,7 +52,7 @@ export function DecorThumb({ id }: { id: DecorId }) {
 
 export interface DecorStatus {
   owned: boolean;
-  /** The milestone itself is done (not just "Unlock all"). */
+  /** The milestone itself is done. */
   earned: boolean;
   /** `Times completed: 40`, once earned. */
   tally: string | null;
@@ -67,9 +67,9 @@ export interface DecorStatus {
   copyBadge: string | null;
 }
 
-export function decorStatus(id: DecorId, p: ProgressSummary, unlockAll: boolean): DecorStatus {
+export function decorStatus(id: DecorId, p: ProgressSummary): DecorStatus {
   const milestone = milestoneFor(id);
-  const owned = isOwned(id, p, unlockAll);
+  const owned = isOwned(id, p);
   const earned = Boolean(milestone) && milestoneDone(milestone!, p);
   const tally = earned ? tallyText(milestone!, p) : null;
   if (!milestone) return { owned, earned, tally, milestone, ended: false, opens: null, bar: null, copyBadge: null };
@@ -79,7 +79,7 @@ export function decorStatus(id: DecorId, p: ProgressSummary, unlockAll: boolean)
     const current = Math.min(milestone.value(p), milestone.target);
     return { owned, earned, tally, milestone, ended, opens, bar: ended || opens ? null : { current, target: milestone.target, label: progressText(milestone, p) }, copyBadge: null };
   }
-  const copy = !unlockAll && POSTERS.some((x) => x.id === id) ? nextCopy(id as (typeof POSTERS)[number]['id'], p) : null;
+  const copy = POSTERS.some((x) => x.id === id) ? nextCopy(id as (typeof POSTERS)[number]['id'], p) : null;
   return {
     owned,
     earned,

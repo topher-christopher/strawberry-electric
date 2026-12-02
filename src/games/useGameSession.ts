@@ -173,16 +173,18 @@ function sharedOptions<S, O extends GameOptions>(engine: GameEngine<S, O>, suffi
   return resolveOptions(engine, decodeOptions(engine, suffix) as Partial<GameOptions> | null);
 }
 
-function saltFor(engineId: string, options: GameOptions): string {
+function saltFor(engine: { id: string; optionDefs?: { key: string; cosmetic?: boolean }[] }, options: GameOptions): string {
+  const cosmetic = new Set((engine.optionDefs ?? []).filter((d) => d.cosmetic).map((d) => d.key));
   const opts = Object.keys(options)
+    .filter((k) => !cosmetic.has(k))
     .sort()
     .map((k) => `${k}=${options[k]}`)
     .join('&');
-  return `${engineId}|${opts}`;
+  return `${engine.id}|${opts}`;
 }
 
 function deal<S, O extends GameOptions>(engine: GameEngine<S, O>, options: O, seedCode: string, daily: boolean, dealKey: number): SessionData<S, O> {
-  const rng = rngFromCode(seedCode, saltFor(engine.id, options));
+  const rng = rngFromCode(seedCode, saltFor(engine, options));
   return {
     slot: slotFor(engine, options),
     options,

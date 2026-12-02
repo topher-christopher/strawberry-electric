@@ -1,15 +1,14 @@
-# STATUS.md — Strawberry Electric v1.3
+# STATUS.md — Strawberry Electric v1.4
 
-Phase 1 (solo offline) · v1.3.0 · 2026-12-01 · `npx tsc --noEmit`, `npm run build` and `npm test` (60 tests) pass. Older changelogs: [`archive/`](archive/).
+Phase 1 (solo offline) · v1.4.0 · 2026-12-01 · `npx tsc --noEmit`, `npm run build` and `npm test` (65 tests) pass. Older changelogs: [`archive/`](archive/).
 
-## v1.3 changes
-- **Decor:** new **Wallpaper** (14; Off = the Late-Night / Afternoon wall; horizon scenes sit above the TV, Haystack Rock towers off-screen) and **Wall Hanger** spots (clock, 4 bare-tube neons that flicker every 30–60s, hoop, record, pennant, disco ball). 56 posters in families with slide-out designs (Barcelona, Sevilla, Porto, Lisbon, Sleepy Monk, New York, Twilight Saga, Tillamook, Waluigi, Jurassic Park, SpongeBob, Bikini Bottom), 17 toppers incl. **Alani Nu** cans, a 5-color lava lamp and a **Slaughterhouse-Five** paperback (plus its poster). Strings: **Cozy Strings** (487 C♥K), **WAHHHHHH**, glowing Christmas bulbs, snowflakes, stockings. Every spot can be empty. Muted VHS spines (Zen Tiles unchanged).
-- **Milestones:** 110 trophies + 9 room spots in `config/milestones.ts` (see [`MILESTONES.md`](MILESTONES.md)). Slower pacing (spots at 1 / 10 / 25 / 50 / 100 / 200 games and 3 / 7 / 21 days), per-game tricks, and limited packs **Christmas 2026** (Nov 15 – Jan 1) and **New Year's 2027** (Dec 25 – Jan 31, locked until then; four easy goals). Posters earn extra copies by repeating a milestone, and finished milestones keep a running **Times completed** tally.
-- **Decorate:** icon tabs (Posters · TV Top · Hanger · Wallpaper · String) → spot pills → scrolling grid; locked spots are browsable with an unlock bar; locked items preview on the wall; progress + `1/2` copy badges, NEW tags, and a detail card with the variant drawer.
-- **Trophies + Stats:** tabs for Trophies (Almost there, folding groups), Decor and Room spots. Stats adds **All games combined**, per-mode records and a hidden **Time**. "Clears" is now **Wins**.
-- **Tap tricks & iPad:** every topper has its own effect, the logo hides a love note; landscape tablets get a full-width room (tabs in the top bar) and wider boards.
-- **Mail:** a yellow **"New message!"** sticky note on the TV and a glowing mail icon in the top bar open airmail letters that write themselves out in handwriting; read letters live in the inbox for good. Letters come from `src/config/letters.ts` (first one: Dec 1, 2026). Settings → **Mark all mail unread** (or Reset all stats) brings the sticky note back.
-- **Saves:** store schema v4 (day log, feats, per-mode stats; migrates v1.2 saves). Nothing is grandfathered: wipe with Settings → Reset all stats before handing it over.
+## v1.4 changes
+- **iPad zoom fix:** `touch-action: manipulation` now covers the whole app, the viewport is locked to scale 1 and Safari's pinch gestures are blocked, so a fast double-tap never zooms in.
+- **TriPeaks:** Hint picks the card that keeps the longest run going (`bestPlay`), rings it until you move, rings the pile card it plays on, and a toast names it ("play the 5♣ on the 4♠" / "draw from the deck"). Drawing flashes the new pile card and floats a "Dealt 8♦" tag ("streak lost" when a run of 2+ ends).
+- **Pop Them! modes:** the 3-stamp chill mode is gone. **Classic** (4 stamps, one sheet) stays for quick games; **Refill** (4 stamps) and **Zen** (3 stamps, huge pops) drop new stamps in from the top after every pop out of a fixed reserve (160 / 240) — clear the sheet *and* the reserve to finish, otherwise it keeps going and never dead-ends. The reserve is dealt up front so Undo and seeds stay exact.
+- **Pop Them! backgrounds:** Options → Background (Plain · Surprise · TV · Couch · Berry) shows Arrow Tap-Away's secret sketches (same `arrow-tap-away/reveal-N` art) under the stamps. It is cosmetic (`OptionDef.cosmetic`), so it never changes the dealt board.
+- **Removed** the testing-only "Unlock all decor" setting and every code path behind it; old saves drop the stale flag on load.
+- Tests: `bestPlay` lookahead, refill/reserve invariants, cosmetic background; the reset test checks preferences survive.
 
 ## Game roster
 | CH | Tape (`id`) | Modes |
@@ -20,7 +19,7 @@ Phase 1 (solo offline) · v1.3.0 · 2026-12-01 · `npx tsc --noEmit`, `npm run b
 | 06 | TriPeaks Solitaire (`tripeaks`) | classic |
 | 07 | Arrow Tap-Away (`arrow-tap-away`) | 6×6 / 8×8 / 10×10 · Easy bars / Standard L / Hard zig-zag |
 | 08 | Bento Blocks (`bento-blocks`) | Endless 8×8 / Bento Puzzle · Easy / Medium / Hard |
-| 09 | Pop Them! (`pop-them`) | 3 or 4 stamps |
+| 09 | Pop Them! (`pop-them`) | Classic · Refill · Zen (+ background sketch) |
 | 10 | Ten Crush (`ten-crush`) | classic |
 | 11 | Pocket Sudoku (`sudoku`) | Chill 6×6 (numbers or Patterns) / Classic 9×9 · Easy / Medium / Hard |
 
@@ -67,7 +66,7 @@ src/
 │   └── ui/         Icon · Sheet · Toast · Confetti · RunBars · Controls · SecretTime · ProgressBar
 └── games/
     ├── types.ts · launch.ts · useGameSession.ts · hints.ts · shareCode.ts · engines.test.ts
-    ├── shared/     cards · PlayingCard · sortCore · Doodles
+    ├── shared/     cards · PlayingCard · sortCore · Doodles · RevealArt
     └── spider-solitaire/ · drink-sort/ · zen-tile-match/ · tripeaks/ · arrow-tap-away/
         bento-blocks/ · pop-them/ · ten-crush/ · sudoku/      (engine.ts + index.tsx each)
 ```

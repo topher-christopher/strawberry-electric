@@ -45,8 +45,10 @@ export const GAME_MODES: Record<GameId, GameModeDef[]> = {
     { key: 'puzzle-hard', label: 'Puzzle Hard', target: 1100 },
   ],
   'pop-them': [
-    { key: '3', label: '3 stamps', target: 3500 },
-    { key: '4', label: '4 stamps', target: 1800 },
+    // Classic keeps its old '4' key so earlier warm-up history carries over.
+    { key: '4', label: 'Classic', target: 1800 },
+    { key: 'refill', label: 'Refill', target: 4500 },
+    { key: 'zen', label: 'Zen', target: 16000 },
   ],
   'ten-crush': [{ key: 'classic', label: 'Classic', target: 2000 }],
   sudoku: [
@@ -72,7 +74,7 @@ export function modeKeyFor(id: GameId, options: Record<string, string>): string 
     case 'bento-blocks':
       return options.mode === 'puzzle' ? `puzzle-${options.difficulty ?? 'medium'}` : 'endless';
     case 'pop-them':
-      return options.kinds ?? '4';
+      return options.mode === 'refill' || options.mode === 'zen' ? options.mode : '4';
     case 'sudoku':
       return `${options.mode ?? '6x6'}-${options.difficulty ?? 'easy'}`;
     default:

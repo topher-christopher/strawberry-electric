@@ -57,7 +57,6 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
       </Section>
 
       <Section title="Room & art">
-        <Toggle checked={settings.unlockAllDecor} onChange={(v) => setSetting('unlockAllDecor', v)} label="Unlock all decor" description="Skip the collecting and decorate freely." />
         <Toggle checked={settings.showArtFilenames} onChange={(v) => setSetting('showArtFilenames', v)} label="Show art slot filenames" description="Corner badges name the PNG that replaces each placeholder." />
         <button type="button" onClick={() => setChecklistOpen((o) => !o)} className="flex min-h-[52px] w-full items-center justify-between py-2 text-left">
           <span>

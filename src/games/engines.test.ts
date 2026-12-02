@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Rng, dailySeedCode, isValidSeedCode, normalizeSeedCode, randomSeedCode, rngFromCode } from '@/utils/seededRandom';
 import { applyPour, isSolved, smartPour, solve, generateSortDeal } from './shared/sortCore';
 import { spiderEngine, moveRun, dealRow, runStart } from './spider-solitaire/engine';
-import { tripeaksEngine, SLOTS, playableSlots, isExposed } from './tripeaks/engine';
+import { tripeaksEngine, SLOTS, playableSlots, isExposed, bestPlay, type TriPeaksState } from './tripeaks/engine';
 import { zenEngine, isFree, pickTile, TILE_TYPES } from './zen-tile-match/engine';
 import { arrowEngine, freePieces, tapCell as tapArrowCell, remaining, pathClear, type ArrowState } from './arrow-tap-away/engine';
 import { bentoEngine, placeEndless, bestEndlessMove, fitsAt, SHAPES, puzzleHint, puzzleSolved, fullGroups, type EndlessState, type PuzzleState } from './bento-blocks/engine';
@@ -11,7 +11,7 @@ import { encodeOptions, decodeOptions } from './shareCode';
 import { parseShareCode, formatShareCode } from '@/utils/shareCode';
 import { dailyModeFor } from '@/utils/daily';
 import { GAMES } from '@/config/gamesRegistry';
-import { popEngine, popGroup, remainingTiles } from './pop-them/engine';
+import { popEngine, popGroup, remainingTiles, tilesToGo, largestGroup, MODE_RESERVE, type PopMode, type PopState } from './pop-them/engine';
 import { canPair, pairCells, addRows, type TenCell } from './ten-crush/engine';
 import { sudokuEngine, countSolutions, geometry, cycleCell, cycleOrder, conflicts } from './sudoku/engine';
 import { hintBonus, hintTier } from './hints';
@@ -111,6 +111,20 @@ describe('TriPeaks', () => {
     expect(exposed).toBe(10);
     playableSlots(s).forEach((i) => expect(i).toBeGreaterThanOrEqual(18));
   });
+
+  it('hints the play that keeps the longest run going', () => {
+    const c = (id: number, rank: number) => ({ id, rank, suit: 'S' as const, faceUp: true });
+    const tableau: (TriPeaksState['tableau'][number])[] = new Array(28).fill(null);
+    // Waste shows a 6. Slot 18 (7) is a dead end; slot 19 (5) leads on to slot 20 (4) and 21 (3).
+    tableau[18] = c(1, 7);
+    tableau[19] = c(2, 5);
+    tableau[20] = c(3, 4);
+    tableau[21] = c(4, 3);
+    const s: TriPeaksState = { tableau, stock: [], waste: [c(9, 6)], streak: 0, bestStreak: 0, score: 0, peaksCleared: 0 };
+    expect(playableSlots(s)).toEqual([18, 19]);
+    expect(bestPlay(s)).toBe(19);
+    expect(bestPlay({ ...s, tableau: new Array(28).fill(null) })).toBeNull();
+  });
 });
 
 describe('Zen Tile Match', () => {
@@ -191,8 +205,9 @@ describe('Arrow Tap-Away', () => {
 });
 
 describe('Pop Them!', () => {
+  const deal = (mode: PopMode, code = 'ABCD') => popEngine.create(rngFromCode(code, 'pop'), { mode, background: 'plain' });
   it('pops groups, applies gravity and centers columns', () => {
-    const s = popEngine.create(rngFromCode('ABCD', 'pop'), { kinds: '3' });
+    const s = deal('classic');
     const total = remainingTiles(s);
     // Find any poppable group.
     let popped = false;
@@ -210,6 +225,54 @@ describe('Pop Them!', () => {
     const res = popGroup(lone, 1, 0)!;
     expect(res.next.cols.every((c) => c.length === 0)).toBe(true);
     expect(popEngine.status(res.next)).toBe('won');
+  });
+
+  it('classic has no reserve; refill and zen deal one', () => {
+    expect(deal('classic').queue.length).toBe(0);
+    expect(deal('refill').queue.length).toBe(MODE_RESERVE.refill);
+    expect(deal('zen').kinds).toBe(3);
+  });
+
+  it('refill tops columns back up from the top until the reserve runs out', () => {
+    for (const mode of ['refill', 'zen'] as const) {
+      let s = deal(mode);
+      const seen = new Set(s.cols.flat().map((t) => t.id));
+      const total = tilesToGo(s);
+      let guard = 0;
+      while (s.queue.length > 0 && guard++ < 500) {
+        const g = largestGroup(s);
+        expect(g.length).toBeGreaterThanOrEqual(2); // never a dead end while stamps are still dropping
+        const res = popGroup(s, g[0][0], g[0][1])!;
+        // The sheet stays full while the reserve lasts.
+        if (res.next.queue.length > 0) expect(remainingTiles(res.next)).toBe(s.width * s.height);
+        expect(tilesToGo(res.next)).toBe(tilesToGo(s) - res.popped.length);
+        res.next.cols.flat().forEach((t) => {
+          if (!seen.has(t.id)) seen.add(t.id);
+        });
+        s = res.next;
+      }
+      expect(s.queue.length).toBe(0);
+      expect(seen.size).toBe(total); // every stamp got a unique id
+      expect(popEngine.status(s)).not.toBe('won');
+    }
+  });
+
+  it('only ends when the sheet and the reserve are both cleared', () => {
+    const lone: PopState = { ...deal('refill'), cols: [[], [{ id: 1, kind: 0 }, { id: 2, kind: 0 }], [], [], [], [], [], []], queue: [], nextId: 3 };
+    expect(popEngine.status(lone)).toBe('playing');
+    expect(popEngine.status(popGroup(lone, 1, 0)!.next)).toBe('won');
+    const waiting = { ...lone, queue: [1, 1, 1] };
+    const after = popGroup(waiting, 1, 0)!.next;
+    expect(popEngine.status(after)).not.toBe('won');
+    expect(after.queue.length).toBe(0);
+    expect(remainingTiles(after)).toBe(3);
+  });
+
+  it('background is cosmetic: the same seed deals the same board', () => {
+    const a = popEngine.create(rngFromCode('ABCD', 'pop'), { mode: 'zen', background: 'plain' });
+    const b = popEngine.create(rngFromCode('ABCD', 'pop'), { mode: 'zen', background: 'berry' });
+    expect(a.cols).toEqual(b.cols);
+    expect(popEngine.optionDefs?.find((d) => d.key === 'background')?.cosmetic).toBe(true);
   });
 });
 
@@ -430,8 +493,8 @@ describe('Milestones', () => {
   it('start locked for a new player and nothing is earned', () => {
     const p = fresh();
     expect(MILESTONES.filter((m) => milestoneDone(m, p))).toEqual([]);
-    expect(allCollectibles().filter((c) => isOwned(c.id, p, false))).toEqual([]);
-    expect(DECOR_SLOTS.filter((slot) => isSlotOpen(slot, p, false))).toEqual([]);
+    expect(allCollectibles().filter((c) => isOwned(c.id, p))).toEqual([]);
+    expect(DECOR_SLOTS.filter((slot) => isSlotOpen(slot, p))).toEqual([]);
   });
 
   it('open just one spot and one poster in a first sitting', () => {
@@ -446,8 +509,8 @@ describe('Milestones', () => {
       arcade().recordRun(id, run(900 + i * 100, { mode: id === 'sudoku' ? '6x6-easy' : 'classic' }));
     });
     const p = summary();
-    expect(DECOR_SLOTS.filter((slot) => isSlotOpen(slot, p, false))).toEqual(['posterLeft']);
-    expect(allCollectibles().filter((c) => isOwned(c.id, p, false)).map((c) => c.id)).toEqual(['poster-right-1']);
+    expect(DECOR_SLOTS.filter((slot) => isSlotOpen(slot, p))).toEqual(['posterLeft']);
+    expect(allCollectibles().filter((c) => isOwned(c.id, p)).map((c) => c.id)).toEqual(['poster-right-1']);
     expect(TROPHIES.filter((m) => milestoneDone(m, p)).map((m) => m.id).sort()).toEqual(['figured-it-out', 'opening-night', 'pressed-play']);
     vi.useRealTimers();
   });
@@ -456,11 +519,11 @@ describe('Milestones', () => {
     fresh();
     arcade().registerPlay('sudoku');
     let p = summary();
-    expect(isSlotOpen('posterLeft', p, false)).toBe(true);
-    expect(isOwned('poster-right-1', p, false)).toBe(false);
+    expect(isSlotOpen('posterLeft', p)).toBe(true);
+    expect(isOwned('poster-right-1', p)).toBe(false);
     arcade().registerPlay('sudoku');
     p = summary();
-    expect(visibleDecor(arcade().decor, p, false)).toMatchObject({ posterLeft: 'poster-right-1', posterRight: null, topper: null, hanger: null, wallString: 'none' });
+    expect(visibleDecor(arcade().decor, p)).toMatchObject({ posterLeft: 'poster-right-1', posterRight: null, topper: null, hanger: null, wallString: 'none' });
   });
 
   it('every game option maps to a known mode', () => {
@@ -531,9 +594,9 @@ describe('Milestones', () => {
 
   it('earn extra poster copies by doing it again, and say what the next one needs', () => {
     const p = fresh();
-    expect(posterCopies('poster-487', p, false)).toBe(0);
+    expect(posterCopies('poster-487', p)).toBe(0);
     expect(nextCopy('poster-487', p)).toBeNull();
-    expect(posterCopies('poster-487', { ...p, totalWins: 205 }, false)).toBe(2);
+    expect(posterCopies('poster-487', { ...p, totalWins: 205 })).toBe(2);
     expect(nextCopy('poster-487', { ...p, totalWins: 120 })).toEqual({ have: 1, current: 120, target: 200, unit: 'wins' });
     expect(nextCopy('poster-487', { ...p, totalWins: 9999 })).toBeNull();
     // Starter posters need a real stretch of play for the second copy.
@@ -564,23 +627,23 @@ describe('Holiday packs', () => {
 
   it('keep New Year locked until Dec 25, then open each goal easily', () => {
     const early = withDays({ ...log('2026-12-23', 20), ...log('2026-12-24', 20) }, new Date(2026, 11, 24));
-    expect(isOwned('poster-newyear', early, false)).toBe(false);
+    expect(isOwned('poster-newyear', early)).toBe(false);
     expect(seasonOpens(find('ring-it-in'), early)).toContain('Opens');
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 26, 14));
     arcade().resetAllStats();
     arcade().registerPlay('sudoku');
     let p = selectProgress(arcade(), new Date());
-    expect(['poster-newyear', 'topper-newyear', 'wp-newyear', 'hang-newyear'].map((id) => isOwned(id as 'poster-newyear', p, false))).toEqual([true, false, false, false]);
+    expect(['poster-newyear', 'topper-newyear', 'wp-newyear', 'hang-newyear'].map((id) => isOwned(id as 'poster-newyear', p))).toEqual([true, false, false, false]);
     arcade().registerPlay('sudoku', true);
     p = selectProgress(arcade(), new Date());
-    expect(isOwned('topper-newyear', p, false)).toBe(true);
+    expect(isOwned('topper-newyear', p)).toBe(true);
     arcade().recordRun('sudoku', run(500, { daily: true }));
     p = selectProgress(arcade(), new Date());
-    expect(isOwned('wp-newyear', p, false)).toBe(true);
+    expect(isOwned('wp-newyear', p)).toBe(true);
     for (let i = 0; i < 23; i++) arcade().registerPlay('sudoku');
     p = selectProgress(arcade(), new Date());
-    expect(isOwned('hang-newyear', p, false)).toBe(true);
+    expect(isOwned('hang-newyear', p)).toBe(true);
     expect(nextCopy('poster-newyear', p)).toMatchObject({ target: 26 });
     vi.useRealTimers();
     arcade().resetAllStats();
@@ -603,12 +666,12 @@ describe('Holiday packs', () => {
     const days = { ...log('2026-11-10'), ...log('2026-12-01'), ...log('2026-12-02'), ...log('2027-01-01'), ...log('2027-02-10') };
     const after = withDays(days, new Date(2027, 2, 1));
     expect(after.seasons['xmas-2026']).toMatchObject({ days: 3, wins: 3 });
-    expect(isOwned('poster-christmas', after, false)).toBe(true);
+    expect(isOwned('poster-christmas', after)).toBe(true);
     expect(seasonMissed(find('wrapped-up'), after)).toBe(true);
     expect(seasonMissed(find('deck-the-walls'), after)).toBe(false);
     expect(nextCopy('poster-christmas', after)).toBeNull();
     // Nothing is free just for being in season.
-    expect(isOwned('poster-christmas', withDays(log('2026-12-01'), new Date(2026, 11, 1)), false)).toBe(false);
+    expect(isOwned('poster-christmas', withDays(log('2026-12-01'), new Date(2026, 11, 1)))).toBe(false);
     arcade().resetAllStats();
   });
 });
@@ -638,7 +701,7 @@ describe('Poster families', () => {
   it('never offer a copy that cannot be reached', () => {
     const p = fresh();
     const maxed = { ...p, games: { ...p.games, sudoku: { ...p.games.sudoku, modesOnTarget: GAME_MODES.sudoku.length } } };
-    expect(posterCopies('poster-svq-cathedral', maxed, false)).toBe(1);
+    expect(posterCopies('poster-svq-cathedral', maxed)).toBe(1);
     expect(nextCopy('poster-svq-cathedral', maxed)).toBeNull();
   });
 
@@ -667,8 +730,7 @@ describe('Decor', () => {
   it('only shows as many of a poster as have been earned', () => {
     const p = { ...fresh(), totalPlays: 400, daysPlayed: 30, totalWins: 100 };
     const four: DecorState = { ...defaultDecor(), posterLeft: 'poster-487', posterRight: 'poster-487', posterLeft2: 'poster-487', posterRight2: null };
-    expect(visibleDecor(four, p, false)).toMatchObject({ posterLeft: 'poster-487', posterRight: null, posterLeft2: null });
-    expect(visibleDecor(four, p, true)).toMatchObject({ posterLeft: 'poster-487', posterRight: 'poster-487', posterLeft2: 'poster-487' });
+    expect(visibleDecor(four, p)).toMatchObject({ posterLeft: 'poster-487', posterRight: null, posterLeft2: null });
   });
 
   it('keeps at least one can flavor showing', () => {
@@ -676,11 +738,11 @@ describe('Decor', () => {
     expect(toggleFlavor(['alani-pink-slush'], 'alani-pink-slush')).toEqual(['alani-pink-slush']);
   });
 
-  it('a reset wipes progress and switches "Unlock all" off', () => {
-    arcade().setSetting('unlockAllDecor', true);
+  it('a reset wipes progress and keeps preferences', () => {
+    arcade().setSetting('haptics', false);
     arcade().registerPlay('sudoku');
     arcade().resetAllStats();
-    expect(arcade().settings.unlockAllDecor).toBe(false);
+    expect(arcade().settings.haptics).toBe(false);
     expect(summary().totalPlays).toBe(0);
     expect(arcade().dayLog).toEqual({});
   });

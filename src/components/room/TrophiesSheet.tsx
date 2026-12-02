@@ -15,7 +15,6 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Icon } from '@/components/ui/Icon';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { GameMotif } from '@/components/fallbacks/GameMotif';
-import { useArcadeStore } from '@/store/useArcadeStore';
 import { cx } from '@/utils/format';
 import { DecorCard, DecorThumb, decorStatus } from './DecorCard';
 
@@ -32,7 +31,6 @@ const KINDS: [DecorKind, string][] = [
 ];
 
 export function TrophiesSheet({ open, onClose, progress }: { open: boolean; onClose: () => void; progress: ProgressSummary }) {
-  const unlockAll = useArcadeStore((s) => s.settings.unlockAllDecor);
   const [view, setView] = useState<View>('trophies');
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [openGame, setOpenGame] = useState<string | null>(null);
@@ -44,14 +42,14 @@ export function TrophiesSheet({ open, onClose, progress }: { open: boolean; onCl
 
   const earned = TROPHIES.filter((m) => milestoneDone(m, progress)).length;
   const decor = allCollectibles();
-  const owned = decor.filter((d) => isOwned(d.id, progress, unlockAll)).length;
-  const spotOpen = (m: Milestone) => (m.slots ?? []).every((slot) => isSlotOpen(slot, progress, unlockAll));
+  const owned = decor.filter((d) => isOwned(d.id, progress)).length;
+  const spotOpen = (m: Milestone) => (m.slots ?? []).every((slot) => isSlotOpen(slot, progress));
   const spots = SPOT_UPGRADES.filter(spotOpen).length;
 
   const rows = (list: Milestone[]) => (
     <ul className="space-y-1.5">
       {list.map((m) => (
-        <Row key={m.id} m={m} progress={progress} unlockAll={unlockAll} names={m.rewards.map((r) => decor.find((d) => d.id === r)?.name ?? r)} />
+        <Row key={m.id} m={m} progress={progress} names={m.rewards.map((r) => decor.find((d) => d.id === r)?.name ?? r)} />
       ))}
     </ul>
   );
@@ -160,11 +158,11 @@ export function TrophiesSheet({ open, onClose, progress }: { open: boolean; onCl
           {KINDS.map(([kind, title]) => {
             const list = decor.filter((d) => d.kind === kind);
             const chosen = list.find((d) => d.id === picked);
-            const m = chosen ? decorStatus(chosen.id, progress, unlockAll).milestone : undefined;
+            const m = chosen ? decorStatus(chosen.id, progress).milestone : undefined;
             return (
               <section key={kind}>
                 <Heading>
-                  {title} · {list.filter((d) => isOwned(d.id, progress, unlockAll)).length}/{list.length}
+                  {title} · {list.filter((d) => isOwned(d.id, progress)).length}/{list.length}
                 </Heading>
                 {chosen && m && (
                   <div className="mb-1.5 rounded-xl bg-[#ffd166]/10 px-3 py-2 text-[12px] leading-snug ring-1 ring-[#ffd166]/60 animate-fade-up">
@@ -177,7 +175,7 @@ export function TrophiesSheet({ open, onClose, progress }: { open: boolean; onCl
                     <DecorCard
                       key={d.id}
                       name={d.name}
-                      status={decorStatus(d.id, progress, unlockAll)}
+                      status={decorStatus(d.id, progress)}
                       thumb={<DecorThumb id={d.id} />}
                       focused={picked === d.id}
                       onClick={() => setPicked(picked === d.id ? null : d.id)}
@@ -246,20 +244,20 @@ function Chevron({ open }: { open: boolean }) {
   return <Icon name="back" size={16} className={cx('shrink-0 transition-transform', open ? 'rotate-90' : '-rotate-90')} />;
 }
 
-function Row({ m, progress, unlockAll, names }: { m: Milestone; progress: ProgressSummary; unlockAll: boolean; names: string[] }) {
+function Row({ m, progress, names }: { m: Milestone; progress: ProgressSummary; names: string[] }) {
   const done = milestoneDone(m, progress);
   const missed = seasonMissed(m, progress);
   const opens = done ? null : seasonOpens(m, progress);
   const value = m.value(progress);
   const poster = m.rewards.find((r) => r.startsWith('poster-'));
   // Posters can be earned again for extra copies: show the next one's progress.
-  const next = done && poster ? decorStatus(poster, progress, false) : null;
+  const next = done && poster ? decorStatus(poster, progress) : null;
   const copies = poster ? Math.min(4, timesEarned(m, progress)) : 0;
   return (
     <li className={cx('flex gap-2.5 rounded-2xl p-2 ring-1', done ? 'bg-[#ffd166]/10 ring-[#ffd166]/60' : 'bg-room-ink/5 ring-room-line/60', missed && 'opacity-55')}>
       {m.rewards.length <= 1 &&
         (m.rewards.length === 1 ? (
-          <Reward id={m.rewards[0]} locked={!isOwned(m.rewards[0], progress, unlockAll)} />
+          <Reward id={m.rewards[0]} locked={!isOwned(m.rewards[0], progress)} />
         ) : (
           <span className={cx('grid h-[46px] w-[46px] shrink-0 place-items-center rounded-lg text-[24px]', done ? 'bg-[#ffd166]/25' : 'bg-room-ink/10 grayscale')} aria-hidden="true">
             {m.emoji}
@@ -280,7 +278,7 @@ function Row({ m, progress, unlockAll, names }: { m: Milestone; progress: Progre
         {m.rewards.length > 1 && (
           <div className="mt-1 flex gap-1.5">
             {m.rewards.map((r) => (
-              <Reward key={r} id={r} locked={!isOwned(r, progress, unlockAll)} />
+              <Reward key={r} id={r} locked={!isOwned(r, progress)} />
             ))}
           </div>
         )}

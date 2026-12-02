@@ -141,7 +141,6 @@ export interface Settings {
   muted: boolean;
   haptics: boolean;
   showArtFilenames: boolean;
-  unlockAllDecor: boolean;
   reduceMotion: boolean;
   /** In-game low-glare Dark Mode (toggled from any game's header, applies to every game). */
   gameDark: boolean;
@@ -299,7 +298,6 @@ function defaultData(): ArcadeData {
       muted: true,
       haptics: true,
       showArtFilenames: false,
-      unlockAllDecor: false,
       reduceMotion: false,
       gameDark: false,
     },
@@ -318,6 +316,12 @@ function defaultData(): ArcadeData {
     selectedGameId: null,
     lastPlayedGameId: null,
   };
+}
+
+/** Drops settings that no longer exist (e.g. the old testing-only "Unlock all decor"). */
+function cleanSettings(s: Settings): Settings {
+  const { unlockAllDecor: _gone, ...rest } = s as Settings & { unlockAllDecor?: boolean };
+  return rest;
 }
 
 /** Deep-ish merge so stats for newly added games/settings always get defaults. */
@@ -343,7 +347,7 @@ function hydrate(persisted: Partial<ArcadeData> | undefined): ArcadeData {
     ...persisted,
     schemaVersion: SCHEMA_VERSION,
     stats,
-    settings: { ...base.settings, ...(persisted.settings ?? {}) },
+    settings: cleanSettings({ ...base.settings, ...(persisted.settings ?? {}) }),
     decor: cleanDecor({ ...base.decor, ...(persisted.decor ?? {}) }),
     days: { ...base.days, ...(persisted.days ?? {}) },
     dailyCleared,
@@ -656,8 +660,8 @@ export const useArcadeStore = create<ArcadeState>()(
       resetAllStats: () =>
         set((s) => {
           const fresh = defaultData();
-          // A clean slate: preferences stay, but "Unlock all decor" is switched off.
-          return { ...fresh, settings: { ...s.settings, unlockAllDecor: false }, decor: fresh.decor };
+          // A clean slate: preferences stay.
+          return { ...fresh, settings: s.settings, decor: fresh.decor };
         }),
 
       importData: (raw) => {
