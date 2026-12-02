@@ -1,16 +1,14 @@
-# STATUS.md — Strawberry Electric v1.4
+# STATUS.md — Strawberry Electric v1.5
 
-Phase 1 (solo offline) · v1.4.0 · 2026-12-01 · `npx tsc --noEmit`, `npm run build` and `npm test` (69 tests) pass. Older changelogs: [`archive/`](archive/).
+Phase 1 (solo offline) · v1.5.0 · 2026-12-02 · `npx tsc --noEmit`, `npm run build` and `npm test` (70 tests) pass. Older changelogs: [`archive/`](archive/).
 
-## v1.4 changes
-- **iPad zoom:** an attempted double-tap zoom fix (locked viewport, blocked pinch gestures, app-wide `touch-action`) made zooming back out harder and was reverted to the v1.3 behaviour (`touch-action: manipulation` on buttons and boards only).
-- **TriPeaks:** Hint picks the card that keeps the longest run going (`bestPlay`), rings it until you move, rings the pile card it plays on, and a toast names it ("play the 5♣ on the 4♠" / "draw from the deck"). Drawing flashes the new pile card and floats a "Dealt 8♦" tag ("streak lost" when a run of 2+ ends).
-- **Pop Them! modes:** the 3-stamp chill mode is gone. **Classic** (4 stamps, one sheet) stays for quick games; **Refill** (4 stamps), **Zen** (3 stamps, huge pops) and **Hard** (4 stamps, ~140-pop games) drop new stamps in from the top after every pop out of a fixed reserve (160 / 240 / 720) — clear the sheet *and* the reserve to finish, otherwise it keeps going and never dead-ends. Hard is never the Daily. The reserve is a seeded sequence (`seed` + `reserve` left), so Undo, saves and seeds stay exact. The bolt stamp is now a solid grey tile so it can't be mistaken for the hatched heart.
-- **Pop Them! backgrounds:** Options → Background (Plain · Surprise · TV · Couch · Berry) shows Arrow Tap-Away's secret sketches (same `arrow-tap-away/reveal-N` art) under the stamps. It is cosmetic (`OptionDef.cosmetic`), so it never changes the dealt board.
-- **Satisfying finishes:** a completed Spider run now tumbles into its foundation slot one card at a time (King first), then rings and floats **+100**. Pop Them! pops ripple outward from your tap; 6+ stamps throw confetti and a shock ring, 10+ (**BIG POP!**) also thumps the sheet, 15+ (**MEGA POP!**) thumps harder. All of it is skipped under Reduce Motion.
-- **Trophies that say what's missing:** set-based goals list exactly what's left (Warp Zone / Big Brain / Snack Break / Channel Surfer → the tapes; a tape's score trophy → the modes; Perfect Day & friends → today's Daily Tapes still unfinished). The home screen also pops a little bubble under the 🏆 now and then (`TrophyNudge`, `src/config/nudges.ts`): "Just 1 more win…", "Come back tomorrow to unlock…", "Win on Pop Them! to unlock…", plus a few tips; tap to open Trophies/Daily, ✕ to dismiss. Unlock banners are now sticky (tap, swipe or ✕) and sit under the top bar.
-- **Removed** the testing-only "Unlock all decor" setting and every code path behind it; old saves drop the stale flag on load.
-- Tests: `bestPlay` lookahead, refill/reserve invariants, cosmetic background; the reset test checks preferences survive.
+## v1.5 changes
+- **Everything is a grind now.** Same Trophies sheet, same categories, same names and rewards — only the targets moved. Day one is still the hook (first spot + Strawberry Wave); after that nothing opens in a sitting. Sized for a heavy player at ~30 games/day: first week = day-count goals, first month = 500 games / 35 days / 150–300 wins, 2–3 months = 1,500 wins and most score masters, 4–6+ months = 5,000 games, 750 Daily Tapes, 1,800 no-hint wins.
+- **Late-night posters:** The Late Show (Twilight) stays at **100** late games; Midnight Snack (Oh Boy, 3 AM) is now **250**.
+- **Set goals take reps:** Warp Zone = 40 wins on *every* tape, Big Brain = 30 no-hint wins on every tape, Channel Surfer = 60 plays per tape, Binge Watcher = 40 games in a day on 20 days. A tape's score trophy now asks for the target score **10 times in every mode** (50 times for one-mode tapes); fans = 200 plays, warm-up beats = 60, tricks ×3–6. "Still need" hints show per-tape counts (`Pop Them! (3/40)`).
+- **Room spots stretched** (25 · 100 · 250 · 500 · 1,000 games; 4 · 10 · 30 days). Poster copy math scales with the targets (e.g. 2nd 487 at 3,000 wins).
+- **Holiday packs untouched** (short, time-limited, easy on purpose).
+- Tests: a flawless 40-games-a-day month may open ≤4 items on day 1, ≤20% in week 1, ≤45% in month 1; old target-pinned tests now read the shared constants. `MILESTONES.md` regenerated from code with a Pacing section.
 
 ## Game roster
 | CH | Tape (`id`) | Modes |

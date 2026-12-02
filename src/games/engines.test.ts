@@ -19,6 +19,7 @@ import { DECOR_SLOTS, POSTERS, POSTER_FAMILIES, allCollectibles, equipPoster, eq
 import { nudgesFor, pickNudge } from '@/config/nudges';
 import { MILESTONES, TROPHIES, milestoneDone, seasonMissed, seasonOpens, tallyText } from '@/config/milestones';
 import { seasonDaysLeft, seasonState } from '@/config/seasons';
+import { BINGE_GAMES, REGULAR_PLAYS } from '@/config/progress';
 import { featsFor, type RunFacts } from '@/config/feats';
 import { GAME_MODES, WARMUP_RUNS, modeKeyFor } from '@/config/gameModes';
 import { GAME_IDS, type GameId } from '@/config/gameIds';
@@ -452,21 +453,21 @@ function fresh(): ProgressSummary {
 describe('Trophy hints and nudges', () => {
   const withWins = (p: ProgressSummary, missing: string[]) => {
     const games = { ...p.games };
-    for (const id of GAME_IDS) games[id] = { ...games[id], plays: 6, wins: missing.includes(id) ? 0 : 1 };
+    for (const id of GAME_IDS) games[id] = { ...games[id], plays: 6, wins: missing.includes(id) ? 0 : 40, noHintWins: missing.includes(id) ? 0 : 30 };
     return { ...p, games, gamesPlayed: GAME_IDS.length, gamesWon: GAME_IDS.length - missing.length };
   };
 
   it('names the tape still missing on an "all tapes" trophy', () => {
     const p = withWins(fresh(), ['pop-them']);
     const warp = MILESTONES.find((m) => m.id === 'warp-zone')!;
-    expect(warp.detail?.(p)).toBe('Still need: Pop Them!');
+    expect(warp.detail?.(p)).toBe('Still need: Pop Them! (0/40)');
     const big = MILESTONES.find((m) => m.id === 'big-brain')!;
     expect(big.detail?.(p)).toContain('Pop Them!');
-    expect(nudgesFor(p).find((n) => n.id === 'close:warp-zone')?.text).toMatch(/^Win on Pop Them! to unlock the .+ wallpaper!$/);
+    expect(nudgesFor(p).find((n) => n.id === 'close:warp-zone')?.text).toMatch(/^Keep winning on Pop Them! \(0\/40\) to unlock the .+ wallpaper!$/);
   });
 
   it('says what is left of today\'s Daily Tapes on the Perfect Day trophy', () => {
-    const p = { ...fresh(), dailyToday: GAME_IDS.slice(0, 7) };
+    const p = { ...fresh(), dailyToday: GAME_IDS.slice(0, 7), sweeps: find('perfect-day').target - 1 };
     const day = MILESTONES.find((m) => m.id === 'perfect-day')!;
     expect(day.detail?.(p)).toMatch(/^Today: 7\/9 done · still need .+ · .+$/);
     expect(nudgesFor(p).find((n) => n.id === 'close:perfect-day')?.text).toMatch(/^Finish today's Daily Tape on .+ and .+ to unlock/);
@@ -560,6 +561,32 @@ describe('Milestones', () => {
     vi.useRealTimers();
   });
 
+  it('keeps a heavy player grinding: a week and a month of 40 perfect games a day unlock only a slice', () => {
+    // Every game a hint-free win, every Daily finished, scores at each mode's target: the fastest possible pace.
+    vi.useFakeTimers();
+    fresh();
+    const owned = () => allCollectibles().filter((c) => isOwned(c.id, selectProgress(arcade(), new Date(2026, 6, 1 + day, 14)))).length;
+    let day = 0;
+    const counts: Record<number, number> = {};
+    for (day = 0; day < 30; day++) {
+      vi.setSystemTime(new Date(2026, 6, 1 + day, 14));
+      for (let i = 0; i < 40; i++) {
+        const id = GAME_IDS[i % GAME_IDS.length];
+        const modes = GAME_MODES[id];
+        const m = modes[Math.floor(i / GAME_IDS.length) % modes.length];
+        arcade().registerPlay(id);
+        arcade().recordRun(id, run(m.target + 100, { mode: m.key, seedCode: `S${day}${i}`, daily: i < GAME_IDS.length, seconds: 400 }));
+      }
+      counts[day + 1] = owned();
+    }
+    const total = allCollectibles().length;
+    // Day one is the hook; the first week is mostly day-count goals; the first month leaves most of the room to earn.
+    expect(counts[1]).toBeLessThanOrEqual(4);
+    expect(counts[7]).toBeLessThanOrEqual(Math.round(total * 0.2));
+    expect(counts[30]).toBeLessThanOrEqual(Math.round(total * 0.45));
+    vi.useRealTimers();
+  });
+
   it('open the first poster on the second game', () => {
     fresh();
     arcade().registerPlay('sudoku');
@@ -620,7 +647,7 @@ describe('Milestones', () => {
     fresh();
     arcade().registerPlay('sudoku');
     arcade().registerPlay('tripeaks');
-    for (let i = 0; i < 8; i++) arcade().registerPlay('sudoku');
+    for (let i = 0; i < Math.max(BINGE_GAMES, REGULAR_PLAYS); i++) arcade().registerPlay('sudoku');
     const p = summary();
     expect(p).toMatchObject({ daysPlayed: 1, doubleDays: 1, bingeDays: 1, gamesPlayed: 2, regularTapes: 1 });
   });
@@ -641,11 +668,11 @@ describe('Milestones', () => {
     const p = fresh();
     expect(posterCopies('poster-487', p)).toBe(0);
     expect(nextCopy('poster-487', p)).toBeNull();
-    expect(posterCopies('poster-487', { ...p, totalWins: 205 })).toBe(2);
-    expect(nextCopy('poster-487', { ...p, totalWins: 120 })).toEqual({ have: 1, current: 120, target: 200, unit: 'wins' });
+    expect(posterCopies('poster-487', { ...p, totalWins: 3050 })).toBe(2);
+    expect(nextCopy('poster-487', { ...p, totalWins: 1800 })).toEqual({ have: 1, current: 1800, target: 3000, unit: 'wins' });
     expect(nextCopy('poster-487', { ...p, totalWins: 9999 })).toBeNull();
     // Starter posters need a real stretch of play for the second copy.
-    expect(nextCopy('poster-right-1', { ...p, totalPlays: 2 })).toMatchObject({ target: 42, unit: 'games' });
+    expect(nextCopy('poster-right-1', { ...p, totalPlays: 2 })).toMatchObject({ target: 152, unit: 'games' });
     expect(milestoneFor('poster-chrysler')).toBe(milestoneFor('topper-chrysler'));
     expect(milestoneFor('poster-vetter')).toBe(milestoneFor('hang-vetter'));
   });
@@ -730,7 +757,7 @@ describe('Times completed', () => {
 
   it('counts full rounds for goals that cover every tape', () => {
     const p = fresh();
-    const games = Object.fromEntries(GAME_IDS.map((id) => [id, { ...p.games[id], plays: 11, wins: 3 }])) as typeof p.games;
+    const games = Object.fromEntries(GAME_IDS.map((id) => [id, { ...p.games[id], plays: REGULAR_PLAYS * 2 + 1, wins: 120 }])) as typeof p.games;
     expect(tallyText(find('channel-surfer'), { ...p, games })).toBe('Times completed: 2');
     expect(tallyText(find('warp-zone'), { ...p, games })).toBe('Times completed: 3');
   });
@@ -745,7 +772,8 @@ describe('Poster families', () => {
 
   it('never offer a copy that cannot be reached', () => {
     const p = fresh();
-    const maxed = { ...p, games: { ...p.games, sudoku: { ...p.games.sudoku, modesOnTarget: GAME_MODES.sudoku.length } } };
+    const everyMode = Object.fromEntries(GAME_MODES.sudoku.map((m) => [m.key, 999]));
+    const maxed = { ...p, games: { ...p.games, sudoku: { ...p.games.sudoku, modesOnTarget: GAME_MODES.sudoku.length, modeTargetRuns: everyMode } } };
     expect(posterCopies('poster-svq-cathedral', maxed)).toBe(1);
     expect(nextCopy('poster-svq-cathedral', maxed)).toBeNull();
   });
@@ -773,7 +801,7 @@ describe('Decor', () => {
   });
 
   it('only shows as many of a poster as have been earned', () => {
-    const p = { ...fresh(), totalPlays: 400, daysPlayed: 30, totalWins: 100 };
+    const p = { ...fresh(), totalPlays: 1200, daysPlayed: 45, totalWins: 1800 };
     const four: DecorState = { ...defaultDecor(), posterLeft: 'poster-487', posterRight: 'poster-487', posterLeft2: 'poster-487', posterRight2: null };
     expect(visibleDecor(four, p)).toMatchObject({ posterLeft: 'poster-487', posterRight: null, posterLeft2: null });
   });
