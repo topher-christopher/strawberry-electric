@@ -96,13 +96,16 @@ export function LivingRoom() {
   useEffect(() => {
     const fresh = [
       ...SPOT_UPGRADES.filter((m) => milestoneDone(m, progress)).map((m) => ({ id: m.id, name: `${m.name} spot` })),
-      ...allCollectibles().filter((i) => isOwned(i.id, progress)),
+      ...allCollectibles()
+        .filter((i) => isOwned(i.id, progress))
+        .map((i) => ({ id: i.id as string, name: i.kind === 'poster' || i.kind === 'wallpaper' ? `${i.name} ${i.kind}` : i.name })),
     ].filter((i) => !seenUnlocks.includes(i.id));
     if (fresh.length === 0) return;
     const t = window.setTimeout(() => {
       feedback('unlock');
-      if (fresh.length > 2) toast(`${fresh.length} new unlocks — tap Decorate!`, { icon: 'sparkle', tone: 'success' });
-      else fresh.forEach((i) => toast(`Unlocked: ${i.name}!`, { icon: 'sparkle', tone: 'success' }));
+      // Unlock banners stay until she dismisses them, so she can't miss what she just earned.
+      if (fresh.length > 2) toast(`${fresh.length} new unlocks — tap Decorate to see them!`, { icon: 'sparkle', tone: 'success', sticky: true });
+      else fresh.forEach((i) => toast(`Unlocked: ${i.name}!`, { icon: 'sparkle', tone: 'success', sticky: true }));
       markUnlocksSeen(fresh.map((i) => i.id));
     }, 500);
     return () => window.clearTimeout(t);
@@ -335,6 +338,8 @@ export function LivingRoom() {
           trophies={{ done: TROPHIES.filter((m) => milestoneDone(m, progress)).length, total: TROPHIES.length }}
           unreadMail={unreadLetters.length}
           onMail={openMail}
+          progress={progress}
+          nudgesPaused={sheet !== null || mail !== null || decorating}
           onTrophies={() => setSheet('trophies')}
           onDaily={() => setSheet('daily')}
           onSettings={() => setSheet('settings')}

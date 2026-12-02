@@ -39,6 +39,10 @@ export interface SeasonProgress {
 export interface ProgressSummary {
   /** `YYYY-MM-DD` the summary was built for. */
   today: string;
+  /** At least one game has been played today. */
+  playedToday: boolean;
+  /** Tapes whose Daily Tape has been finished today. */
+  dailyToday: GameId[];
   totalPlays: number;
   totalWins: number;
   /** Different calendar days with at least one game. */

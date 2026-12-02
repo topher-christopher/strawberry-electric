@@ -6,6 +6,8 @@ import { dayKey } from '@/utils/seededRandom';
 import { feedback } from '@/utils/feedback';
 import { GAME_IDS } from '@/config/gameIds';
 import { cx } from '@/utils/format';
+import type { ProgressSummary } from '@/config/progress';
+import { TrophyNudge } from './TrophyNudge';
 
 interface Props {
   /** Milestones earned, for the 🏆 pill. */
@@ -17,13 +19,17 @@ interface Props {
   nav?: ReactNode;
   /** Letters she has not opened yet (a dot on the mail icon). */
   unreadMail: number;
+  /** Feeds the little "just 1 more win…" bubble under the trophy pill. */
+  progress: ProgressSummary;
+  nudgesPaused: boolean;
   onMail: () => void;
   onTrophies: () => void;
   onDaily: () => void;
   onSettings: () => void;
 }
 
-export function RoomTopBar({ trophies, onPaper, wide, nav, unreadMail, onMail, onTrophies, onDaily, onSettings }: Props) {
+export function RoomTopBar({ trophies, onPaper, wide, nav, unreadMail, progress, nudgesPaused, onMail, onTrophies, onDaily, onSettings }: Props) {
+  const trophyRef = useRef<HTMLDivElement>(null);
   const lighting = useArcadeStore((s) => s.settings.lighting);
   const muted = useArcadeStore((s) => s.settings.muted);
   const streak = useArcadeStore((s) => s.days.streak);
@@ -70,21 +76,29 @@ export function RoomTopBar({ trophies, onPaper, wide, nav, unreadMail, onMail, o
           <Icon name="mail" size={18} strokeWidth={2.2} />
           {unreadMail > 0 && <span className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-[#ff2d6e] ring-2 ring-[rgb(var(--room-wall))]" aria-hidden="true" />}
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            feedback('tap');
-            onTrophies();
-          }}
-          aria-label={`Trophies: ${trophies.done} of ${trophies.total} milestones`}
-          title="Trophies"
-          className="flex h-11 min-w-[40px] shrink-0 flex-col items-center justify-center rounded-full bg-room-panel/85 px-1.5 text-room-ink shadow-[0_2px_0_rgb(0_0_0/0.25)] ring-1 ring-room-line/80 transition active:scale-95"
-        >
-          <Icon name="trophy" size={18} strokeWidth={2.3} className="text-[#ffd166]" />
-          <span className="font-crt text-[14px] leading-none tabular-nums">
-            {trophies.done}/{trophies.total}
-          </span>
-        </button>
+        <div ref={trophyRef} className="shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              feedback('tap');
+              onTrophies();
+            }}
+            aria-label={`Trophies: ${trophies.done} of ${trophies.total} milestones`}
+            title="Trophies"
+            className="flex h-11 min-w-[40px] shrink-0 flex-col items-center justify-center rounded-full bg-room-panel/85 px-1.5 text-room-ink shadow-[0_2px_0_rgb(0_0_0/0.25)] ring-1 ring-room-line/80 transition active:scale-95"
+          >
+            <Icon name="trophy" size={18} strokeWidth={2.3} className="text-[#ffd166]" />
+            <span className="font-crt text-[14px] leading-none tabular-nums">
+              {trophies.done}/{trophies.total}
+            </span>
+          </button>
+          <TrophyNudge
+            anchorRef={trophyRef}
+            progress={progress}
+            paused={nudgesPaused}
+            onOpen={(action) => (action === 'daily' ? onDaily() : onTrophies())}
+          />
+        </div>
         <DailyPill
           onPaper={onPaper}
           streak={streak}

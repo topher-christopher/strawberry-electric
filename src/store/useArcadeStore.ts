@@ -710,7 +710,7 @@ export const useArcadeStore = create<ArcadeState>()(
 /* Derived selectors                                                   */
 /* ------------------------------------------------------------------ */
 
-type ProgressInput = Pick<ArcadeData, 'stats' | 'newHighScoreCount' | 'days' | 'dailyStats' | 'dailyLog' | 'dayLog'>;
+type ProgressInput = Pick<ArcadeData, 'stats' | 'newHighScoreCount' | 'days' | 'dailyStats' | 'dailyLog' | 'dayLog'> & Partial<Pick<ArcadeData, 'dailyScores'>>;
 
 /** A later run this far over the warm-up average counts toward "Glow Up". */
 const GLOW_RATIO = 1.25;
@@ -740,6 +740,8 @@ export function selectProgress(s: ProgressInput, now = new Date()): ProgressSumm
   const days = Object.entries(s.dayLog);
   const p: ProgressSummary = {
     today: dayKey(now),
+    playedToday: Boolean(s.dayLog[dayKey(now)]),
+    dailyToday: GAME_IDS.filter((id) => s.dailyScores?.[dayKey(now)]?.[id]),
     totalPlays: 0,
     totalWins: 0,
     daysPlayed: s.days.total,
@@ -814,7 +816,8 @@ export function useProgress(): ProgressSummary {
   const dailyStats = useArcadeStore((s) => s.dailyStats);
   const dailyLog = useArcadeStore((s) => s.dailyLog);
   const dayLog = useArcadeStore((s) => s.dayLog);
-  return useMemo(() => selectProgress({ stats, newHighScoreCount, days, dailyStats, dailyLog, dayLog }), [stats, newHighScoreCount, days, dailyStats, dailyLog, dayLog]);
+  const dailyScores = useArcadeStore((s) => s.dailyScores);
+  return useMemo(() => selectProgress({ stats, newHighScoreCount, days, dailyStats, dailyLog, dayLog, dailyScores }), [stats, newHighScoreCount, days, dailyStats, dailyLog, dayLog, dailyScores]);
 }
 
 /** Games ranked Most → Least played (ties broken by time played, then recency). */

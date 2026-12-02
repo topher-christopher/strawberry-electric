@@ -16,6 +16,7 @@ import { canPair, pairCells, addRows, type TenCell } from './ten-crush/engine';
 import { sudokuEngine, countSolutions, geometry, cycleCell, cycleOrder, conflicts } from './sudoku/engine';
 import { hintBonus, hintTier } from './hints';
 import { DECOR_SLOTS, POSTERS, POSTER_FAMILIES, allCollectibles, equipPoster, equipTopper, isOwned, isSlotOpen, milestoneFor, nextCopy, posterCopies, toggleFlavor, visibleDecor, type DecorState, type ProgressSummary } from '@/config/decorCatalog';
+import { nudgesFor, pickNudge } from '@/config/nudges';
 import { MILESTONES, TROPHIES, milestoneDone, seasonMissed, seasonOpens, tallyText } from '@/config/milestones';
 import { seasonDaysLeft, seasonState } from '@/config/seasons';
 import { featsFor, type RunFacts } from '@/config/feats';
@@ -447,6 +448,49 @@ function fresh(): ProgressSummary {
   arcade().resetAllStats();
   return selectProgress(arcade(), new Date(2026, 6, 1));
 }
+
+describe('Trophy hints and nudges', () => {
+  const withWins = (p: ProgressSummary, missing: string[]) => {
+    const games = { ...p.games };
+    for (const id of GAME_IDS) games[id] = { ...games[id], plays: 6, wins: missing.includes(id) ? 0 : 1 };
+    return { ...p, games, gamesPlayed: GAME_IDS.length, gamesWon: GAME_IDS.length - missing.length };
+  };
+
+  it('names the tape still missing on an "all tapes" trophy', () => {
+    const p = withWins(fresh(), ['pop-them']);
+    const warp = MILESTONES.find((m) => m.id === 'warp-zone')!;
+    expect(warp.detail?.(p)).toBe('Still need: Pop Them!');
+    const big = MILESTONES.find((m) => m.id === 'big-brain')!;
+    expect(big.detail?.(p)).toContain('Pop Them!');
+    expect(nudgesFor(p).find((n) => n.id === 'close:warp-zone')?.text).toMatch(/^Win on Pop Them! to unlock the .+ wallpaper!$/);
+  });
+
+  it('says what is left of today\'s Daily Tapes on the Perfect Day trophy', () => {
+    const p = { ...fresh(), dailyToday: GAME_IDS.slice(0, 7) };
+    const day = MILESTONES.find((m) => m.id === 'perfect-day')!;
+    expect(day.detail?.(p)).toMatch(/^Today: 7\/9 done · still need .+ · .+$/);
+    expect(nudgesFor(p).find((n) => n.id === 'close:perfect-day')?.text).toMatch(/^Finish today's Daily Tape on .+ and .+ to unlock/);
+  });
+
+  it('nudges "come back tomorrow" when a days trophy is one day away', () => {
+    const base = fresh();
+    const home = MILESTONES.find((m) => m.id === 'home-sweet-home')!;
+    const p = { ...base, daysPlayed: home.target - 1, playedToday: true };
+    expect(nudgesFor(p).find((n) => n.id === 'close:home-sweet-home')?.text).toMatch(/^Come back tomorrow to unlock/);
+    expect(nudgesFor({ ...p, playedToday: false }).find((n) => n.id === 'close:home-sweet-home')?.text).toMatch(/^Play a game today to unlock/);
+  });
+
+  it('counts down games and never repeats the last nudge', () => {
+    const base = fresh();
+    const late = MILESTONES.find((m) => m.id === 'midnight-snack')!;
+    const p = { ...base, latePlays: late.target - 1 };
+    expect(nudgesFor(p).find((n) => n.id === 'close:midnight-snack')?.text).toMatch(/^Just 1 more late game to unlock the .+ poster!$/);
+    const all = nudgesFor(p);
+    expect(all.length).toBeGreaterThan(1);
+    for (let i = 0; i < 20; i++) expect(pickNudge(all, 'close:midnight-snack', () => i / 20)?.id).not.toBe('close:midnight-snack');
+    expect(pickNudge([], null)).toBeNull();
+  });
+});
 
 describe('Hints', () => {
   it('rewards hint-free and light-hint runs', () => {

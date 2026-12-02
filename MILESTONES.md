@@ -76,7 +76,7 @@ Source of truth: `src/config/milestones.ts`. "Games" = deals started (one move c
 | Bikini Bottom: Salty Spitoon | Showstopper | Score 5,000 on a single Daily Tape, on 10 days |
 | SpongeBob: Pineapple House | Spinning Up | Beat your Spider warm-up average 15 times (the average of your first 5 finished games in a mode) |
 | Bikini Bottom: Goofy Goober's | Zen Master | Hit the score in every Zen Tiles mode: 36 tiles 2,200 · 60 tiles 3,500 · 84 tiles 7,000 |
-| SpongeBob: Oh Boy, 3 AM | Midnight Snack | Play 10 games between midnight and 4am |
+| SpongeBob: Oh Boy, 3 AM | Midnight Snack | Play 25 games between midnight and 4am |
 | Slaughterhouse-Five | Book Club | Play on 15 different days |
 
 ## TV toppers
@@ -170,7 +170,7 @@ Source of truth: `src/config/milestones.ts`. "Games" = deals started (one move c
 | Binge Watcher | Play 10 games in one day, on 5 days | Basement Paneling |
 | Channel Surfer | Play every tape 5 times | Disco Ball |
 | The Late Show | Play 100 games between midnight and 4am | Twilight Saga: Twilight |
-| Midnight Snack | Play 10 games between midnight and 4am | SpongeBob: Oh Boy, 3 AM |
+| Midnight Snack | Play 25 games between midnight and 4am | SpongeBob: Oh Boy, 3 AM |
 | Flower Power | Play on 20 different days | Sky Flowers |
 | Stick Season | Play on 30 different days | Noah Kahn |
 | Couch Legend | Play 250 games | Jurassic Park: Amber |

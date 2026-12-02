@@ -292,7 +292,7 @@ function Row({ m, progress, names }: { m: Milestone; progress: ProgressSummary; 
         ) : (
           <div className="mt-1">
             <ProgressBar current={value} target={m.target} label={progressText(m, progress)} />
-            {m.detail && <div className="text-[10px] text-room-muted">{m.detail(progress)}</div>}
+            {m.detail && m.detail(progress) && <div className={cx('mt-0.5 leading-snug', m.needs ? 'text-[11px] font-bold text-[#ffd166]' : 'text-[10px] text-room-muted')}>{m.detail(progress)}</div>}
           </div>
         )}
       </div>

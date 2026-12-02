@@ -1,6 +1,6 @@
 # STATUS.md — Strawberry Electric v1.4
 
-Phase 1 (solo offline) · v1.4.0 · 2026-12-01 · `npx tsc --noEmit`, `npm run build` and `npm test` (65 tests) pass. Older changelogs: [`archive/`](archive/).
+Phase 1 (solo offline) · v1.4.0 · 2026-12-01 · `npx tsc --noEmit`, `npm run build` and `npm test` (69 tests) pass. Older changelogs: [`archive/`](archive/).
 
 ## v1.4 changes
 - **iPad zoom:** an attempted double-tap zoom fix (locked viewport, blocked pinch gestures, app-wide `touch-action`) made zooming back out harder and was reverted to the v1.3 behaviour (`touch-action: manipulation` on buttons and boards only).
@@ -8,6 +8,7 @@ Phase 1 (solo offline) · v1.4.0 · 2026-12-01 · `npx tsc --noEmit`, `npm run b
 - **Pop Them! modes:** the 3-stamp chill mode is gone. **Classic** (4 stamps, one sheet) stays for quick games; **Refill** (4 stamps), **Zen** (3 stamps, huge pops) and **Hard** (4 stamps, ~140-pop games) drop new stamps in from the top after every pop out of a fixed reserve (160 / 240 / 720) — clear the sheet *and* the reserve to finish, otherwise it keeps going and never dead-ends. Hard is never the Daily. The reserve is a seeded sequence (`seed` + `reserve` left), so Undo, saves and seeds stay exact. The bolt stamp is now a solid grey tile so it can't be mistaken for the hatched heart.
 - **Pop Them! backgrounds:** Options → Background (Plain · Surprise · TV · Couch · Berry) shows Arrow Tap-Away's secret sketches (same `arrow-tap-away/reveal-N` art) under the stamps. It is cosmetic (`OptionDef.cosmetic`), so it never changes the dealt board.
 - **Satisfying finishes:** a completed Spider run now tumbles into its foundation slot one card at a time (King first), then rings and floats **+100**. Pop Them! pops ripple outward from your tap; 6+ stamps throw confetti and a shock ring, 10+ (**BIG POP!**) also thumps the sheet, 15+ (**MEGA POP!**) thumps harder. All of it is skipped under Reduce Motion.
+- **Trophies that say what's missing:** set-based goals list exactly what's left (Warp Zone / Big Brain / Snack Break / Channel Surfer → the tapes; a tape's score trophy → the modes; Perfect Day & friends → today's Daily Tapes still unfinished). The home screen also pops a little bubble under the 🏆 now and then (`TrophyNudge`, `src/config/nudges.ts`): "Just 1 more win…", "Come back tomorrow to unlock…", "Win on Pop Them! to unlock…", plus a few tips; tap to open Trophies/Daily, ✕ to dismiss. Unlock banners are now sticky (tap, swipe or ✕) and sit under the top bar.
 - **Removed** the testing-only "Unlock all decor" setting and every code path behind it; old saves drop the stale flag on load.
 - Tests: `bestPlay` lookahead, refill/reserve invariants, cosmetic background; the reset test checks preferences survive.
 

@@ -12,6 +12,7 @@
 import { BENTO_CLEARS, BENTO_COMBO, BIG_POP, CHAIN_STREAK, QUICK_WIN_SECONDS, type FeatId } from './feats';
 import { GAME_IDS, type GameId } from './gameIds';
 import { GAME_MODES, WARMUP_RUNS } from './gameModes';
+import { getGame } from './gamesRegistry';
 import { BINGE_GAMES, REGULAR_PLAYS, type ProgressSummary, type SeasonProgress } from './progress';
 import { SEASONS, seasonDay, seasonState, type SeasonId } from './seasons';
 import type { DecorId, DecorSlot } from './decorCatalog';
@@ -53,6 +54,12 @@ export interface Milestone {
   rewards: DecorId[];
   /** Extra line under the progress bar while unfinished. */
   detail?: (p: ProgressSummary) => string;
+  /**
+   * For goals spread over a set (tapes, modes, today's Dailies): what's still missing,
+   * so the sheet can say exactly what's left. `verb` finishes the sentence
+   * "… to unlock": e.g. `Win on` + `Sudoku`.
+   */
+  needs?: { verb: string; missing: (p: ProgressSummary) => string[] };
   /** Room spots this milestone opens (room upgrades only). */
   slots?: DecorSlot[];
   game?: GameId;
@@ -60,6 +67,12 @@ export interface Milestone {
 
 const n = (v: number) => v.toLocaleString('en-US');
 const atLeast = (list: number[], min: number) => list.reduce((c, v) => c + (v >= min ? 1 : 0), 0);
+
+const tapeName = (id: GameId) => getGame(id).shortTitle;
+/** Tapes (by display name) that haven't reached `min` on this counter yet. */
+const tapesLacking = (pick: (g: ProgressSummary['games'][GameId]) => number, min = 1) => (p: ProgressSummary) => GAME_IDS.filter((id) => pick(p.games[id]) < min).map(tapeName);
+/** Tapes whose Daily Tape isn't finished today. */
+const dailiesLeft = (p: ProgressSummary) => GAME_IDS.filter((id) => !p.dailyToday.includes(id)).map(tapeName);
 
 type Draft = Omit<Milestone, 'rewards' | 'group'> & { rewards?: DecorId[] };
 const group = (g: MilestoneGroup, list: Draft[]): Milestone[] => list.map((m) => ({ ...m, rewards: m.rewards ?? [], group: g }));
@@ -119,7 +132,7 @@ const UPGRADES = group('upgrade', [
 
 const COUCH = group('couch', [
   ...counted(plays, 'games', [['pressed-play', 'Pressed Play', '📼', 2, 'Play 2 games', 'poster-right-1']], { repeat: 40 }),
-  ...counted((p) => p.gamesPlayed, 'tapes', [['snack-break', 'Snack Break', '🥤', ALL, `Try all ${ALL} tapes`, 'alani-pink-slush']], { cap: ALL, times: everyTape((g) => g.plays) }),
+  ...counted((p) => p.gamesPlayed, 'tapes', [['snack-break', 'Snack Break', '🥤', ALL, `Try all ${ALL} tapes`, 'alani-pink-slush']], { cap: ALL, times: everyTape((g) => g.plays), needs: { verb: 'Try', missing: tapesLacking((g) => g.plays) } }),
   ...counted(plays, 'games', [['tune-in', 'Tune In', '📻', 15, 'Play 15 games', 'topper-1']]),
   ...counted(days, 'days', [['home-sweet-home', 'Home Sweet Home', '🏠', 4, 'Play on 4 different days', 'wp-lavender']]),
   ...counted((p) => p.doubleDays, 'days', [['double-feature', 'Double Feature', '🎞️', 5, 'Play 2 different tapes in one day, on 5 days', 'poster-baby-goats']]),
@@ -129,9 +142,13 @@ const COUCH = group('couch', [
   ...counted(days, 'days', [['book-club', 'Book Club', '📚', 15, 'Play on 15 different days', 'poster-slaughterhouse']]),
   ...counted((p) => p.weekendDays, 'weekend days', [['weekend-rental', 'Weekend Rental', '🏖️', 8, 'Play on 8 Saturdays or Sundays', 'topper-haystack']]),
   ...counted((p) => p.bingeDays, 'days', [['binge-watcher', 'Binge Watcher', '🍿', 5, `Play ${BINGE_GAMES} games in one day, on 5 days`, 'wp-wood']]),
-  ...counted((p) => p.regularTapes, 'tapes', [['channel-surfer', 'Channel Surfer', '📺', ALL, `Play every tape ${REGULAR_PLAYS} times`, 'hang-disco']], { cap: ALL, times: everyTape((g) => Math.floor(g.plays / REGULAR_PLAYS)) }),
+  ...counted((p) => p.regularTapes, 'tapes', [['channel-surfer', 'Channel Surfer', '📺', ALL, `Play every tape ${REGULAR_PLAYS} times`, 'hang-disco']], {
+    cap: ALL,
+    times: everyTape((g) => Math.floor(g.plays / REGULAR_PLAYS)),
+    needs: { verb: 'Keep playing', missing: (p) => GAME_IDS.filter((id) => p.games[id].plays < REGULAR_PLAYS).map((id) => `${tapeName(id)} (${p.games[id].plays}/${REGULAR_PLAYS})`) },
+  }),
   ...counted((p) => p.latePlays, 'late games', [['late-show', 'The Late Show', '🌙', 100, 'Play 100 games between midnight and 4am', 'poster-twilight']]),
-  ...counted((p) => p.latePlays, 'late games', [['midnight-snack', 'Midnight Snack', '🍔', 10, 'Play 10 games between midnight and 4am', 'poster-sb-patrick']]),
+  ...counted((p) => p.latePlays, 'late games', [['midnight-snack', 'Midnight Snack', '🍔', 25, 'Play 25 games between midnight and 4am', 'poster-sb-patrick']]),
   ...counted(days, 'days', [['flower-power', 'Flower Power', '🌺', 20, 'Play on 20 different days', 'wp-flowers']]),
   ...counted(days, 'days', [['stick-season', 'Stick Season', '🍂', 30, 'Play on 30 different days', 'poster-noah-kahn']]),
   ...counted(plays, 'games', [
@@ -153,7 +170,7 @@ const WINS = group('wins', [
   ...counted((p) => p.bestWinStreak, 'in a row', [['on-fire', 'On Fire', '🏀', 10, 'Win 10 in a row on one tape', 'hang-hoop']], { best: true }),
   ...counted((p) => p.quickWins, 'fast wins', [['gotta-go-fast', 'Gotta Go Fast', '💨', 25, `Win 25 games in under ${QUICK_WIN_SECONDS / 60} minutes each`, 'poster-sonic']]),
   ...counted((p) => p.noUndoWins, 'wins', [['no-rewinds', 'No Rewinds', '⏮️', 20, 'Win 20 games without touching Undo', 'waluigi']]),
-  ...counted((p) => p.gamesWon, 'tapes', [['warp-zone', 'Warp Zone', '🍄', ALL, `Win on all ${ALL} tapes`, 'wp-mario']], { cap: ALL, times: everyTape((g) => g.wins) }),
+  ...counted((p) => p.gamesWon, 'tapes', [['warp-zone', 'Warp Zone', '🍄', ALL, `Win on all ${ALL} tapes`, 'wp-mario']], { cap: ALL, times: everyTape((g) => g.wins), needs: { verb: 'Win on', missing: tapesLacking((g) => g.wins) } }),
   ...counted(wins, 'wins', [['tiki-time', 'Tiki Time', '🎍', 45, 'Win 45 games', 'wp-bamboo']]),
   ...counted(wins, 'wins', [['hall-of-fame', 'Hall of Fame', '🌟', 500, 'Win 500 games']]),
 ]);
@@ -185,7 +202,13 @@ const DAILY = group('daily', [
     ['perfect-season', 'Perfect Season', '🪨', 15, `Finish all ${ALL} Daily Tapes on 15 days`, 'poster-haystack'],
     ['high-tide', 'High Tide', '🌊', 30, `Finish all ${ALL} Daily Tapes on 30 days`, 'wp-cannon-beach'],
     ['perfect-century', 'Perfect Century', '💯', 100, `Finish all ${ALL} Daily Tapes on 100 days`],
-  ]),
+  ], {
+    needs: { verb: "Finish today's Daily Tape on", missing: dailiesLeft },
+    detail: (p) => {
+      const left = dailiesLeft(p);
+      return left.length ? `Today: ${ALL - left.length}/${ALL} done · still need ${left.join(' · ')}` : `Today's ${ALL} are all done!`;
+    },
+  }),
   ...counted(bigDays(15000), 'big days', [['prime-time', 'Prime Time', '🎵', 1, 'Score 15,000 combined in one day of Daily Tapes', 'hang-record']], { detail: bestDay }),
   ...counted(bigDays(15000), 'big days', [['ratings-hit', 'Ratings Hit', '🗳️', 10, 'Score 15,000 combined on 10 different days', 'poster-vetter', 'hang-vetter']], { detail: bestDay }),
   ...counted((p) => atLeast(p.dailyBests, 5000), 'days', [['showstopper', 'Showstopper', '🎭', 10, 'Score 5,000 on a single Daily Tape, on 10 days', 'poster-bb-spitoon']], { detail: bestTape }),
@@ -204,7 +227,7 @@ const SKILL = group('skill', [
     ['purple-reign', 'Purple Reign', '🟣', 40, 'Win 40 games with no hints', 'hang-wahh-neon'],
     ['master-of-wah', 'Master of WAH', '😈', 75, 'Win 75 games with no hints', 'wp-waluigi'],
   ]),
-  ...counted((p) => p.hintFreeGames, 'tapes', [['big-brain', 'Big Brain', '🎓', ALL, `Win with no hints on all ${ALL} tapes`, 'topper-gamecube']], { cap: ALL, times: everyTape((g) => g.noHintWins) }),
+  ...counted((p) => p.hintFreeGames, 'tapes', [['big-brain', 'Big Brain', '🎓', ALL, `Win with no hints on all ${ALL} tapes`, 'topper-gamecube']], { cap: ALL, times: everyTape((g) => g.noHintWins), needs: { verb: 'Win with no hints on', missing: tapesLacking((g) => g.noHintWins) } }),
   ...counted(solo, 'no-hint wins', [['galaxy-brain', 'Galaxy Brain', '🦖', 100, 'Win 100 games with no hints', 'poster-jurassic-park']]),
   ...counted((p) => p.modesWon, 'modes', [['mode-hopper', 'Mode Hopper', '🔀', 15, 'Win 15 different game modes', 'wp-sage']], { best: true }),
   ...counted((p) => p.glowGames, 'tapes', [['glow-up', 'Glow Up', '📈', 5, 'Beat your warm-up average by 25% on 5 different tapes', 'poster-bb-weenie']], { cap: ALL, best: true }),
@@ -395,6 +418,7 @@ const PER_GAME: Milestone[] = GAME_IDS.flatMap((id) => {
       target: single ? SINGLE_MODE_RUNS : modes.length,
       unit: single ? 'times' : 'modes',
       value: (p) => (single ? p.games[id].targetRuns : p.games[id].modesOnTarget),
+      needs: single ? undefined : { verb: `Hit the target score in ${c.short} on`, missing: (p) => modes.filter((m) => (p.games[id].modeTargetRuns[m.key] ?? 0) < 1).map((m) => m.label) },
     },
     {
       id: `${id}-best`,
@@ -414,7 +438,14 @@ const PER_GAME: Milestone[] = GAME_IDS.flatMap((id) => {
   ]);
 });
 
-export const MILESTONES: Milestone[] = [...UPGRADES, ...COUCH, ...WINS, ...STREAKS, ...DAILY, ...SKILL, ...HOLIDAY, ...PER_GAME];
+/** A goal over a set says exactly which members are still missing. */
+const withNeedsDetail = (m: Milestone): Milestone => {
+  const needs = m.needs;
+  if (!needs || m.detail) return m;
+  return { ...m, detail: (p) => (needs.missing(p).length ? `Still need: ${needs.missing(p).join(' · ')}` : '') };
+};
+
+export const MILESTONES: Milestone[] = [...UPGRADES, ...COUCH, ...WINS, ...STREAKS, ...DAILY, ...SKILL, ...HOLIDAY, ...PER_GAME].map(withNeedsDetail);
 
 /** The milestones that count as trophies (room spots are tallied separately). */
 export const TROPHIES: Milestone[] = MILESTONES.filter((m) => m.group !== 'upgrade');
