@@ -1,19 +1,13 @@
-# STATUS.md — Strawberry Electric v1.5
+# STATUS.md — Strawberry Electric v1.5.1
 
-Phase 1 (solo offline) · v1.5.0 · 2026-12-02 · `npx tsc --noEmit`, `npm run build` and `npm test` (76 tests) pass. Older changelogs: [`archive/`](archive/).
+Phase 1 (solo offline) · v1.5.1 · 2026-12-02 · `npx tsc --noEmit`, `npm run build` and `npm test` pass. Older changelogs: [`archive/`](archive/) (v1.5.0 = `v1.5-STATUS.md`).
 
-## v1.5 changes
-- **Everything is a grind** (Trophies sheet, categories and rewards unchanged; only targets moved). Kept as before: Front Left spot, Pressed Play, Tune In, Snack Break, Warp Zone, Big Brain, Opening Night, Figured It Out, The Late Show (100). Every other non-holiday milestone is at least ~2.3× harder, most 5–15× (Mode Hopper / Glow Up are capped at every mode / every tape). Streak and Daily-sweep trophies that carried their length in the name were renamed (Three Weeks on the Couch, Six-Week Rental, Three-Month Membership, The Daily Two Thousand, Perfect Double Century).
-- **Late-night:** Midnight Snack (Oh Boy, 3 AM) 25 → 250; The Late Show stays 100.
-- **Per tape:** fans 250 plays, warm-up beats 100, tricks 25–150, score trophies = target score **40 times in every mode** (150 for one-mode tapes). Channel Surfer 50 plays per tape; Binge Watcher 40 games a day on 25 days.
-- **Poster copies:** capped at the 4 poster spots (the counter keeps counting, nothing more is earned); each extra copy costs the goal again — Pressed Play every **500** games (was 40).
-- **Room spots:** TV Top Left 15 games (matches Tune In), then 10 days · 150 · 400 games · 30 days · 800 games · 75 days · 2,000 games.
-- **Holiday packs untouched.** Unlocks are derived, so raising a goal re-locks anything already earned below it.
-- **Copies match spots:** posters ×4 (4 poster spots), toppers are single objects for the 2 TV spots, wallpaper / hanger / string are one each; counters keep counting past the cap. Pinned by tests.
-- **New decor:** Mario Kart poster (Shy Guy × Waluigi on Rainbow Road), toppers for Waluigi ("WAHHH!"), Shy Guy (blushing "…hi!"), a Kart Racer (tosses a banana peel out the back and it lands in the road) and a smiling Banana Peel ("wheee!"). Unlocked by five new grind trophies: Mushroom Cup (1,000 wins), Flower Cup (3,000 games), Star Cup (600 Daily Tapes), Special Cup (400 high scores), Rainbow Road (180 days).
-- **Christmas '26:** a **Christmas Countdown** wall hanger (a calendar plaque with a live "days to go", flips at midnight, "MERRY CHRISTMAS!" on the day, then counts to next year; tap for "N sleeps!"), a **Snow Globe** (shake for a flurry) and the first **wide TV topper**, the **Snow Globe Winter Village '26** (seven globes scattered at different heights, one on a gift box; tap to shake them all). All in the Christmas pack: the countdown is the easiest unlock (play one game this season) so she has it for the whole run-up; the snow globe is 50 wins; the Winter Village is the pack's biggest grind at 150 wins, so it always comes after the single globe. A wide topper spans both TV spots (the same id in `topper` and `topper2`, art drawn 2:1), so it also needs TV Top Right (800 games) before it can go up; a normal topper on either half, or clearing either half, frees the other. Every holiday item's name now carries its year ('26 / '27); new holiday ids end in the year (`-26`) so the next Christmas can add its own. A "Bad Day to Be a Hot Dog" Fourth of July pack is sketched (commented out) in `seasons.ts` until closer to the date.
-- **Lisbon tram poster** now says **À nossa!** (was "Eléctrico 28"), and the sardine tin's bubble is **À nossa!** (Portuguese cheers) instead of "olá!".
-- Tests: a flawless 40-games-a-day month opens ≤5 items on day 1, ≤10 in week 1, ≤35% of the collection by day 30. `MILESTONES.md` regenerated from code (Pacing section).
+## v1.5.1 changes (iPadOS Apple Pencil side-touch zoom test)
+- **Problem:** touching with the *side* of the Pencil (next to the tip) zoomed the page on iPadOS Safari; finger and tip never did. Likely WebKit reading the side contact as a second touch (pinch).
+- **CSS:** `touch-action: pan-x pan-y` on `html`, `body`, buttons and game boards (was `manipulation`, which still allows pinch). Scrolling still works; pinch and double-tap zoom are off. `body` is also `user-select: none` + `-webkit-touch-callout: none` (inputs stay selectable).
+- **JS:** `src/utils/blockZoom.ts` (installed in `main.tsx`) cancels `gesturestart/change/end`, multi-touch `touchmove` and `dblclick` (not on inputs). Clicks are untouched — no pointerdown/pointerup rewrite.
+- **Viewport:** `maximum-scale=1, user-scalable=no` added (Safari mostly ignores it; harmless).
+- **If it doesn't help or breaks something:** revert this commit — nothing else changed.
 
 ## Game roster
 | CH | Tape (`id`) | Modes |
@@ -56,7 +50,7 @@ src/
 │                   decorCatalog (items, spots, visibility, equip) · milestones (all unlocks) · seasons · feats
 │                   gameModes (per-mode targets, warm-up) · progress (summary type) · letters (mail)
 ├── store/          useArcadeStore.ts (zustand, schema v4, useProgress) · saves.ts
-├── utils/          seededRandom · shareCode · daily · clipboard · feedback · format
+├── utils/          seededRandom · shareCode · daily · clipboard · feedback · format · blockZoom
 ├── hooks/          useElementSize · useMediaQuery · useReducedMotion
 ├── components/
 │   ├── ArtSlot.tsx · MiniGameShell.tsx

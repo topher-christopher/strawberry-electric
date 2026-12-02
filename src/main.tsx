@@ -7,6 +7,9 @@ import '@fontsource/caveat/latin-500.css';
 import '@fontsource/caveat/latin-700.css';
 import './index.css';
 import App from './App';
+import { installZoomBlock } from './utils/blockZoom';
+
+installZoomBlock();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
