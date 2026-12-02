@@ -87,6 +87,6 @@ export interface ProgressSummary {
 /** Games started from midnight up to this hour count as late night. */
 export const LATE_NIGHT_ENDS = 4;
 /** Plays that make a tape count toward "Channel Surfer". */
-export const REGULAR_PLAYS = 60;
+export const REGULAR_PLAYS = 50;
 /** Games in one day that make it a "Binge Watcher" day. */
 export const BINGE_GAMES = 40;

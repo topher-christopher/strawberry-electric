@@ -15,7 +15,7 @@ import { popEngine, popGroup, remainingTiles, tilesToGo, largestGroup, MODE_RESE
 import { canPair, pairCells, addRows, type TenCell } from './ten-crush/engine';
 import { sudokuEngine, countSolutions, geometry, cycleCell, cycleOrder, conflicts } from './sudoku/engine';
 import { hintBonus, hintTier } from './hints';
-import { DECOR_SLOTS, POSTERS, POSTER_FAMILIES, allCollectibles, equipPoster, equipTopper, isOwned, isSlotOpen, milestoneFor, nextCopy, posterCopies, toggleFlavor, visibleDecor, type DecorState, type ProgressSummary } from '@/config/decorCatalog';
+import { DECOR_SLOTS, POSTER_SLOTS, TOPPER_SLOTS, POSTERS, POSTER_FAMILIES, allCollectibles, equipPoster, equipTopper, isOwned, isSlotOpen, milestoneFor, nextCopy, posterCopies, toggleFlavor, visibleDecor, type DecorState, type ProgressSummary } from '@/config/decorCatalog';
 import { nudgesFor, pickNudge } from '@/config/nudges';
 import { MILESTONES, TROPHIES, milestoneDone, seasonMissed, seasonOpens, tallyText } from '@/config/milestones';
 import { seasonDaysLeft, seasonState } from '@/config/seasons';
@@ -453,17 +453,17 @@ function fresh(): ProgressSummary {
 describe('Trophy hints and nudges', () => {
   const withWins = (p: ProgressSummary, missing: string[]) => {
     const games = { ...p.games };
-    for (const id of GAME_IDS) games[id] = { ...games[id], plays: 6, wins: missing.includes(id) ? 0 : 40, noHintWins: missing.includes(id) ? 0 : 30 };
+    for (const id of GAME_IDS) games[id] = { ...games[id], plays: 6, wins: missing.includes(id) ? 0 : 1 };
     return { ...p, games, gamesPlayed: GAME_IDS.length, gamesWon: GAME_IDS.length - missing.length };
   };
 
   it('names the tape still missing on an "all tapes" trophy', () => {
     const p = withWins(fresh(), ['pop-them']);
     const warp = MILESTONES.find((m) => m.id === 'warp-zone')!;
-    expect(warp.detail?.(p)).toBe('Still need: Pop Them! (0/40)');
+    expect(warp.detail?.(p)).toBe('Still need: Pop Them!');
     const big = MILESTONES.find((m) => m.id === 'big-brain')!;
     expect(big.detail?.(p)).toContain('Pop Them!');
-    expect(nudgesFor(p).find((n) => n.id === 'close:warp-zone')?.text).toMatch(/^Keep winning on Pop Them! \(0\/40\) to unlock the .+ wallpaper!$/);
+    expect(nudgesFor(p).find((n) => n.id === 'close:warp-zone')?.text).toMatch(/^Win on Pop Them! to unlock the .+ wallpaper!$/);
   });
 
   it('says what is left of today\'s Daily Tapes on the Perfect Day trophy', () => {
@@ -561,7 +561,7 @@ describe('Milestones', () => {
     vi.useRealTimers();
   });
 
-  it('keeps a heavy player grinding: a week and a month of 40 perfect games a day unlock only a slice', () => {
+  it('keeps a heavy player grinding: a flawless 40 games a day opens only the intro set on day one and a slice of the rest by the end of a month', () => {
     // Every game a hint-free win, every Daily finished, scores at each mode's target: the fastest possible pace.
     vi.useFakeTimers();
     fresh();
@@ -580,10 +580,11 @@ describe('Milestones', () => {
       counts[day + 1] = owned();
     }
     const total = allCollectibles().length;
-    // Day one is the hook; the first week is mostly day-count goals; the first month leaves most of the room to earn.
-    expect(counts[1]).toBeLessThanOrEqual(4);
-    expect(counts[7]).toBeLessThanOrEqual(Math.round(total * 0.2));
-    expect(counts[30]).toBeLessThanOrEqual(Math.round(total * 0.45));
+    // Day one is only the intro set (Pressed Play, Tune In, Snack Break, Warp Zone, Big Brain); week one adds a
+    // little; a flawless month still leaves most of the collection to earn.
+    expect(counts[1]).toBeLessThanOrEqual(5);
+    expect(counts[7]).toBeLessThanOrEqual(10);
+    expect(counts[30]).toBeLessThanOrEqual(Math.round(total * 0.35));
     vi.useRealTimers();
   });
 
@@ -672,9 +673,35 @@ describe('Milestones', () => {
     expect(nextCopy('poster-487', { ...p, totalWins: 1800 })).toEqual({ have: 1, current: 1800, target: 3000, unit: 'wins' });
     expect(nextCopy('poster-487', { ...p, totalWins: 9999 })).toBeNull();
     // Starter posters need a real stretch of play for the second copy.
-    expect(nextCopy('poster-right-1', { ...p, totalPlays: 2 })).toMatchObject({ target: 152, unit: 'games' });
+    expect(nextCopy('poster-right-1', { ...p, totalPlays: 2 })).toMatchObject({ target: 502, unit: 'games' });
     expect(milestoneFor('poster-chrysler')).toBe(milestoneFor('topper-chrysler'));
     expect(milestoneFor('poster-vetter')).toBe(milestoneFor('hang-vetter'));
+  });
+});
+
+describe('Copies match the spots', () => {
+  it('only posters can be earned more than once, capped at the poster spots', () => {
+    expect([POSTER_SLOTS.length, TOPPER_SLOTS.length]).toEqual([4, 2]);
+    const p = { ...fresh(), totalWins: 999999, totalPlays: 999999 };
+    // Way past every goal: still never more than one poster per spot.
+    expect(posterCopies('poster-487', p)).toBe(POSTER_SLOTS.length);
+    expect(posterCopies('poster-right-1', p)).toBe(POSTER_SLOTS.length);
+    expect(nextCopy('poster-487', p)).toBeNull();
+    // Only poster milestones ever repeat; nothing else has extra copies to earn.
+    for (const m of MILESTONES.filter((x) => x.repeat !== undefined)) expect(m.rewards.every((r) => r.startsWith('poster-'))).toBe(true);
+  });
+
+  it('keeps counting past the cap without earning more', () => {
+    const p = fresh();
+    expect(tallyText(find('blockbuster'), { ...p, totalWins: 9000 })).toBe('Times completed: 9,000');
+    expect(tallyText(find('tune-in'), { ...p, totalPlays: 800 })).toBe('Times completed: 800');
+  });
+
+  it('one wallpaper, one hanger, one string, and a topper cannot hang twice', () => {
+    const d = defaultDecor();
+    expect(Object.keys(d).filter((k) => ['wallpaper', 'hanger', 'wallString'].includes(k))).toHaveLength(3);
+    const both: DecorState = { ...d, topper: 'topper-1', topper2: 'topper-2' };
+    expect(equipTopper(both, 'topper2', 'topper-1')).toEqual({ topper2: 'topper-1', topper: 'topper-2' });
   });
 });
 
@@ -757,7 +784,7 @@ describe('Times completed', () => {
 
   it('counts full rounds for goals that cover every tape', () => {
     const p = fresh();
-    const games = Object.fromEntries(GAME_IDS.map((id) => [id, { ...p.games[id], plays: REGULAR_PLAYS * 2 + 1, wins: 120 }])) as typeof p.games;
+    const games = Object.fromEntries(GAME_IDS.map((id) => [id, { ...p.games[id], plays: REGULAR_PLAYS * 2 + 1, wins: 3 }])) as typeof p.games;
     expect(tallyText(find('channel-surfer'), { ...p, games })).toBe('Times completed: 2');
     expect(tallyText(find('warp-zone'), { ...p, games })).toBe('Times completed: 3');
   });

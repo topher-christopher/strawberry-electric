@@ -1,14 +1,16 @@
 # STATUS.md — Strawberry Electric v1.5
 
-Phase 1 (solo offline) · v1.5.0 · 2026-12-02 · `npx tsc --noEmit`, `npm run build` and `npm test` (70 tests) pass. Older changelogs: [`archive/`](archive/).
+Phase 1 (solo offline) · v1.5.0 · 2026-12-02 · `npx tsc --noEmit`, `npm run build` and `npm test` (73 tests) pass. Older changelogs: [`archive/`](archive/).
 
 ## v1.5 changes
-- **Everything is a grind now.** Same Trophies sheet, same categories, same names and rewards — only the targets moved. Day one is still the hook (first spot + Strawberry Wave); after that nothing opens in a sitting. Sized for a heavy player at ~30 games/day: first week = day-count goals, first month = 500 games / 35 days / 150–300 wins, 2–3 months = 1,500 wins and most score masters, 4–6+ months = 5,000 games, 750 Daily Tapes, 1,800 no-hint wins.
-- **Late-night posters:** The Late Show (Twilight) stays at **100** late games; Midnight Snack (Oh Boy, 3 AM) is now **250**.
-- **Set goals take reps:** Warp Zone = 40 wins on *every* tape, Big Brain = 30 no-hint wins on every tape, Channel Surfer = 60 plays per tape, Binge Watcher = 40 games in a day on 20 days. A tape's score trophy now asks for the target score **10 times in every mode** (50 times for one-mode tapes); fans = 200 plays, warm-up beats = 60, tricks ×3–6. "Still need" hints show per-tape counts (`Pop Them! (3/40)`).
-- **Room spots stretched** (25 · 100 · 250 · 500 · 1,000 games; 4 · 10 · 30 days). Poster copy math scales with the targets (e.g. 2nd 487 at 3,000 wins).
-- **Holiday packs untouched** (short, time-limited, easy on purpose).
-- Tests: a flawless 40-games-a-day month may open ≤4 items on day 1, ≤20% in week 1, ≤45% in month 1; old target-pinned tests now read the shared constants. `MILESTONES.md` regenerated from code with a Pacing section.
+- **Everything is a grind** (Trophies sheet, categories and rewards unchanged; only targets moved). Kept as before: Front Left spot, Pressed Play, Tune In, Snack Break, Warp Zone, Big Brain, Opening Night, Figured It Out, The Late Show (100). Every other non-holiday milestone is at least ~2.3× harder, most 5–15× (Mode Hopper / Glow Up are capped at every mode / every tape). Streak and Daily-sweep trophies that carried their length in the name were renamed (Three Weeks on the Couch, Six-Week Rental, Three-Month Membership, The Daily Two Thousand, Perfect Double Century).
+- **Late-night:** Midnight Snack (Oh Boy, 3 AM) 25 → 250; The Late Show stays 100.
+- **Per tape:** fans 250 plays, warm-up beats 100, tricks 25–150, score trophies = target score **40 times in every mode** (150 for one-mode tapes). Channel Surfer 50 plays per tape; Binge Watcher 40 games a day on 25 days.
+- **Poster copies:** capped at the 4 poster spots (the counter keeps counting, nothing more is earned); each extra copy costs the goal again — Pressed Play every **500** games (was 40).
+- **Room spots:** TV Top Left 15 games (matches Tune In), then 10 days · 150 · 400 games · 30 days · 800 games · 75 days · 2,000 games.
+- **Holiday packs untouched.** Unlocks are derived, so raising a goal re-locks anything already earned below it.
+- **Copies match spots:** posters ×4 (4 poster spots), toppers are single objects for the 2 TV spots, wallpaper / hanger / string are one each; counters keep counting past the cap. Pinned by tests.
+- Tests: a flawless 40-games-a-day month opens ≤5 items on day 1, ≤10 in week 1, ≤35% of the collection by day 30. `MILESTONES.md` regenerated from code (Pacing section).
 
 ## Game roster
 | CH | Tape (`id`) | Modes |
