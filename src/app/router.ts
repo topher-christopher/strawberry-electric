@@ -74,6 +74,7 @@ function intentQuery(intent: LaunchIntent): string {
  * different channel's seed code in-game) so Back still returns to the room.
  */
 export function launchGame(gameId: GameId, intent: LaunchIntent = { kind: 'resume' }, replace = false): void {
+  pendingRoomSheet = null;
   arcade().registerLaunch(gameId);
   const url = `#/play/${gameId}${intentQuery(intent)}`;
   if (replace) window.history.replaceState(window.history.state ?? { se: 'game' }, '', url);
@@ -81,7 +82,24 @@ export function launchGame(gameId: GameId, intent: LaunchIntent = { kind: 'resum
   emit();
 }
 
-export function exitToRoom(): void {
+/** A sheet the next living-room mount should open straight away (set by `exitToRoom`). */
+let pendingRoomSheet: 'daily' | null = null;
+
+/**
+ * What the room should open on mount. Not cleared on read (React StrictMode runs
+ * initializers twice); `launchGame` and the next `exitToRoom` reset it.
+ */
+export function takePendingRoomSheet(): 'daily' | null {
+  return pendingRoomSheet;
+}
+
+export interface ExitOptions {
+  /** Land on the room with the Daily Tape list already open. */
+  openDaily?: boolean;
+}
+
+export function exitToRoom(opts?: ExitOptions): void {
+  pendingRoomSheet = opts?.openDaily === true ? 'daily' : null;
   const state = window.history.state as { se?: string } | null;
   if (state?.se === 'game') {
     window.history.back();

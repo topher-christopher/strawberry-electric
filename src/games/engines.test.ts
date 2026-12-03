@@ -15,6 +15,7 @@ import { popEngine, popGroup, remainingTiles, tilesToGo, largestGroup, MODE_RESE
 import { canPair, pairCells, addRows, type TenCell } from './ten-crush/engine';
 import { sudokuEngine, countSolutions, geometry, cycleCell, cycleOrder, conflicts } from './sudoku/engine';
 import { hintBonus, hintTier } from './hints';
+import { undoAdjust, UNDO_MAX_PENALTY_PCT } from './undos';
 import { DECOR_SLOTS, POSTER_SLOTS, TOPPER_SLOTS, POSTERS, POSTER_FAMILIES, allCollectibles, equipPoster, equipTopper, isOwned, isWideTopper, previewTopper, isSlotOpen, milestoneFor, nextCopy, posterCopies, toggleFlavor, visibleDecor, type DecorState, type ProgressSummary } from '@/config/decorCatalog';
 import { nudgesFor, pickNudge } from '@/config/nudges';
 import { MILESTONES, TROPHIES, milestoneDone, seasonMissed, seasonOpens, tallyText } from '@/config/milestones';
@@ -495,6 +496,30 @@ describe('Trophy hints and nudges', () => {
   });
 });
 
+describe('Undos', () => {
+  it('rewards undo-free runs and charges for every undo, up to a cap', () => {
+    expect(undoAdjust(0, 1000)).toMatchObject({ tier: 'free', pct: 20, points: 200 });
+    expect(undoAdjust(1, 1000)).toMatchObject({ tier: 'used', pct: -3, points: -30 });
+    expect(undoAdjust(5, 1000).points).toBe(-150);
+    expect(undoAdjust(500, 1000).pct).toBe(-UNDO_MAX_PENALTY_PCT);
+    expect(undoAdjust(0, 0).points).toBe(0);
+    // More undos never score better.
+    for (let u = 0; u < 30; u++) expect(undoAdjust(u + 1, 1000).points).toBeLessThanOrEqual(undoAdjust(u, 1000).points);
+  });
+
+  it('counts pure wins (no hints, no undos) in the store and progress', () => {
+    fresh();
+    arcade().recordRun('sudoku', run(300, { seedCode: 'PUR1', hints: 0, undos: 0 }));
+    arcade().recordRun('sudoku', run(300, { seedCode: 'PUR2', hints: 0, undos: 2 }));
+    arcade().recordRun('sudoku', run(300, { seedCode: 'PUR3', hints: 1, undos: 0 }));
+    const p = summary();
+    expect(p.pureWins).toBe(1);
+    expect(p.pureGames).toBe(1);
+    expect(p.hintFreeWins).toBe(2);
+    expect(p.noUndoWins).toBe(2);
+  });
+});
+
 describe('Hints', () => {
   it('rewards hint-free and light-hint runs', () => {
     expect(hintTier(0)).toBe('free');
@@ -559,7 +584,7 @@ describe('Milestones', () => {
     const p = summary();
     expect(DECOR_SLOTS.filter((slot) => isSlotOpen(slot, p))).toEqual(['posterLeft']);
     expect(allCollectibles().filter((c) => isOwned(c.id, p)).map((c) => c.id)).toEqual(['poster-right-1']);
-    expect(TROPHIES.filter((m) => milestoneDone(m, p)).map((m) => m.id).sort()).toEqual(['figured-it-out', 'opening-night', 'pressed-play']);
+    expect(TROPHIES.filter((m) => milestoneDone(m, p)).map((m) => m.id).sort()).toEqual(['clean-sheet', 'figured-it-out', 'opening-night', 'pressed-play']);
     vi.useRealTimers();
   });
 
@@ -634,8 +659,9 @@ describe('Milestones', () => {
   });
 
   it('count feats, and only the ones a run really pulled off', () => {
-    const facts: RunFacts = { cleared: true, seconds: 100, undos: 0, metrics: {}, flags: [] };
-    expect(featsFor('sudoku', facts)).toEqual(['noUndoWin', 'quickWin']);
+    const facts: RunFacts = { cleared: true, seconds: 100, undos: 0, hints: 0, metrics: {}, flags: [] };
+    expect(featsFor('sudoku', facts)).toEqual(['noUndoWin', 'pureWin', 'quickWin']);
+    expect(featsFor('sudoku', { ...facts, hints: 1 })).toEqual(['noUndoWin', 'quickWin']);
     expect(featsFor('sudoku', { ...facts, undos: 2, seconds: 500, flags: ['clean'] })).toEqual(['cleanSolve']);
     expect(featsFor('arrow-tap-away', { ...facts, cleared: false, flags: ['no-bump'] })).toEqual([]);
     expect(featsFor('pop-them', { ...facts, cleared: false, metrics: { 'biggest-pop': 15 } })).toEqual(['bigPop']);

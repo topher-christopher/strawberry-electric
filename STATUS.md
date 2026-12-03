@@ -1,13 +1,13 @@
-# STATUS.md — Strawberry Electric v1.5.1
+# STATUS.md — Strawberry Electric v1.5.2
 
-Phase 1 (solo offline) · v1.5.1 · 2026-12-02 · `npx tsc --noEmit`, `npm run build` and `npm test` pass. Older changelogs: [`archive/`](archive/) (v1.5.0 = `v1.5-STATUS.md`).
+Phase 1 (solo offline) · v1.5.2 · 2026-12-02 · `npx tsc --noEmit`, `npm run build` and `npm test` pass. Older changelogs: [`archive/`](archive/) (v1.5.1 = `v1.5.1-STATUS.md`, the Pencil zoom block, which is still in).
 
-## v1.5.1 changes (iPadOS Apple Pencil side-touch zoom test)
-- **Problem:** touching with the *side* of the Pencil (next to the tip) zoomed the page on iPadOS Safari; finger and tip never did. Likely WebKit reading the side contact as a second touch (pinch).
-- **CSS:** `touch-action: pan-x pan-y` on `html`, `body`, buttons and game boards (was `manipulation`, which still allows pinch). Scrolling still works; pinch and double-tap zoom are off. `body` is also `user-select: none` + `-webkit-touch-callout: none` (inputs stay selectable).
-- **JS:** `src/utils/blockZoom.ts` (installed in `main.tsx`) cancels `gesturestart/change/end`, multi-touch `touchmove` and `dblclick` (not on inputs). Clicks are untouched — no pointerdown/pointerup rewrite.
-- **Viewport:** `maximum-scale=1, user-scalable=no` added (Safari mostly ignores it; harmless).
-- **If it doesn't help or breaks something:** revert this commit — nothing else changed.
+## v1.5.2 changes
+- **Daily Tape button on the recap** (flame icon beside the board and home buttons): returns to the room with the Daily Tape list already open (`exitToRoom({ openDaily: true })` → `takePendingRoomSheet()` in `router.ts`), so the next Daily is one tap away.
+- **Undos are tracked like hints** (`src/games/undos.ts`): no Undo at all = **+20%** score, every Undo = **−3%** (capped at −40%), applied once at the end of the run on the game's own score. The Undo button shows its count, the recap shows an Undo row and an Undos stat, How to Play explains it.
+- **Pure wins** (no hints *and* no Undo): new `pureWin` feat, `pureWins`/`pureGames` progress, and five trophies (Clean Sheet 1, Spotless 100, Immaculate 400, Untouchable 1,000, Squeaky Clean = every tape). Trophies only, no new decor. Past runs don't count toward them (undo/hint pairs weren't stored together).
+- **Spider:** roomier card overlap (face-up 0.40 of a card, was 0.30) and wider column gutters on wide screens; **Daily Tape is 1 suit only**; the felt logo **charges up** (berry fills, outline and bolt glow as ordered runs build, a golden flash on every good move; calm under Reduced Motion).
+- **"No moves left"** banner now appears at the **top** of the board (all games), is bigger, and dismisses on tap (it returns after the next move).
 
 ## Game roster
 | CH | Tape (`id`) | Modes |

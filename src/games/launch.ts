@@ -21,7 +21,7 @@ export type LaunchIntent =
 export interface GameLaunch {
   gameId: GameId;
   intent: LaunchIntent;
-  exitToRoom: () => void;
+  exitToRoom: (opts?: { openDaily?: boolean }) => void;
 }
 
 export const GameLaunchContext = createContext<GameLaunch | null>(null);

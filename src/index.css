@@ -622,6 +622,22 @@
 }
 
 /* Spider: a finished run tumbles into the foundation, then rings where it lands */
+/* Spider's felt logo: a quick golden flash when a good move lands. */
+@keyframes felt-zap {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.14);
+  }
+}
+
 @keyframes spider-tuck {
   0% { transform: rotate(0deg) scale(1); }
   35% { transform: rotate(var(--tilt, 8deg)) scale(1.18); }

@@ -23,7 +23,7 @@ import { artManifest, type TopperId } from '@/config/artManifest';
 import { ArtSlot } from '@/components/ArtSlot';
 import { WallpaperArt } from '@/components/fallbacks/Wallpapers';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { launchGame } from '@/app/router';
+import { launchGame, takePendingRoomSheet } from '@/app/router';
 import { useArcadeStore, useProgress } from '@/store/useArcadeStore';
 import { listSaves } from '@/store/saves';
 import { useElementSize } from '@/hooks/useElementSize';
@@ -64,7 +64,7 @@ type SheetId = 'settings' | 'share' | 'seed' | 'trophies' | 'daily' | 'receipt' 
 
 export function LivingRoom() {
   const [tab, setTab] = useState<RoomTab>('arcade');
-  const [sheet, setSheet] = useState<SheetId>(null);
+  const [sheet, setSheet] = useState<SheetId>(() => takePendingRoomSheet());
   const [mail, setMail] = useState<MailTarget | null>(null);
   const lettersRead = useArcadeStore((s) => s.lettersRead);
   const unreadLetters = LETTERS.filter((l) => !lettersRead.includes(l.id));

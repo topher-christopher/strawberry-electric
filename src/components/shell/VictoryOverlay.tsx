@@ -9,6 +9,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { formatMetric, formatNumber, formatTime, cx } from '@/utils/format';
 import { LIGHT_HINT_MAX } from '@/games/hints';
+import { UNDO_COST_PCT } from '@/games/undos';
 
 function useCountUp(target: number, enabled: boolean, ms = 900): number {
   const [value, setValue] = useState(enabled ? 0 : target);
@@ -36,11 +37,13 @@ interface Props {
   result: RunResult;
   onPlayAgain: () => void;
   onRoom: () => void;
+  /** Back to the room with the Daily Tape list open. */
+  onDaily: () => void;
   onViewBoard: () => void;
   art?: ReactNode;
 }
 
-export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onViewBoard, art }: Props) {
+export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onDaily, onViewBoard, art }: Props) {
   const reduced = useReducedMotion();
   const score = useCountUp(result.score, !reduced);
   const { outcome } = result;
@@ -81,11 +84,13 @@ export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onViewBoard,
         </div>
 
         <HintBonusRow result={result} />
+        <UndoRow result={result} />
 
-        <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+        <div className="mt-3 grid grid-cols-5 gap-1.5 text-center">
           <Stat label="Time" value={formatTime(result.seconds)} />
           <Stat label="Moves" value={formatNumber(result.moves)} />
           <Stat label="Hints" value={result.hints === 0 ? '0 ✓' : formatNumber(result.hints)} highlight={result.hints === 0} />
+          <Stat label="Undos" value={result.undos === 0 ? '0 ✓' : formatNumber(result.undos)} highlight={result.undos === 0} />
           <Stat label="Wins" value={formatNumber(outcome.stats.timesCleared)} />
         </div>
 
@@ -117,6 +122,10 @@ export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onViewBoard,
           </button>
           <button type="button" onClick={onViewBoard} className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-game-bg ring-1 ring-game-line active:translate-y-px" aria-label="View the final board">
             <Icon name="grid" />
+          </button>
+          <button type="button" onClick={onDaily} className="flex h-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-game-bg px-3 text-[11px] font-bold uppercase leading-tight tracking-wide ring-1 ring-game-line active:translate-y-px" aria-label="Back to the Daily Tape list">
+            <Icon name="flame" size={20} className="text-game-accent" />
+            Daily
           </button>
           <button type="button" onClick={onPlayAgain} className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-game-accent text-lg font-bold text-game-onAccent shadow-key active:translate-y-px">
             <Icon name="play" /> Play again
@@ -158,6 +167,23 @@ function HintBonusRow({ result }: { result: RunResult }) {
       </span>
       <span className="shrink-0 text-xs font-bold tabular-nums text-game-muted">
         {earned ? `+${formatNumber(b.points)}` : b.tier === 'heavy' ? `≤${LIGHT_HINT_MAX} for +10%` : '+0'}
+      </span>
+    </div>
+  );
+}
+
+/** "⏮️ Undo-free bonus +20% … +250" — or the penalty when Undo was used. */
+function UndoRow({ result }: { result: RunResult }) {
+  const { undoAdjust: u, undos } = result;
+  const free = u.tier === 'free';
+  return (
+    <div className={cx('mt-2 flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-sm ring-1', free ? 'bg-game-accent/15 ring-game-accent/60' : 'ring-game-line')}>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span aria-hidden="true">⏮️</span>
+        <span className="truncate font-semibold">{free ? `${u.label} +${u.pct}%` : `${undos} undo${undos === 1 ? '' : 's'} · ${u.pct}%`}</span>
+      </span>
+      <span className="shrink-0 text-xs font-bold tabular-nums text-game-muted">
+        {free ? `+${formatNumber(u.points)}` : u.points === 0 ? `−${UNDO_COST_PCT}% each` : `−${formatNumber(Math.abs(u.points))}`}
       </span>
     </div>
   );

@@ -64,6 +64,9 @@ export interface ProgressSummary {
   bestWinStreak: number;
   /** Wins without Undo, wins under three minutes, games played between midnight and 4am. */
   noUndoWins: number;
+  /** Wins with no hints AND no Undo, and tapes that have at least one. */
+  pureWins: number;
+  pureGames: number;
   quickWins: number;
   latePlays: number;
   /** Days with 2+ different tapes / `BINGE_GAMES`+ games / on a Saturday or Sunday. */

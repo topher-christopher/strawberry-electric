@@ -99,6 +99,9 @@ export function MiniGameShell<S, O extends GameOptions>({
     () => !session.result && !suppressStuck && (session.engine.isStuck?.(session.state) ?? false),
     [session.engine, session.state, session.result, suppressStuck],
   );
+  // Tap the banner to put it away; it comes back by itself the next time the board changes.
+  const [stuckDismissedFor, setStuckDismissedFor] = useState<unknown>(null);
+  const showStuck = stuck && stuckDismissedFor !== session.state;
 
   const beatingBest = highScore > 0 && session.score > highScore && !session.result;
   const fontClass = FONT_CLASS[meta.theme.font];
@@ -109,7 +112,7 @@ export function MiniGameShell<S, O extends GameOptions>({
   };
 
   const bottomActions: ShellAction[] = [
-    { id: 'undo', label: 'Undo', icon: 'undo', onClick: session.undo, disabled: !session.canUndo },
+    { id: 'undo', label: 'Undo', icon: 'undo', onClick: session.undo, disabled: !session.canUndo, badge: session.undos > 0 ? session.undos : undefined },
     ...(onHint ? [{ id: 'hint', label: 'Hint', icon: 'bulb' as IconName, onClick: onHint, disabled: Boolean(session.result), badge: session.hints > 0 ? session.hints : undefined }] : []),
     ...actions,
     { id: 'options', label: 'Options', icon: 'sliders', onClick: () => setOptionsOpen(true) },
@@ -179,11 +182,17 @@ export function MiniGameShell<S, O extends GameOptions>({
       {/* ── Board ───────────────────────────────────────────── */}
       <main className="relative min-h-0 flex-1 transition-[background] duration-300" style={{ background: theme.backdrop ?? theme.bg }}>
         <div className="mx-auto h-full w-full max-w-[560px] md:max-w-[720px] lg:max-w-[980px]">{children}</div>
-        {stuck && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center px-4">
-            <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-game-ink px-4 py-2 text-sm font-semibold text-game-surface shadow-lift animate-fade-up">
-              <Icon name="info" size={16} /> {stuckMessage}
-            </div>
+        {showStuck && (
+          <div className="pointer-events-none absolute inset-x-0 top-2 z-[1100] flex justify-center px-4">
+            <button
+              type="button"
+              onClick={() => setStuckDismissedFor(session.state)}
+              className="pointer-events-auto flex items-center gap-2 rounded-2xl bg-game-ink px-4 py-2.5 text-left text-sm font-semibold text-game-surface shadow-lift ring-2 ring-game-accent animate-pop-in"
+              aria-label={`${stuckMessage} Tap to dismiss.`}
+            >
+              <Icon name="info" size={18} className="shrink-0" /> <span>{stuckMessage}</span>
+              <Icon name="close" size={14} className="shrink-0 opacity-60" />
+            </button>
           </div>
         )}
         {session.result && resultHidden && (
@@ -208,7 +217,13 @@ export function MiniGameShell<S, O extends GameOptions>({
               }}
               disabled={a.disabled}
               aria-pressed={a.active}
-              aria-label={a.id === 'hint' ? `Hint${session.hints ? ` (${session.hints} used this run)` : ' — none used yet'}` : undefined}
+              aria-label={
+                a.id === 'hint'
+                  ? `Hint${session.hints ? ` (${session.hints} used this run)` : ' — none used yet'}`
+                  : a.id === 'undo'
+                    ? `Undo${session.undos ? ` (${session.undos} used this run — each one lowers your score)` : ' — none used yet (no-undo bonus)'}`
+                    : undefined
+              }
               className={cx(
                 'relative flex min-h-[54px] min-w-[56px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-bold uppercase tracking-wide transition',
                 a.active ? 'bg-game-accent text-game-onAccent' : 'active:bg-game-bg',
@@ -242,7 +257,8 @@ export function MiniGameShell<S, O extends GameOptions>({
           result={session.result}
           art={victoryArt}
           onPlayAgain={() => session.newGame()}
-          onRoom={exitToRoom}
+          onRoom={() => exitToRoom()}
+          onDaily={() => exitToRoom({ openDaily: true })}
           onViewBoard={() => setResultHidden(true)}
         />
       )}

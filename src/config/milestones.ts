@@ -97,6 +97,7 @@ const dailies = (p: ProgressSummary) => p.dailyPlayed;
 const sweeps = (p: ProgressSummary) => p.sweeps;
 const records = (p: ProgressSummary) => p.newHighScores;
 const solo = (p: ProgressSummary) => p.hintFreeWins;
+const pure = (p: ProgressSummary) => p.pureWins;
 const bestDay = (p: ProgressSummary) => `Best day so far: ${n(Math.max(0, ...p.dailyTotals))}`;
 const bestTape = (p: ProgressSummary) => `Best tape so far: ${n(Math.max(0, ...p.dailyBests))}`;
 const bigDays = (min: number) => (p: ProgressSummary) => atLeast(p.dailyTotals, min);
@@ -243,6 +244,14 @@ const SKILL = group('skill', [
   ]),
   ...counted((p) => p.hintFreeGames, 'tapes', [['big-brain', 'Big Brain', '🎓', ALL, `Win with no hints on all ${ALL} tapes`, 'topper-gamecube']], { cap: ALL, times: everyTape((g) => g.noHintWins), needs: { verb: 'Win with no hints on', missing: tapesLacking((g) => g.noHintWins) } }),
   ...counted(solo, 'no-hint wins', [['galaxy-brain', 'Galaxy Brain', '🦖', 3000, 'Win 3,000 games with no hints', 'poster-jurassic-park']]),
+  // Pure wins: no hints AND no Undo. Harder than no-hint wins, so the goals sit lower.
+  ...counted(pure, 'pure wins', [
+    ['clean-sheet', 'Clean Sheet', '🧼', 1, 'Win with no hints and no Undo'],
+    ['spotless', 'Spotless', '✨', 100, 'Win 100 games with no hints and no Undo'],
+    ['immaculate', 'Immaculate', '🤍', 400, 'Win 400 games with no hints and no Undo'],
+    ['untouchable', 'Untouchable', '🕊️', 1000, 'Win 1,000 games with no hints and no Undo'],
+  ]),
+  ...counted((p) => p.pureGames, 'tapes', [['squeaky-clean', 'Squeaky Clean', '🫧', ALL, `Win with no hints and no Undo on all ${ALL} tapes`]], { cap: ALL, times: everyTape((g) => g.feats.pureWin ?? 0), needs: { verb: 'Win with no hints and no Undo on', missing: tapesLacking((g) => g.feats.pureWin ?? 0) } }),
   ...counted((p) => p.modesWon, 'modes', [['mode-hopper', 'Mode Hopper', '🔀', ALL_MODES, `Win all ${ALL_MODES} game modes`, 'wp-sage']], { best: true }),
   ...counted((p) => p.glowGames, 'tapes', [['glow-up', 'Glow Up', '📈', 9, 'Beat your warm-up average by 25% on all 9 tapes', 'poster-bb-weenie']], { cap: ALL, best: true }),
 ]);

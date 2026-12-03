@@ -111,12 +111,11 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
     howTo: [
       'Tap any face-up card — it auto-moves its run to the best column.',
       'Build K → A runs in a column; full runs clear themselves.',
-      'Out of moves? Tap the stock to deal a new row. Undo is always free.',
+      'Out of moves? Tap the stock to deal a new row. Undo works, but each one trims your score.',
     ],
     metricOrder: ['fewest-moves', 'best-time'],
     dailyModes: [
-      { label: '1 Suit · Chill', options: { suits: '1' }, weight: 2 },
-      { label: '2 Suits · Classic', options: { suits: '2' } },
+      { label: '1 Suit · Chill', options: { suits: '1' } },
     ],
     load: () => import('@/games/spider-solitaire'),
   },
@@ -185,7 +184,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
     howTo: [
       'Tap any uncovered tile to slide it onto the tray.',
       'Three matching tiles on the tray pop away.',
-      "Don't fill all 7 tray slots — but Undo is there if you do.",
+      "Don't fill all 7 tray slots — but Undo is there if you do (it trims your score).",
     ],
     metricOrder: ['best-time-hard', 'best-time-medium', 'best-time-easy'],
     dailyModes: [

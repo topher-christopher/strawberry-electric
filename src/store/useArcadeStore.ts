@@ -561,6 +561,7 @@ export const useArcadeStore = create<ArcadeState>()(
           cleared: report.cleared,
           seconds: report.seconds,
           undos: report.undos ?? 0,
+          hints: report.hints,
           metrics: Object.fromEntries(report.metrics.map((m) => [m.key, m.value])),
           flags: report.flags ?? [],
         };
@@ -755,6 +756,8 @@ export function selectProgress(s: ProgressInput, now = new Date()): ProgressSumm
     modesWon: 0,
     bestWinStreak: 0,
     noUndoWins: 0,
+    pureWins: 0,
+    pureGames: 0,
     quickWins: 0,
     latePlays: 0,
     doubleDays: days.filter(([, d]) => d.games.length >= 2).length,
@@ -779,6 +782,8 @@ export function selectProgress(s: ProgressInput, now = new Date()): ProgressSumm
     if (st.hintFreeClears > 0) p.hintFreeGames++;
     p.bestWinStreak = Math.max(p.bestWinStreak, st.bestClearStreak);
     p.noUndoWins += st.feats.noUndoWin ?? 0;
+    p.pureWins += st.feats.pureWin ?? 0;
+    if ((st.feats.pureWin ?? 0) > 0) p.pureGames++;
     p.quickWins += st.feats.quickWin ?? 0;
     p.latePlays += st.latePlays;
     const game: GameProgress = { plays: st.timesPlayed, wins: st.timesCleared, noHintWins: st.hintFreeClears, modesOnTarget: 0, targetRuns: 0, modeWins: {}, modeTargetRuns: {}, warmupBeats: 0, warmupRuns: 0, feats: st.feats };

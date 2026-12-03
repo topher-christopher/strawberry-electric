@@ -2,11 +2,11 @@
 
 Source of truth: `src/config/milestones.ts`. "Games" = deals started (one move counts). "Wins" = games solved / cleared.
 
-118 trophies · 111 decorations · 9 room spots. Every spot and category can also be left empty.
+123 trophies · 111 decorations · 9 room spots. Every spot and category can also be left empty.
 
 ## Pacing (v1.5)
 
-Everything is a grind except the intro set and the time-limited holiday packs. Sized for a heavy player at roughly 30 games a day. **Kept as in v1.4:** Front Left spot, Pressed Play, Tune In, Snack Break, Warp Zone, Big Brain, Opening Night, Figured It Out, and The Late Show (100 late games). TV Top Left opens at 15 games so Tune In's topper has somewhere to go. Everything else needs at least ~2.3× the v1.4 goal, most 5–15× (Mode Hopper and Glow Up are already at their ceiling: every mode, every tape).
+Everything is a grind except the intro set and the time-limited holiday packs. Sized for a heavy player at roughly 30 games a day. **Kept as in v1.4:** Front Left spot, Pressed Play, Tune In, Snack Break, Warp Zone, Big Brain, Opening Night, Figured It Out, and The Late Show (100 late games). **Pure wins (v1.5.2):** the Clean Sheet family counts wins with no hints *and* no Undo (trophies only; Clean Sheet joins the intro set). TV Top Left opens at 15 games so Tune In's topper has somewhere to go. Everything else needs at least ~2.3× the v1.4 goal, most 5–15× (Mode Hopper and Glow Up are already at their ceiling: every mode, every tape).
 
 | Tier | Rough time | What lives here |
 | --- | --- | --- |
@@ -266,6 +266,11 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Master of WAH | Win 1,500 games with no hints | Waluigi Zigzag |
 | Big Brain | Win with no hints on all 9 tapes | GameCube |
 | Galaxy Brain | Win 3,000 games with no hints | Jurassic Park: Sunset Rex |
+| Clean Sheet | Win with no hints and no Undo | Trophy only |
+| Spotless | Win 100 games with no hints and no Undo | Trophy only |
+| Immaculate | Win 400 games with no hints and no Undo | Trophy only |
+| Untouchable | Win 1,000 games with no hints and no Undo | Trophy only |
+| Squeaky Clean | Win with no hints and no Undo on all 9 tapes | Trophy only |
 | Mode Hopper | Win all 27 game modes | Sage |
 | Glow Up | Beat your warm-up average by 25% on all 9 tapes | Bikini Bottom: Weenie Hut Jr's |
 

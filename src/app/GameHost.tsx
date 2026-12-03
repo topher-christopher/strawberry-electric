@@ -78,7 +78,7 @@ class GameErrorBoundary extends Component<{ meta: GameMeta; children: ReactNode 
             >
               Clear this game's saved board
             </button>
-            <button type="button" className="h-12 rounded-xl bg-zinc-800 font-bold" onClick={exitToRoom}>
+            <button type="button" className="h-12 rounded-xl bg-zinc-800 font-bold" onClick={() => exitToRoom()}>
               Back to the room
             </button>
           </div>

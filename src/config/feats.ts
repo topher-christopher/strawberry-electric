@@ -9,6 +9,8 @@ export interface RunFacts {
   seconds: number;
   /** Times Undo was used during the run. */
   undos: number;
+  /** Hints used during the run. */
+  hints: number;
   /** The run's personal-best metrics, by key. */
   metrics: Record<string, number>;
   /** Extra facts from the game's engine (`no-bump`, `clean`). */
@@ -21,12 +23,13 @@ export const BIG_POP = 15;
 export const BENTO_CLEARS = 25;
 export const BENTO_COMBO = 4;
 
-export type FeatId = 'noUndoWin' | 'quickWin' | 'chain' | 'bigPop' | 'bentoClears' | 'bentoCombo' | 'noBump' | 'cleanSolve';
+export type FeatId = 'noUndoWin' | 'quickWin' | 'chain' | 'bigPop' | 'bentoClears' | 'bentoCombo' | 'noBump' | 'cleanSolve' | 'pureWin';
 
 export function featsFor(id: GameId, r: RunFacts): FeatId[] {
   const metric = (key: string) => r.metrics[key] ?? 0;
   const checks: [FeatId, boolean][] = [
     ['noUndoWin', r.cleared && r.undos === 0],
+    ['pureWin', r.cleared && r.undos === 0 && r.hints === 0],
     ['quickWin', r.cleared && r.seconds < QUICK_WIN_SECONDS],
     ['chain', id === 'tripeaks' && metric('best-streak') >= CHAIN_STREAK],
     ['bigPop', id === 'pop-them' && metric('biggest-pop') >= BIG_POP],

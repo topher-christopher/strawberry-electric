@@ -18,16 +18,19 @@ import { feedback } from '@/utils/feedback';
 import { useGameLaunch, type LaunchIntent } from './launch';
 import { decodeOptions, encodeOptions } from './shareCode';
 import { hintBonus, type HintBonus } from './hints';
+import { undoAdjust, type UndoAdjust } from './undos';
 import type { GameEngine, GameOptions } from './types';
 
 export interface RunResult {
   cleared: boolean;
-  /** Final score, including the hint bonus. */
+  /** Final score, including the hint bonus and the Undo bonus / penalty. */
   score: number;
-  /** The game's own score before the hint bonus. */
+  /** The game's own score before the hint and Undo adjustments. */
   baseScore: number;
   hints: number;
   hintBonus: HintBonus;
+  undos: number;
+  undoAdjust: UndoAdjust;
   moves: number;
   seconds: number;
   metrics: MetricReport[];
@@ -86,6 +89,8 @@ export interface GameSession<S, O extends GameOptions> {
   moves: number;
   /** Hints used this run. */
   hints: number;
+  /** Undos used this run (each one lowers the final score; none earns a bonus). */
+  undos: number;
   score: number;
   canUndo: boolean;
   result: RunResult | null;
@@ -337,7 +342,8 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
       const final = engine.finalize(d.state, { seconds, moves: d.moves, options: d.options, cleared });
       const baseScore = Math.max(0, Math.round(final.score));
       const bonus = hintBonus(d.hints, baseScore);
-      const score = baseScore + bonus.points;
+      const undoAdj = undoAdjust(d.undos, baseScore);
+      const score = Math.max(0, baseScore + bonus.points + undoAdj.points);
       flushActivity();
       const outcome = arcade().recordRun(engine.id, {
         score,
@@ -358,7 +364,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
       feedback(outcome.isNewHighScore ? 'highscore' : cleared ? 'win' : 'clear');
       return {
         ...d,
-        result: { cleared, score, baseScore, hints: d.hints, hintBonus: bonus, moves: d.moves, seconds, metrics: final.metrics, outcome, seedCode: d.seedCode, daily: d.daily },
+        result: { cleared, score, baseScore, hints: d.hints, hintBonus: bonus, undos: d.undos, undoAdjust: undoAdj, moves: d.moves, seconds, metrics: final.metrics, outcome, seedCode: d.seedCode, daily: d.daily },
       };
     },
     [engine, timer, flushActivity],
@@ -457,6 +463,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
     daily: d.daily,
     moves: d.moves,
     hints: d.hints,
+    undos: d.undos,
     score: engine.score(d.state),
     canUndo: d.history.length > 0 && !d.result,
     result: d.result,

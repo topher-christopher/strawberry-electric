@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MiniGameShell } from '@/components/MiniGameShell';
 import { UniversalCardBack } from '@/components/fallbacks/CardBackArt';
-import { BERRY_BODY, EmblemLineArt } from '@/components/fallbacks/Emblem';
+import { BERRY_BODY, BOLT, EmblemLineArt } from '@/components/fallbacks/Emblem';
 import { toast } from '@/components/ui/Toast';
 import { artManifest } from '@/config/artManifest';
 import { useGameSession } from '@/games/useGameSession';
@@ -11,10 +11,12 @@ import { useElementSize } from '@/hooks/useElementSize';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
-import { canMoveFrom, dealRow, smartMove, spiderEngine, usefulMoves } from './engine';
+import { canMoveFrom, dealRow, faceDownCount, smartMove, spiderCharge, spiderEngine, usefulMoves } from './engine';
 
 const PAD = 6;
-const GAP = 3;
+/** Smallest gap between columns; wide boards spread it out (see `gap` below). */
+const MIN_GAP = 3;
+const MAX_GAP = 10;
 const FACE = { bg: '#fffdf6', ink: '#16251f', red: '#c8323f', font: '"DM Serif Display", Georgia, serif' };
 
 /**
@@ -22,9 +24,16 @@ const FACE = { bg: '#fffdf6', ink: '#16251f', red: '#c8323f', font: '"DM Serif D
  * times — shadow edge up-left, highlight edge down-right, a faint base — reads
  * as a soft debossed indent without competing with the cards.
  */
-function FeltWatermark({ size }: { size: number }) {
+function FeltWatermark({ size, charge, zap, calm }: { size: number; charge: number; zap: number; calm: boolean }) {
+  const glow = Math.max(0, Math.min(1, charge));
+  const boltLit = Math.max(0, (glow - 0.2) / 0.8);
   return (
     <svg viewBox="-12 -8 124 120" width={size} height={size} className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" aria-hidden="true">
+      <defs>
+        <clipPath id="felt-berry-clip">
+          <path d={BERRY_BODY} />
+        </clipPath>
+      </defs>
       <circle cx="50" cy="56" r="56" fill="rgb(0 0 0 / 0.045)" />
       <circle cx="50" cy="56" r="56" fill="none" stroke="rgb(0 0 0 / 0.18)" strokeWidth="1.5" transform="translate(-0.9 -0.9)" />
       <circle cx="50" cy="56" r="56" fill="none" stroke="rgb(255 255 255 / 0.06)" strokeWidth="1.5" transform="translate(0.9 0.9)" />
@@ -36,6 +45,30 @@ function FeltWatermark({ size }: { size: number }) {
         <EmblemLineArt stroke="rgb(255 255 255 / 0.085)" strokeWidth={2.3} />
       </g>
       <EmblemLineArt stroke="rgb(0 0 0 / 0.08)" strokeWidth={2.3} />
+
+      {/* Charge: the berry fills from the bottom, the outline and bolt light up as it climbs. */}
+      <g clipPath="url(#felt-berry-clip)">
+        <rect x="0" width="100" height="70" y={97 - 66 * glow} fill="rgb(var(--g-accent))" style={{ opacity: 0.1 + glow * 0.3, transition: 'y 0.7s ease-out, opacity 0.7s ease-out' }} />
+      </g>
+      <g style={{ opacity: glow * 0.85, transition: 'opacity 0.7s ease-out', filter: `drop-shadow(0 0 ${1 + glow * 5}px rgb(var(--g-accent)))` }}>
+        <EmblemLineArt stroke="rgb(var(--g-accent))" strokeWidth={2.4} />
+      </g>
+      <path
+        d={BOLT}
+        fill="#ffe14d"
+        stroke="#ffb703"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+        className={glow > 0.8 && !calm ? 'animate-pulse-soft' : undefined}
+        style={{ opacity: boltLit * 0.95, transition: 'opacity 0.7s ease-out', filter: `drop-shadow(0 0 ${2 + glow * 6}px rgb(255 214 64 / ${0.3 + glow * 0.6}))` }}
+      />
+      {/* A flash on every good move (key restarts the animation). */}
+      {zap > 0 && !calm && (
+        <g key={zap} style={{ transformBox: 'fill-box', transformOrigin: 'center', animation: 'felt-zap 0.75s ease-out both' }}>
+          <path d={BERRY_BODY} fill="rgb(255 225 77 / 0.35)" />
+          <path d={BOLT} fill="#fff6b0" stroke="#ffd60a" strokeWidth="2" strokeLinejoin="round" style={{ filter: 'drop-shadow(0 0 8px #ffd60a)' }} />
+        </g>
+      )}
     </svg>
   );
 }
@@ -68,6 +101,9 @@ export default function SpiderSolitaire() {
   const [fresh, setFresh] = useState<{ from: number; n: number } | null>(null);
   const freshTimer = useRef<number | undefined>(undefined);
   const reduced = useReducedMotion();
+  /** Bumps on every good move so the felt logo flashes. */
+  const [zap, setZap] = useState(0);
+  const charge = useMemo(() => spiderCharge(state), [state]);
 
   useEffect(() => setHint(null), [state]);
   useEffect(() => () => window.clearTimeout(freshTimer.current), []);
@@ -78,7 +114,9 @@ export default function SpiderSolitaire() {
   }, [hint]);
 
   // Wide tablet boards get bigger cards (portrait phones and tablets stay at 64).
-  const cardW = Math.max(26, Math.min(board.width >= 840 ? 82 : 64, Math.floor((board.width - PAD * 2 - GAP * 9) / 10)));
+  const cardW = Math.max(26, Math.min(board.width >= 840 ? 82 : 64, Math.floor((board.width - PAD * 2 - MIN_GAP * 9) / 10)));
+  // Spare width goes into the gutters, so neighbouring columns are harder to hit by accident.
+  const gap = Math.max(MIN_GAP, Math.min(MAX_GAP, Math.floor((board.width - PAD * 2 - cardW * 10) / 9)));
   const cardH = cardW * 1.4;
   const topH = Math.round(cardH * 0.75 + 10);
 
@@ -87,16 +125,17 @@ export default function SpiderSolitaire() {
     const out: Placed[] = [];
     const availH = board.height - topH - PAD;
     state.cols.forEach((col, c) => {
-      const x = PAD + c * (cardW + GAP);
-      let fd = cardH * 0.13;
-      let fu = cardH * 0.3;
+      const x = PAD + c * (cardW + gap);
+      // Roomier overlap than before: each card shows a thicker strip, so a tap lands on the card you meant.
+      let fd = cardH * 0.16;
+      let fu = cardH * 0.4;
       const downs = col.slice(0, -1).filter((k) => !k.faceUp).length;
       const ups = Math.max(0, col.length - 1 - downs);
       const need = downs * fd + ups * fu + cardH;
       if (need > availH && col.length > 1) {
         const k = Math.max(0.2, (availH - cardH) / (downs * fd + ups * fu));
         fd = Math.max(3, fd * k);
-        fu = Math.max(9, fu * k);
+        fu = Math.max(12, fu * k);
       }
       let y = topH;
       col.forEach((card, i) => {
@@ -118,7 +157,7 @@ export default function SpiderSolitaire() {
       out.push({ card, x: stockX - group * 5, y: PAD - (cardH - cardH * miniScale) / 2, z: 400 + i, scale: miniScale, col: -2, index: i, run: -1, zone: 'stock' });
     });
     return out.sort((a, b) => a.card.id - b.card.id);
-  }, [state, board.width, board.height, cardW, cardH, topH]);
+  }, [state, board.width, board.height, cardW, cardH, topH, gap]);
 
   /** Call alongside `session.apply` so the flight styles land in the same render as the new positions. */
   const noteRuns = (next: { done: unknown[] }) => {
@@ -129,11 +168,17 @@ export default function SpiderSolitaire() {
     freshTimer.current = window.setTimeout(() => setFresh(null), FLIGHT_MS + 13 * STEP_MS + runs * RUN_GAP_MS + 1200);
   };
 
+  /** A move is "good" when it builds a run, flips a card or finishes a run — the logo flashes. */
+  const noteGood = (next: typeof state) => {
+    if (spiderCharge(next) > charge + 0.001 || faceDownCount(next) < faceDownCount(state) || next.done.length > state.done.length) setZap((z) => z + 1);
+  };
+
   const deal = () => {
     const next = dealRow(state);
     if (!next) return;
     feedback(next.done.length > state.done.length ? 'clear' : 'deal');
     noteRuns(next);
+    noteGood(next);
     session.apply(next);
   };
 
@@ -155,6 +200,7 @@ export default function SpiderSolitaire() {
     }
     feedback(next.done.length > state.done.length ? 'clear' : 'move');
     noteRuns(next);
+    noteGood(next);
     session.apply(next);
   };
 
@@ -188,7 +234,7 @@ export default function SpiderSolitaire() {
       <div ref={boardRef} className="relative h-full w-full overflow-hidden">
         {board.width > 0 && (
           <div className="absolute inset-x-0 bottom-0" style={{ top: topH }}>
-            <FeltWatermark size={Math.min(board.width * 0.74, (board.height - topH) * 0.7, 420)} />
+            <FeltWatermark size={Math.min(board.width * 0.74, (board.height - topH) * 0.7, 420)} charge={charge} zap={zap} calm={reduced} />
           </div>
         )}
         {/* Foundation & stock slots */}
@@ -208,7 +254,7 @@ export default function SpiderSolitaire() {
         {board.width > 0 &&
           state.cols.map((col, c) =>
             col.length === 0 ? (
-              <div key={c} className="absolute rounded-md border-2 border-dashed border-game-muted/30" style={{ left: PAD + c * (cardW + GAP), top: topH, width: cardW, height: cardH }} />
+              <div key={c} className="absolute rounded-md border-2 border-dashed border-game-muted/30" style={{ left: PAD + c * (cardW + gap), top: topH, width: cardW, height: cardH }} />
             ) : null,
           )}
 

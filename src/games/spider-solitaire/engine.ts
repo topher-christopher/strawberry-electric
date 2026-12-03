@@ -88,6 +88,32 @@ export function moveRun(state: SpiderState, m: SpiderMove): SpiderState | null {
   return collapse({ ...state, cols, score: state.score - 1 }, m.to);
 }
 
+/**
+ * How "charged" the board is, 0..1 — drives the glowing logo on the felt.
+ * Counts cards sitting in ordered same-suit runs (finished runs count in full),
+ * so it climbs as the board comes together, and a long run near K→A lights it up.
+ */
+export function spiderCharge(state: SpiderState): number {
+  let ordered = state.done.length * 13;
+  let longest = 0;
+  for (const col of state.cols) {
+    if (col.length === 0) continue;
+    const len = col.length - runStart(col);
+    if (len >= 2) ordered += len;
+    longest = Math.max(longest, len);
+  }
+  const base = Math.sqrt(Math.min(1, ordered / 104));
+  const nearRun = longest >= 7 ? longest / 13 : 0;
+  return Math.min(1, Math.max(base, nearRun));
+}
+
+/** Face-down cards left on the tableau (a flip is always a good move). */
+export function faceDownCount(state: SpiderState): number {
+  let n = 0;
+  for (const col of state.cols) for (const c of col) if (!c.faceUp) n++;
+  return n;
+}
+
 export function dealRow(state: SpiderState): SpiderState | null {
   if (state.stock.length === 0) return null;
   const n = Math.min(COLS, state.stock.length);
