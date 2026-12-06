@@ -1,11 +1,13 @@
 /**
  * Universal Smart Seed Launcher (console SEED key). Type a channel-prefixed
  * code like `03-WMT7` and the room loads that tape into the VCR and launches
- * straight into that exact board. Also shows the loaded tape's own shareable
- * code with one-tap copy.
+ * straight into that exact board. A `TF-XXXX` code (or the Triple Feature
+ * button) opens a three-tape Triple Feature instead. Also shows the loaded
+ * tape's own shareable code with one-tap copy.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { GAMES, gameForChannel, getGame, channelLabel } from '@/config/gamesRegistry';
+import { GAMES, gameForChannel, getGame, channelLabel, channelRange } from '@/config/gamesRegistry';
+import { CIRCUIT_NAME, CIRCUIT_TAPES, parseCircuitCode } from '@/config/circuits';
 import type { GameId } from '@/config/gameIds';
 import { Sheet } from '@/components/ui/Sheet';
 import { Icon } from '@/components/ui/Icon';
@@ -21,12 +23,16 @@ interface Props {
   onClose: () => void;
   selectedId: GameId | null;
   onLaunch: (id: GameId, seed: string, opts: string) => void;
+  /** Open the Triple Feature scorecard. */
+  onCircuit: () => void;
 }
 
-export function SeedSheet({ open, onClose, selectedId, onLaunch }: Props) {
+export function SeedSheet({ open, onClose, selectedId, onLaunch, onCircuit }: Props) {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const recentRuns = useArcadeStore((s) => (selectedId ? s.stats[selectedId].recentRuns : null));
+  const circuit = useArcadeStore((s) => s.circuit);
+  const startCircuit = useArcadeStore((s) => s.startCircuit);
 
   useEffect(() => {
     if (open) {
@@ -48,13 +54,20 @@ export function SeedSheet({ open, onClose, selectedId, onLaunch }: Props) {
   const parsed = parseShareCode(code);
   const target = parsed ? (parsed.channel !== null ? gameForChannel(parsed.channel) : selected) : null;
 
+  const circuitSeed = parseCircuitCode(code);
+
   const submit = () => {
+    if (circuitSeed) {
+      startCircuit(circuitSeed);
+      onCircuit();
+      return;
+    }
     if (!parsed) {
-      setError('Codes look like 03-WMT7: a channel (03–11), a dash, then 4 letters/numbers.');
+      setError(`Codes look like 03-WMT7: a channel (${channelRange()}), a dash, then 4 letters/numbers. Triple Features start with TF-.`);
       return;
     }
     if (!target) {
-      setError(parsed.channel === null ? 'Add the channel number in front, e.g. 04-' + parsed.seed : `No tape on channel ${channelLabel(parsed.channel!)} — channels run 03 to 11.`);
+      setError(parsed.channel === null ? 'Add the channel number in front, e.g. 04-' + parsed.seed : `No tape on channel ${channelLabel(parsed.channel!)} — channels run ${channelRange()}.`);
       return;
     }
     onClose();
@@ -74,6 +87,20 @@ export function SeedSheet({ open, onClose, selectedId, onLaunch }: Props) {
         </span>
       }
     >
+      <button
+        type="button"
+        onClick={onCircuit}
+        className="mb-3 flex w-full items-center gap-3 rounded-2xl bg-[#ffd23f] px-3 py-2.5 text-left text-[#3b2a00] shadow-[0_3px_0_#a8861c] active:translate-y-px"
+      >
+        <span className="text-2xl leading-none" aria-hidden="true">🎬</span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-[13px] uppercase tracking-wide">{CIRCUIT_NAME}</span>
+          <span className="block text-[11px] font-semibold leading-tight opacity-80">
+            {circuit ? `In progress: ${circuit.results.filter(Boolean).length}/${CIRCUIT_TAPES} tapes played` : '3 random tapes · one code · compare totals'}
+          </span>
+        </span>
+        <Icon name="play" size={16} />
+      </button>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -109,6 +136,10 @@ export function SeedSheet({ open, onClose, selectedId, onLaunch }: Props) {
         <div className="mt-2 min-h-[40px]">
           {error ? (
             <p className="text-xs leading-snug text-red-400">{error}</p>
+          ) : circuitSeed ? (
+            <div className="flex items-center gap-2 rounded-xl bg-[#ffd23f]/15 px-2 py-1.5 text-xs font-bold ring-1 ring-[#ffd23f]/60 animate-fade-up">
+              🎬 {CIRCUIT_NAME} {code.toUpperCase()} · tap Load to see its three tapes
+            </div>
           ) : target && parsed ? (
             <div className="flex items-center gap-2 rounded-xl bg-room-ink/5 px-2 py-1.5 ring-1 ring-room-line/60 animate-fade-up">
               <span className="grid h-8 w-8 place-items-center rounded-lg" style={{ background: target.theme.bg }}>

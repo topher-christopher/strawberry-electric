@@ -359,7 +359,7 @@ export const gameArt = {
   },
   'zen-tile-match': {
     ...shelf('zen-tile-match', 'Zen Tile Match'),
-    tiles: numbered('zen-tile-match', 'Zen Tile Match', 'tile', 8, '1:1', 'Tile doodle'),
+    tiles: numbered('zen-tile-match', 'Zen Tile Match', 'tile', 12, '1:1', 'Tile doodle'),
   },
   tripeaks: {
     ...shelf('tripeaks', 'TriPeaks Solitaire'),
@@ -386,6 +386,19 @@ export const gameArt = {
     ...shelf('sudoku', 'Pocket Sudoku'),
     boardFrame: art('Pocket Sudoku', 'games.sudoku.board-frame', `${G}/sudoku/board-frame.png`, '1:1', 'Board frame / watermark'),
     doodles: numbered('sudoku', 'Pocket Sudoku', 'doodle', 6, '1:1', '6×6 doodle stamp'),
+  },
+  'tape-jam': {
+    ...shelf('tape-jam', 'Tape Jam'),
+    heroLabel: art('Tape Jam', 'games.tape-jam.hero-label', `${G}/tape-jam/hero-label.png`, '2:1', 'Strawberry Electric tape label'),
+    tapeLabels: numbered('tape-jam', 'Tape Jam', 'label', 6, '2:1', 'Rental tape label'),
+  },
+  'next-train': {
+    ...shelf('next-train', 'Next Train'),
+    stationSign: art('Next Train', 'games.next-train.station-sign', `${G}/next-train/station-sign.png`, '4:1', 'Station name sign'),
+  },
+  'butter-melt': {
+    ...shelf('butter-melt', 'Butter Melt'),
+    meltDoodle: art('Butter Melt', 'games.butter-melt.melt-doodle', `${G}/butter-melt/melt-doodle.png`, '4:3', 'Win card art (butter in the skillet)'),
   },
 };
 

@@ -17,7 +17,10 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { GAME_IDS, type GameId } from '@/config/gameIds';
-import { SLOT_LABELS, allCollectibles, isOwned, isSlotOpen, isWideTopper, previewTopper, visibleDecor, type DecorSlot, type PosterSlot, type TopperSlot } from '@/config/decorCatalog';
+import { POSTER_SLOTS, SLOT_LABELS, allCollectibles, isOwned, isSlotOpen, isWideTopper, previewTopper, visibleDecor, type DecorKind, type DecorSlot, type PosterSlot, type TopperSlot } from '@/config/decorCatalog';
+import { shelfPages } from '@/config/shelf';
+import { CIRCUIT_NAME, CIRCUIT_TAPES, circuitFromSeed } from '@/config/circuits';
+import { getGame } from '@/config/gamesRegistry';
 import { SPOT_UPGRADES, TROPHIES, milestoneDone } from '@/config/milestones';
 import { artManifest, type TopperId } from '@/config/artManifest';
 import { ArtSlot } from '@/components/ArtSlot';
@@ -30,13 +33,14 @@ import { useElementSize } from '@/hooks/useElementSize';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
-import { toast } from '@/components/ui/Toast';
+import { dismissStickyToasts, toast } from '@/components/ui/Toast';
 import { RoomTopBar } from './RoomTopBar';
 import { CrtTv } from './CrtTv';
 import { WallPoster, TvTopper, WallString, WallHanger, hangerClearance, stringHeight } from './WallDecor';
 import { TvConsole } from './TvConsole';
-import { VhsShelf } from './VhsShelf';
-import { DecorPanel, type DecorPreview } from './DecorPanel';
+import { VhsShelf, type VhsShelfHandle } from './VhsShelf';
+import { DecorPanel, type DecorPreview, type DecorReveal } from './DecorPanel';
+import { CircuitSheet } from './CircuitSheet';
 import { BottomDock, type RoomTab } from './BottomDock';
 import { StatsSheet } from './StatsSheet';
 import { ShareCardSheet } from './ShareCardSheet';
@@ -60,7 +64,10 @@ import { LETTERS } from '@/config/letters';
 import { LetterSheet, type MailTarget } from './LetterSheet';
 import { PostItNote } from './PostItNote';
 
-type SheetId = 'settings' | 'share' | 'seed' | 'trophies' | 'daily' | 'receipt' | null;
+type SheetId = 'settings' | 'share' | 'seed' | 'trophies' | 'daily' | 'receipt' | 'circuit' | null;
+
+/** Where an unlocked item lives in Decorate. */
+const KIND_SLOT: Record<DecorKind, DecorSlot> = { poster: 'posterLeft', topper: 'topper', alani: 'topper', hanger: 'hanger', wallpaper: 'wallpaper', string: 'wallString' };
 
 export function LivingRoom() {
   const [tab, setTab] = useState<RoomTab>('arcade');
@@ -74,8 +81,11 @@ export function LivingRoom() {
   const [loadingId, setLoadingId] = useState<GameId | null>(null);
   const [decorTab, setDecorTab] = useState<DecorSlot>('posterLeft');
   const [preview, setPreview] = useState<DecorPreview | null>(null);
+  const [reveal, setReveal] = useState<DecorReveal | null>(null);
   const loadingRef = useRef<GameId | null>(null);
   const slotRef = useRef<HTMLDivElement>(null);
+  const shelfRef = useRef<VhsShelfHandle>(null);
+  const circuit = useArcadeStore((s) => s.circuit);
   const flights = useRef<TapeFlightsHandle>(null);
   const reducedMotion = useReducedMotion();
   const wide = useMediaQuery(TABLET_LANDSCAPE);
@@ -89,23 +99,41 @@ export function LivingRoom() {
 
   const progress = useProgress();
 
-  // Which tapes have an in-progress board (read once per visit to the room).
+  // Which tapes have an in-progress board, which were never played, and the shelf order (read once per visit to the room).
   const [savedIds] = useState(() => new Set(GAME_IDS.filter((id) => listSaves(id).length > 0)));
+  const [shelf] = useState(() => {
+    const stats = useArcadeStore.getState().stats;
+    return { pages: shelfPages(stats), fresh: new Set(GAME_IDS.filter((id) => stats[id].timesPlayed === 0)) };
+  });
+
+  /** Jump to Decorate with one item (or spot) open, e.g. from an unlock banner. */
+  const openDecor = (slot: DecorSlot, id?: string) => {
+    feedback('select');
+    dismissStickyToasts();
+    setSheet(null);
+    setTab('decorate');
+    setDecorTab(slot);
+    if (id) setReveal({ id, n: Date.now() });
+  };
+  const posterSpot = (): DecorSlot => POSTER_SLOTS.find((s) => isSlotOpen(s, progress) && !decor[s]) ?? POSTER_SLOTS.find((s) => isSlotOpen(s, progress)) ?? 'posterLeft';
 
   // Celebrate decor and room spots unlocked since the last visit.
   useEffect(() => {
-    const fresh = [
-      ...SPOT_UPGRADES.filter((m) => milestoneDone(m, progress)).map((m) => ({ id: m.id, name: `${m.name} spot` })),
+    const fresh: { id: string; name: string; slot: DecorSlot; item?: string }[] = [
+      ...SPOT_UPGRADES.filter((m) => milestoneDone(m, progress)).map((m) => ({ id: m.id, name: `${m.name} spot`, slot: m.slots?.[0] ?? 'posterLeft' })),
       ...allCollectibles()
         .filter((i) => isOwned(i.id, progress))
-        .map((i) => ({ id: i.id as string, name: i.kind === 'poster' || i.kind === 'wallpaper' ? `${i.name} ${i.kind}` : i.name })),
+        .map((i) => ({ id: i.id as string, name: i.kind === 'poster' || i.kind === 'wallpaper' ? `${i.name} ${i.kind}` : i.name, slot: i.kind === 'poster' ? posterSpot() : KIND_SLOT[i.kind], item: i.id as string })),
     ].filter((i) => !seenUnlocks.includes(i.id));
     if (fresh.length === 0) return;
     const t = window.setTimeout(() => {
       feedback('unlock');
       // Unlock banners stay until she dismisses them, so she can't miss what she just earned.
-      if (fresh.length > 2) toast(`${fresh.length} new unlocks — tap Decorate to see them!`, { icon: 'sparkle', tone: 'success', sticky: true });
-      else fresh.forEach((i) => toast(`Unlocked: ${i.name}!`, { icon: 'sparkle', tone: 'success', sticky: true }));
+      // Tapping one opens that item in Decorate; a swipe or the ✕ just puts it away.
+      if (fresh.length > 2) {
+        const first = fresh.find((i) => i.item) ?? fresh[0];
+        toast(`${fresh.length} new unlocks!`, { icon: 'sparkle', tone: 'success', sticky: true, tapLabel: 'Decorate', onTap: () => openDecor(first.slot, first.item) });
+      } else fresh.forEach((i) => toast(`Unlocked: ${i.name}!`, { icon: 'sparkle', tone: 'success', sticky: true, onTap: () => openDecor(i.slot, i.item) }));
       markUnlocksSeen(fresh.map((i) => i.id));
     }, 500);
     return () => window.clearTimeout(t);
@@ -142,6 +170,7 @@ export function LivingRoom() {
       return;
     }
     ejectLoaded();
+    shelfRef.current?.reveal(id);
     const from = document.querySelector(`[data-tape="${id}"]`)?.getBoundingClientRect();
     const to = slotRect();
     if (reducedMotion || !from || !to || !flights.current) {
@@ -201,6 +230,21 @@ export function LivingRoom() {
       }, LAUNCH_AFTER_LOAD_MS);
     });
   };
+
+  /** Start one tape of the Triple Feature: load it into the VCR, then deal that tape's board. */
+  const playCircuitLeg = (id: GameId, seed: string, leg: number) => {
+    setSheet(null);
+    if (tab !== 'arcade') setTab('arcade');
+    loadTape(id, () => {
+      window.setTimeout(() => {
+        feedback('select');
+        launchGame(id, { kind: 'new', circuit: { seed, leg } });
+      }, LAUNCH_AFTER_LOAD_MS);
+    });
+  };
+  const circuitDone = circuit ? circuit.results.filter(Boolean).length : 0;
+  const circuitNext = circuit ? circuit.results.findIndex((r) => !r) : -1;
+  const circuitNextTape = circuit && circuitNext >= 0 ? circuitFromSeed(circuit.seed).legs[circuitNext] : null;
 
   // ── Decor ───────────────────────────────────────────────────────
   // Spots open as room upgrades are earned; only unlocked items are shown.
@@ -428,12 +472,31 @@ export function LivingRoom() {
             {decorating ? (
               // Decorating takes the whole stand: the VCR isn't needed here.
               <div className="relative">
-                <DecorPanel wide={wide} progress={progress} slot={decorTab} onSlot={setDecorTab} onPreview={setPreview} />
+                <DecorPanel wide={wide} progress={progress} slot={decorTab} onSlot={setDecorTab} onPreview={setPreview} reveal={reveal} />
               </div>
             ) : (
               <div className={cx('relative', wide && 'grid grid-cols-[minmax(0,420px)_minmax(0,1fr)] items-center pb-[env(safe-area-inset-bottom)] pt-1')}>
+                {circuit && (
+                  // Ticket stub over the VCR while a Triple Feature is running.
+                  <button
+                    type="button"
+                    onClick={() => {
+                      feedback('tap');
+                      setSheet('circuit');
+                    }}
+                    className={cx('relative z-10 mx-3 mt-1.5 flex h-8 items-center gap-2 rounded-md bg-[#ffd23f] px-2.5 text-left text-[#3b2a00] shadow-[0_3px_0_#a8861c] active:translate-y-px', wide && 'col-span-2')}
+                    aria-label={`${CIRCUIT_NAME}: ${circuitDone} of ${CIRCUIT_TAPES} tapes played. Open the scorecard`}
+                  >
+                    <span aria-hidden="true">🎬</span>
+                    <span className="font-display text-[10px] uppercase tracking-wide">{CIRCUIT_NAME}</span>
+                    <span className="font-crt text-[15px] leading-none">
+                      {circuitDone}/{CIRCUIT_TAPES}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-right text-[11px] font-bold">{circuitNextTape ? `Next: ${getGame(circuitNextTape.id).shortTitle} ▶` : 'All done: who won? ▶'}</span>
+                  </button>
+                )}
                 <TvConsole loadedId={selectedId} loadingId={loadingId} zen={zen} slotRef={slotRef} onEject={eject} onSeed={() => setSheet('seed')} onSurf={surf} onOff={off} />
-                <VhsShelf wide={wide} selectedId={selectedId} loadingId={loadingId} savedIds={savedIds} onSelect={onSelectTape} />
+                <VhsShelf ref={shelfRef} wide={wide} pages={shelf.pages} freshIds={shelf.fresh} selectedId={selectedId} loadingId={loadingId} savedIds={savedIds} onSelect={onSelectTape} />
               </div>
             )}
           </section>
@@ -456,7 +519,8 @@ export function LivingRoom() {
       <LetterSheet target={mail} onClose={() => setMail(null)} />
       <ShareCardSheet open={sheet === 'share'} onClose={closeSheet} />
       <SettingsSheet open={sheet === 'settings'} onClose={closeSheet} />
-      <SeedSheet open={sheet === 'seed'} onClose={closeSheet} selectedId={selectedId} onLaunch={launchSeed} />
+      <SeedSheet open={sheet === 'seed'} onClose={closeSheet} selectedId={selectedId} onLaunch={launchSeed} onCircuit={() => setSheet('circuit')} />
+      <CircuitSheet open={sheet === 'circuit'} onClose={closeSheet} onPlayLeg={playCircuitLeg} />
       <TrophiesSheet open={sheet === 'trophies'} onClose={closeSheet} progress={progress} />
       <DailyHubSheet
         open={sheet === 'daily'}

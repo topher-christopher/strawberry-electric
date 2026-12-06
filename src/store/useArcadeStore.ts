@@ -15,6 +15,7 @@ import { SEASONS, SEASON_IDS, type SeasonId } from '@/config/seasons';
 import { GAME_MODES, WARMUP_RUNS } from '@/config/gameModes';
 import { BINGE_GAMES, LATE_NIGHT_ENDS, REGULAR_PLAYS, type GameProgress, type ProgressSummary, type SeasonProgress } from '@/config/progress';
 import { dayKey } from '@/utils/seededRandom';
+import { DAILY_TAPES } from '@/utils/daily';
 
 export type { DecorState } from '@/config/decorCatalog';
 export { defaultDecor } from '@/config/decorCatalog';
@@ -133,6 +134,36 @@ export interface GameStats {
   lastOptions: Record<string, string> | null;
 }
 
+/** One finished tape of a Triple Feature (the first finish is the one that counts). */
+export interface CircuitLegResult {
+  score: number;
+  cleared: boolean;
+  hints: number;
+  undos: number;
+  seconds: number;
+  at: number;
+}
+
+/** The Triple Feature in progress (its tapes are derived from the seed, never stored). */
+export interface ActiveCircuit {
+  seed: string;
+  startedAt: number;
+  results: (CircuitLegResult | null)[];
+}
+
+export type CircuitOutcome = 'win' | 'loss' | 'tie';
+
+/** Head-to-head tally she keeps by hand after comparing totals (no accounts, works offline). */
+export interface CircuitRecord {
+  played: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  bestTotal: number;
+  /** Newest first, capped. */
+  history: { seed: string; total: number; outcome: CircuitOutcome | null; at: number }[];
+}
+
 export type LightingMode = 'late-night' | 'afternoon';
 
 export interface Settings {
@@ -201,6 +232,9 @@ interface ArcadeData {
   seenUnlocks: string[];
   selectedGameId: GameId | null;
   lastPlayedGameId: GameId | null;
+  /** The Triple Feature being played, if any (v1.6). */
+  circuit: ActiveCircuit | null;
+  circuitRecord: CircuitRecord;
 }
 
 interface ArcadeActions {
@@ -217,6 +251,13 @@ interface ArcadeActions {
   markDecorViewed: (id: string) => void;
   markLettersRead: (ids: string[]) => void;
   markAllLettersUnread: () => void;
+  /** Start (or switch to) a Triple Feature. */
+  startCircuit: (seed: string) => void;
+  /** Store a finished tape. Only the first finish of each tape counts; returns the score that counts. */
+  recordCircuitLeg: (seed: string, leg: number, result: Omit<CircuitLegResult, 'at'>) => { counted: boolean; score: number } | null;
+  /** Close a finished Triple Feature with who won (null = just put it away). */
+  settleCircuit: (outcome: CircuitOutcome | null) => void;
+  quitCircuit: () => void;
   resetAllStats: () => void;
   importData: (raw: unknown) => boolean;
 }
@@ -228,13 +269,16 @@ export type ArcadeState = ArcadeData & ArcadeActions;
 /* ------------------------------------------------------------------ */
 
 export const RECENT_RUNS_CAP = 10;
+const CIRCUIT_HISTORY_CAP = 12;
+const CIRCUIT_LEGS = 3;
 /**
  * v2 (v1.1): gameDark setting, dailyScores, cans topper default, Stamps → Bento Blocks.
  * v3 (v1.2): hint stats (hintFreeClears/totalHints, run + daily hints), second poster/topper slots, wall string.
  * v4 (v1.3): per-mode stats + warm-up averages, days played, daily log, wallpaper / wall hanger / topper
  *            variants, retired posters, "Clear" wording → "Win", feats, day log.
+ * v5 (v1.6): Triple Feature (active circuit + head-to-head record); three new tapes (stats fill in by default).
  */
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 const DAYS_KEPT = 14;
 export const ARCADE_STORAGE_KEY = 'strawberry-electric:arcade';
 
@@ -315,7 +359,29 @@ function defaultData(): ArcadeData {
     seenUnlocks: [],
     selectedGameId: null,
     lastPlayedGameId: null,
+    circuit: null,
+    circuitRecord: emptyCircuitRecord(),
   };
+}
+
+export function emptyCircuitRecord(): CircuitRecord {
+  return { played: 0, wins: 0, losses: 0, ties: 0, bestTotal: 0, history: [] };
+}
+
+function cleanCircuit(c: unknown): ActiveCircuit | null {
+  if (!c || typeof c !== 'object') return null;
+  const x = c as Partial<ActiveCircuit>;
+  if (typeof x.seed !== 'string' || x.seed.length !== 4) return null;
+  const results = Array.from({ length: CIRCUIT_LEGS }, (_, i) => {
+    const r = Array.isArray(x.results) ? x.results[i] : null;
+    return r && typeof r === 'object' && typeof r.score === 'number' ? r : null;
+  });
+  return { seed: x.seed, startedAt: typeof x.startedAt === 'number' ? x.startedAt : Date.now(), results };
+}
+
+/** Total score of a circuit's finished tapes. */
+export function circuitTotal(c: ActiveCircuit): number {
+  return c.results.reduce((sum, r) => sum + (r?.score ?? 0), 0);
 }
 
 /** Drops settings that no longer exist (e.g. the old testing-only "Unlock all decor"). */
@@ -361,6 +427,8 @@ function hydrate(persisted: Partial<ArcadeData> | undefined): ArcadeData {
     seenUnlocks: [...(persisted.seenUnlocks ?? [])],
     selectedGameId: validId(persisted.selectedGameId),
     lastPlayedGameId: validId(persisted.lastPlayedGameId),
+    circuit: cleanCircuit(persisted.circuit),
+    circuitRecord: { ...emptyCircuitRecord(), ...(persisted.circuitRecord ?? {}), history: [...(persisted.circuitRecord?.history ?? [])] },
   };
 }
 
@@ -658,6 +726,40 @@ export const useArcadeStore = create<ArcadeState>()(
 
       markAllLettersUnread: () => set({ lettersRead: [] }),
 
+      startCircuit: (seed) => set({ circuit: { seed, startedAt: Date.now(), results: Array.from({ length: CIRCUIT_LEGS }, () => null) } }),
+
+      recordCircuitLeg: (seed, leg, result) => {
+        const c = get().circuit;
+        if (!c || c.seed !== seed || leg < 0 || leg >= CIRCUIT_LEGS) return null;
+        const prev = c.results[leg];
+        if (prev) return { counted: false, score: prev.score };
+        const results = c.results.slice();
+        results[leg] = { ...result, score: Math.max(0, Math.round(result.score)), at: Date.now() };
+        set({ circuit: { ...c, results } });
+        return { counted: true, score: results[leg]!.score };
+      },
+
+      settleCircuit: (outcome) =>
+        set((s) => {
+          const c = s.circuit;
+          if (!c || c.results.some((r) => !r)) return s;
+          const total = circuitTotal(c);
+          const r = s.circuitRecord;
+          return {
+            circuit: null,
+            circuitRecord: {
+              played: r.played + 1,
+              wins: r.wins + (outcome === 'win' ? 1 : 0),
+              losses: r.losses + (outcome === 'loss' ? 1 : 0),
+              ties: r.ties + (outcome === 'tie' ? 1 : 0),
+              bestTotal: Math.max(r.bestTotal, total),
+              history: [{ seed: c.seed, total, outcome, at: Date.now() }, ...r.history].slice(0, CIRCUIT_HISTORY_CAP),
+            },
+          };
+        }),
+
+      quitCircuit: () => set({ circuit: null }),
+
       resetAllStats: () =>
         set((s) => {
           const fresh = defaultData();
@@ -699,6 +801,8 @@ export const useArcadeStore = create<ArcadeState>()(
         seenUnlocks: s.seenUnlocks,
         selectedGameId: s.selectedGameId,
         lastPlayedGameId: s.lastPlayedGameId,
+        circuit: s.circuit,
+        circuitRecord: s.circuitRecord,
       }),
       // Without `migrate`, zustand would drop every older save on a version bump.
       migrate: (persisted, version) => migrate(persisted, version) as ArcadeState,
@@ -804,12 +908,12 @@ export function selectProgress(s: ProgressInput, now = new Date()): ProgressSumm
     p.games[id] = game;
   }
   for (const [played, total, best] of Object.values(s.dailyLog)) {
-    if (played >= GAME_IDS.length) p.sweeps++;
+    if (played >= DAILY_TAPES) p.sweeps++;
     p.dailyTotals.push(total);
     p.dailyBests.push(best);
   }
   // A full day recorded before the log existed still counts once.
-  if (s.dailyStats.bestDay >= GAME_IDS.length) p.sweeps = Math.max(p.sweeps, 1);
+  if (s.dailyStats.bestDay >= DAILY_TAPES) p.sweeps = Math.max(p.sweeps, 1);
   return p;
 }
 

@@ -131,6 +131,12 @@ const PATHS = {
     </>
   ),
   play: <path d="M7 4.5l12.5 7.5L7 19.5z" fill="currentColor" />,
+  pause: (
+    <>
+      <rect x="6.5" y="5" width="3.5" height="14" rx="1" fill="currentColor" stroke="none" />
+      <rect x="14" y="5" width="3.5" height="14" rx="1" fill="currentColor" stroke="none" />
+    </>
+  ),
   crown: (
     <>
       <path d="M4 19h16" />

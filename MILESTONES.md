@@ -1,12 +1,14 @@
-# Strawberry Electric — unlock checklist (v1.5)
+# Strawberry Electric — unlock checklist (v1.6)
 
 Source of truth: `src/config/milestones.ts`. "Games" = deals started (one move counts). "Wins" = games solved / cleared.
 
-123 trophies · 111 decorations · 9 room spots. Every spot and category can also be left empty.
+134 trophies · 111 decorations · 9 room spots. Every spot and category can also be left empty.
 
-## Pacing (v1.5)
+## Pacing (v1.5, kept in v1.6)
 
-Everything is a grind except the intro set and the time-limited holiday packs. Sized for a heavy player at roughly 30 games a day. **Kept as in v1.4:** Front Left spot, Pressed Play, Tune In, Snack Break, Warp Zone, Big Brain, Opening Night, Figured It Out, and The Late Show (100 late games). **Pure wins (v1.5.2):** the Clean Sheet family counts wins with no hints *and* no Undo (trophies only; Clean Sheet joins the intro set). TV Top Left opens at 15 games so Tune In's topper has somewhere to go. Everything else needs at least ~2.3× the v1.4 goal, most 5–15× (Mode Hopper and Glow Up are already at their ceiling: every mode, every tape).
+Everything is a grind except the intro set and the time-limited holiday packs. Sized for a heavy player at roughly 30 games a day. **Kept as in v1.4:** Front Left spot, Pressed Play, Tune In, Snack Break, Warp Zone, Big Brain, Opening Night, Figured It Out, and The Late Show (100 late games). **Pure wins (v1.5.2):** the Clean Sheet family counts wins with no hints *and* no Undo (trophies only; Clean Sheet joins the intro set). TV Top Left opens at 15 games so Tune In's topper has somewhere to go. Everything else needs at least ~2.3× the v1.4 goal, most 5–15×.
+
+**v1.6 (12 tapes):** goals over the collection (Snack Break, Warp Zone, Big Brain, Channel Surfer, Squeaky Clean, Glow Up) ask for **any 9 different tapes**, so the three new tapes never take back something already earned; Mode Hopper stays at **27 modes** (any 27 of the 37). Perfect Day and its family mean all 9 of the day's Daily Tapes. Arrows and Bento keep their trophies, but their decor moved to the new tapes' tricks and records (Tape Jam, Next Train, Butter Melt), and Smooth Operator, Clean Plate Club, Aged Cheddar and Extra Sharp were retired.
 
 | Tier | Rough time | What lives here |
 | --- | --- | --- |
@@ -60,7 +62,7 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Mario Bros. Pixel | Chart Topper | Beat your own high score 250 times |
 | Waluigi: Classic | No Peeking | Win 300 games with no hints |
 | Jurassic Park: Sunset Rex | Galaxy Brain | Win 3,000 games with no hints |
-| Bikini Bottom: Weenie Hut Jr's | Glow Up | Beat your warm-up average by 25% on all 9 tapes |
+| Bikini Bottom: Weenie Hut Jr's | Glow Up | Beat your warm-up average by 25% on 9 different tapes |
 | Merry & Bright '26 | Deck the Walls | Play on 3 days this season |
 | Hello 2027 | Ring It In | Play a game this season |
 | Barcelona: Gothic Quarter | Web Weaver | Play 250 games of Spider |
@@ -70,19 +72,12 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Sleepy Monk: Monastery Arch | Extra Shot | Beat your Cafe Fizz warm-up average 100 times (the average of your first 5 finished games in a mode) |
 | Sleepy Monk | Tea Time | Play 250 games of Zen Tiles |
 | Porto: The Bridges | Still Water | Win 75 Zen Tiles games without Undo |
-| Bikini Bottom: Goofy Goober's | Zen Master | Hit the score 40 times in every Zen Tiles mode: 36 tiles 2,200 · 60 tiles 3,500 · 84 tiles 7,000 |
+| Bikini Bottom: Goofy Goober's | Zen Master | Hit the score 40 times in every Zen Tiles mode: 60 tiles 3,400 · 90 tiles 5,200 · 120 tiles 8,000 |
 | Bikini Bottom: Jellyfish Fields | Inner Peace | Beat your Zen Tiles warm-up average 100 times (the average of your first 5 finished games in a mode) |
 | Porto: Douro Valley | Hill Walker | Play 250 games of TriPeaks |
 | Twilight Saga: New Moon | Chain Reaction | Chain 8+ cards in 75 games |
 | Sevilla: Royal Alcázar | Summit | Score 6,000 in TriPeaks, 150 times |
 | Bikini Bottom: Fry Cook Games | Higher Ground | Beat your TriPeaks warm-up average 100 times (the average of your first 5 finished games in a mode) |
-| SpongeBob: Sky Flowers | Straight Arrow | Play 250 games of Arrows |
-| Barcelona: Park Güell | Smooth Operator | Clear 100 boards without a single bump |
-| Twilight Saga: Eclipse | Sharpshooter | Hit the score 40 times in every Arrows mode: 6×6 800 · 8×8 1,100 · 10×10 1,500 |
-| New York: Brooklyn Bridge | Bullseye | Beat your Arrows warm-up average 100 times (the average of your first 5 finished games in a mode) |
-| Tillamook: Cheddar | Lunch Rush | Play 250 games of Bento |
-| Tillamook: Ice Cream | Bento Chef | Hit the score 40 times in every Bento mode: Endless 2,000 · Puzzle Easy 400 · Puzzle Medium 700 · Puzzle Hard 1,100 |
-| Lisbon: Pastéis de Nata | Second Helping | Beat your Bento warm-up average 100 times (the average of your first 5 finished games in a mode) |
 | DK Jamboree | Pop Star | Play 250 games of Pop Them! |
 | Sevilla: Flamenco | Barrel Blast | Pop 15+ at once in 100 games |
 | New York: L'Industrie Pizza | Stamp Collector | Hit the score 40 times in every Pop Them! mode: Classic 1,800 · Refill 4,500 · Zen 16,000 · Hard 18,000 |
@@ -94,6 +89,13 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Twilight Saga: Breaking Dawn | Pen, Not Pencil | Solve 60 9×9 puzzles without one wrong number |
 | Sevilla: Cathedral | Grid Genius | Hit the score 40 times in every Sudoku mode: 6×6 Easy 400 · 6×6 Medium 600 · 6×6 Hard 800 · 9×9 Easy 1,300 · 9×9 Medium 2,100 · 9×9 Hard 3,100 |
 | SpongeBob: Imagination | Smarter Every Day | Beat your Sudoku warm-up average 100 times (the average of your first 5 finished games in a mode) |
+| Twilight Saga: Eclipse | Video Store Regular | Play 250 games of Tape Jam |
+| SpongeBob: Sky Flowers | Be Kind, Rewind | Free the Strawberry Electric tape in par (the fewest possible moves) 40 times |
+| New York: Brooklyn Bridge | Daily Commuter | Play 250 games of Next Train |
+| Barcelona: Park Güell | Rush Hour Hero | Clear 75 Rush Hour yards |
+| Lisbon: Pastéis de Nata | Mind the Gap | Beat your Next Train warm-up average 100 times (the average of your first 5 finished games in a mode) |
+| Tillamook: Cheddar | Butter Up | Play 250 games of Butter Melt |
+| Tillamook: Ice Cream | Head Chef | Hit the score 40 times in every Butter Melt mode: Easy 1,200 · Medium 1,700 · Hard 2,300 |
 
 ## TV toppers
 
@@ -112,21 +114,21 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Kart Racer | Star Cup | Finish 600 Daily Tapes |
 | Dino Figurines | Record Breaker | Beat your own high score 75 times |
 | Banana Peel | Special Cup | Beat your own high score 400 times |
-| GameCube | Big Brain | Win with no hints on all 9 tapes |
+| GameCube | Big Brain | Win with no hints on 9 different tapes |
 | Charlie Brown Tree '26 | A Little Love | Finish 10 Daily Tapes this season |
 | Snow Globe '26 | Snow Day | Win 50 games this season |
 | Snow Globe Winter Village '26 (wide) | Winter Village | Win 150 games this season |
 | Midnight Toast '27 | First Toast | Play a Daily Tape this season |
 | L'Industrie Pizza Box | Eight-Legged Ace | Hit the score 40 times in every Spider mode: 1 suit 1,300 · 2 suits 1,100 |
 | Sleepy Monk Cup | Head Mixologist | Hit the score 40 times in every Cafe Fizz mode: 4 drinks 650 · 5 drinks 900 · 6 drinks 1,100 |
-| Empty Tillamook Carton | Clean Plate Club | Pack 75 Bento Puzzles |
 | Tin of Sardines | Perfect Ten Page | Score 2,000 in Ten Crush, 150 times |
+| Empty Tillamook Carton | Melt in Your Mouth | Beat your Butter Melt warm-up average 100 times (the average of your first 5 finished games in a mode) |
 
 ## Alani Nu cans
 
 | Decoration | Milestone | How to unlock |
 | --- | --- | --- |
-| Alani Pink Slush | Snack Break | Try all 9 tapes |
+| Alani Pink Slush | Snack Break | Try 9 different tapes |
 | Alani Witch's Brew | Morning Paper | Finish 100 Daily Tapes |
 | Alani Hawaiian Shaved Ice | Perfect Day | Finish all 9 Daily Tapes on 5 days |
 
@@ -135,15 +137,15 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Decoration | Milestone | How to unlock |
 | --- | --- | --- |
 | Wall Clock | Clocked In | Play 500 games |
-| Disco Ball | Channel Surfer | Play every tape 50 times |
+| Disco Ball | Channel Surfer | Play 9 different tapes 50 times each |
 | Strawberry Neon | The Grand Rewind | Play 8,000 games |
 | Mini Hoop | On Fire | Win 50 in a row on one tape |
 | Vinyl Record | Prime Time | Score 15,000 combined in a day of Daily Tapes, on 10 days |
 | Vote Vetter Pennant | Ratings Hit | Score 15,000 combined on 50 different days |
 | WAHH Neon | Purple Reign | Win 800 games with no hints |
-| Neon 2027 | Big Resolution | Play 25 games this season |
 | Christmas Countdown '26 | Counting Down | Play a game this season |
-| Neon Cheese | Extra Sharp | Hit a ×4 combo in 75 games |
+| Neon 2027 | Big Resolution | Play 25 games this season |
+| Neon Cheese | Knife Skills | Melt 50 Fridge Cold boards (Hard: knives and heavy scales) |
 
 ## Wallpapers
 
@@ -152,17 +154,17 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Lavender | Home Sweet Home | Play on 14 different days |
 | Basement Paneling | Binge Watcher | Play 40 games in one day, on 25 days |
 | Sky Flowers | Flower Power | Play on 75 different days |
-| Pixel Mario World | Warp Zone | Win on all 9 tapes |
+| Pixel Mario World | Warp Zone | Win on 9 different tapes |
 | Tiki Bamboo | Tiki Time | Win 400 games |
 | Douglas Fir under Northern Lights | Six-Week Rental | Play 45 days in a row |
 | Red Rocks Dusk | Encore | Play 120 days in a row |
 | Cannon Beach | High Tide | Finish all 9 Daily Tapes on 90 days |
 | Waluigi Zigzag | Master of WAH | Win 1,500 games with no hints |
-| Sage | Mode Hopper | Win all 27 game modes |
+| Sage | Mode Hopper | Win 27 different game modes |
 | Candy Cane Wrap '26 | Wrapped Up | Win 40 games this season |
 | Midnight Fireworks '27 | Midnight Sparks | Win a Daily Tape this season |
 | Strawberry Patch | Perfect Pour | Serve 75 full six-drink orders |
-| Cheddar Wheel | Aged Cheddar | Make 25+ clears in 75 Endless games |
+| Cheddar Wheel | Hot Skillet | Drop the butter in par (the fewest possible moves) 40 times |
 
 ## Wall strings
 
@@ -181,7 +183,7 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Milestone | How | Unlocks |
 | --- | --- | --- |
 | Pressed Play | Play 2 games | Strawberry Wave |
-| Snack Break | Try all 9 tapes | Alani Pink Slush |
+| Snack Break | Try 9 different tapes | Alani Pink Slush |
 | Tune In | Play 15 games | Bunny-Ear Antenna |
 | Home Sweet Home | Play on 14 different days | Lavender |
 | Double Feature | Play 2 different tapes in one day, on 30 days | Baby Goats |
@@ -191,7 +193,7 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Book Club | Play on 60 different days | Slaughterhouse-Five |
 | Weekend Rental | Play on 36 Saturdays or Sundays | Haystack Rock Frame |
 | Binge Watcher | Play 40 games in one day, on 25 days | Basement Paneling |
-| Channel Surfer | Play every tape 50 times | Disco Ball |
+| Channel Surfer | Play 9 different tapes 50 times each | Disco Ball |
 | The Late Show | Play 100 games between midnight and 4am | Twilight Saga: Twilight |
 | Midnight Snack | Play 250 games between midnight and 4am | SpongeBob: Oh Boy, 3 AM |
 | Flower Power | Play on 75 different days | Sky Flowers |
@@ -215,7 +217,7 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | On Fire | Win 50 in a row on one tape | Mini Hoop |
 | Gotta Go Fast | Win 250 games in under 3 minutes each | Sonic Pinball |
 | No Rewinds | Win 300 games without touching Undo | Waluigi's Decor |
-| Warp Zone | Win on all 9 tapes | Pixel Mario World |
+| Warp Zone | Win on 9 different tapes | Pixel Mario World |
 | Mushroom Cup | Win 1,000 games | Shy Guy Figure |
 | Tiki Time | Win 400 games | Tiki Bamboo |
 | Hall of Fame | Win 5,000 games | Trophy only |
@@ -264,15 +266,15 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | No Peeking | Win 300 games with no hints | Waluigi: Classic |
 | Purple Reign | Win 800 games with no hints | WAHH Neon |
 | Master of WAH | Win 1,500 games with no hints | Waluigi Zigzag |
-| Big Brain | Win with no hints on all 9 tapes | GameCube |
+| Big Brain | Win with no hints on 9 different tapes | GameCube |
 | Galaxy Brain | Win 3,000 games with no hints | Jurassic Park: Sunset Rex |
 | Clean Sheet | Win with no hints and no Undo | Trophy only |
 | Spotless | Win 100 games with no hints and no Undo | Trophy only |
 | Immaculate | Win 400 games with no hints and no Undo | Trophy only |
 | Untouchable | Win 1,000 games with no hints and no Undo | Trophy only |
-| Squeaky Clean | Win with no hints and no Undo on all 9 tapes | Trophy only |
-| Mode Hopper | Win all 27 game modes | Sage |
-| Glow Up | Beat your warm-up average by 25% on all 9 tapes | Bikini Bottom: Weenie Hut Jr's |
+| Squeaky Clean | Win with no hints and no Undo on 9 different tapes | Trophy only |
+| Mode Hopper | Win 27 different game modes | Sage |
+| Glow Up | Beat your warm-up average by 25% on 9 different tapes | Bikini Bottom: Weenie Hut Jr's |
 
 ### Holidays: Christmas 2026 (2026-11-15 to 2027-01-01)
 
@@ -320,7 +322,7 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | --- | --- | --- |
 | Tea Time | Play 250 games of Zen Tiles | Sleepy Monk |
 | Still Water | Win 75 Zen Tiles games without Undo | Porto: The Bridges |
-| Zen Master | Hit the score 40 times in every Zen Tiles mode: 36 tiles 2,200 · 60 tiles 3,500 · 84 tiles 7,000 | Bikini Bottom: Goofy Goober's |
+| Zen Master | Hit the score 40 times in every Zen Tiles mode: 60 tiles 3,400 · 90 tiles 5,200 · 120 tiles 8,000 | Bikini Bottom: Goofy Goober's |
 | Inner Peace | Beat your Zen Tiles warm-up average 100 times (the average of your first 5 finished games in a mode) | Bikini Bottom: Jellyfish Fields |
 
 ### TriPeaks Solitaire
@@ -336,21 +338,17 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 
 | Milestone | How | Unlocks |
 | --- | --- | --- |
-| Straight Arrow | Play 250 games of Arrows | SpongeBob: Sky Flowers |
-| Smooth Operator | Clear 100 boards without a single bump | Barcelona: Park Güell |
-| Sharpshooter | Hit the score 40 times in every Arrows mode: 6×6 800 · 8×8 1,100 · 10×10 1,500 | Twilight Saga: Eclipse |
-| Bullseye | Beat your Arrows warm-up average 100 times (the average of your first 5 finished games in a mode) | New York: Brooklyn Bridge |
+| Straight Arrow | Play 250 games of Arrows | Trophy only |
+| Sharpshooter | Hit the score 40 times in every Arrows mode: 6×6 800 · 8×8 1,100 · 10×10 1,500 | Trophy only |
+| Bullseye | Beat your Arrows warm-up average 100 times (the average of your first 5 finished games in a mode) | Trophy only |
 
 ### Bento Blocks
 
 | Milestone | How | Unlocks |
 | --- | --- | --- |
-| Lunch Rush | Play 250 games of Bento | Tillamook: Cheddar |
-| Clean Plate Club | Pack 75 Bento Puzzles | Empty Tillamook Carton |
-| Aged Cheddar | Make 25+ clears in 75 Endless games | Cheddar Wheel |
-| Extra Sharp | Hit a ×4 combo in 75 games | Neon Cheese |
-| Bento Chef | Hit the score 40 times in every Bento mode: Endless 2,000 · Puzzle Easy 400 · Puzzle Medium 700 · Puzzle Hard 1,100 | Tillamook: Ice Cream |
-| Second Helping | Beat your Bento warm-up average 100 times (the average of your first 5 finished games in a mode) | Lisbon: Pastéis de Nata |
+| Lunch Rush | Play 250 games of Bento | Trophy only |
+| Bento Chef | Hit the score 40 times in every Bento mode: Endless 2,000 · Puzzle Easy 400 · Puzzle Medium 700 · Puzzle Hard 1,100 | Trophy only |
+| Second Helping | Beat your Bento warm-up average 100 times (the average of your first 5 finished games in a mode) | Trophy only |
 
 ### Pop Them!
 
@@ -378,6 +376,36 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Pen, Not Pencil | Solve 60 9×9 puzzles without one wrong number | Twilight Saga: Breaking Dawn |
 | Grid Genius | Hit the score 40 times in every Sudoku mode: 6×6 Easy 400 · 6×6 Medium 600 · 6×6 Hard 800 · 9×9 Easy 1,300 · 9×9 Medium 2,100 · 9×9 Hard 3,100 | Sevilla: Cathedral |
 | Smarter Every Day | Beat your Sudoku warm-up average 100 times (the average of your first 5 finished games in a mode) | SpongeBob: Imagination |
+
+### Tape Jam
+
+| Milestone | How | Unlocks |
+| --- | --- | --- |
+| Video Store Regular | Play 250 games of Tape Jam | Twilight Saga: Eclipse |
+| Be Kind, Rewind | Free the Strawberry Electric tape in par (the fewest possible moves) 40 times | SpongeBob: Sky Flowers |
+| Overnight Return | Clear 50 Hard tape jams | Trophy only |
+| Rental Royalty | Hit the score 40 times in every Tape Jam mode: Easy 1,300 · Medium 1,800 · Hard 2,400 | Trophy only |
+| Fast Forward | Beat your Tape Jam warm-up average 100 times (the average of your first 5 finished games in a mode) | Trophy only |
+
+### Next Train
+
+| Milestone | How | Unlocks |
+| --- | --- | --- |
+| Daily Commuter | Play 250 games of Next Train | New York: Brooklyn Bridge |
+| Rush Hour Hero | Clear 75 Rush Hour yards | Barcelona: Park Güell |
+| Peak Service | Deliver 60+ trains in one Flow shift, 25 times | Trophy only |
+| Train Operator | Hit the score 40 times in every Next Train mode: Rush Easy 1,100 · Rush Medium 1,600 · Rush Hard 2,200 · Flow 3,000 | Trophy only |
+| Mind the Gap | Beat your Next Train warm-up average 100 times (the average of your first 5 finished games in a mode) | Lisbon: Pastéis de Nata |
+
+### Butter Melt
+
+| Milestone | How | Unlocks |
+| --- | --- | --- |
+| Butter Up | Play 250 games of Butter Melt | Tillamook: Cheddar |
+| Hot Skillet | Drop the butter in par (the fewest possible moves) 40 times | Cheddar Wheel |
+| Knife Skills | Melt 50 Fridge Cold boards (Hard: knives and heavy scales) | Neon Cheese |
+| Head Chef | Hit the score 40 times in every Butter Melt mode: Easy 1,200 · Medium 1,700 · Hard 2,300 | Tillamook: Ice Cream |
+| Melt in Your Mouth | Beat your Butter Melt warm-up average 100 times (the average of your first 5 finished games in a mode) | Empty Tillamook Carton |
 
 ## Poster copies
 

@@ -27,6 +27,8 @@ export interface SaveFile<S = unknown> {
   updatedAt: number;
   /** Shareable channel-prefixed code for this board, e.g. `03-WMT7` (v1.1+). */
   shareCode?: string;
+  /** The Triple Feature tape this board belongs to (v1.6+). */
+  circuit?: { seed: string; leg: number };
 }
 
 export function slotKey(gameId: GameId, variant?: string): string {

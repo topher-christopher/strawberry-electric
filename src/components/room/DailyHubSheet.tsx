@@ -1,17 +1,17 @@
 /**
- * Today's Daily Tape Hub (tap the 🔥 streak pill). Every game gets one Daily
- * Tape per calendar day — same seed and same mode on every device — and this
- * sheet tracks today's score per game, ★ NEW RECORD runs, and the combined
+ * Today's Daily Tape Hub (tap the 🔥 streak pill). Each calendar day puts nine
+ * tapes on the Daily lineup — same tapes, seed and mode on every device — and
+ * this sheet tracks today's score per tape, ★ NEW RECORD runs, and the combined
  * total, with a shareable "Be Kind, Rewind" Daily receipt.
  */
-import { GAMES, GAMES_BY_ID } from '@/config/gamesRegistry';
-import { GAME_IDS, type GameId } from '@/config/gameIds';
+import { GAMES_BY_ID } from '@/config/gamesRegistry';
+import type { GameId } from '@/config/gameIds';
 import { Sheet } from '@/components/ui/Sheet';
 import { Icon } from '@/components/ui/Icon';
 import { GameMotif } from '@/components/fallbacks/GameMotif';
 import { useArcadeStore, type DailyEntry } from '@/store/useArcadeStore';
 import { dailySeedCode, dayKey } from '@/utils/seededRandom';
-import { dailyModeFor } from '@/utils/daily';
+import { DAILY_TAPES, dailyLineup, dailyModeFor } from '@/utils/daily';
 import { formatNumber, cx } from '@/utils/format';
 import { hintCountLabel } from '@/games/hints';
 import { ReceiptCard, ReceiptRule, copyReceipt, shareText } from './ReceiptCard';
@@ -20,11 +20,12 @@ function useToday() {
   const today = dayKey();
   const entries = (useArcadeStore((s) => s.dailyScores[today]) ?? {}) as Partial<Record<GameId, DailyEntry>>;
   const streak = useArcadeStore((s) => s.days.streak);
-  const played = GAME_IDS.filter((id) => entries[id]);
+  const lineup = dailyLineup(today);
+  const played = lineup.filter((id) => entries[id]);
   const total = played.reduce((sum, id) => sum + (entries[id]?.score ?? 0), 0);
   const hints = played.reduce((sum, id) => sum + (entries[id]?.hints ?? 0), 0);
   const hintFree = played.filter((id) => entries[id]?.hintFree).length;
-  return { entries, streak, played, total, hints, hintFree };
+  return { entries, streak, lineup, played, total, hints, hintFree };
 }
 
 /** `No hints ✓` · `2 hints` · `` (runs from before hints were tracked). */
@@ -45,7 +46,7 @@ interface HubProps {
 }
 
 export function DailyHubSheet({ open, onClose, onPlayDaily, onShareReceipt }: HubProps) {
-  const { entries, streak, played, total } = useToday();
+  const { entries, streak, lineup, played, total } = useToday();
   const records = played.filter((id) => entries[id]?.newRecord).length;
 
   return (
@@ -66,18 +67,19 @@ export function DailyHubSheet({ open, onClose, onPlayDaily, onShareReceipt }: Hu
     >
       <div className="grid grid-cols-3 gap-2">
         <Stat label={prettyDate()} value={`🔥 ${streak}`} sub={`day streak`} />
-        <Stat label="Played" value={`${played.length}/${GAME_IDS.length}`} sub={played.length === GAME_IDS.length ? 'all done!' : 'daily tapes'} />
+        <Stat label="Played" value={`${played.length}/${DAILY_TAPES}`} sub={played.length === DAILY_TAPES ? 'all done!' : 'daily tapes'} />
         <Stat label="Daily total" value={formatNumber(total)} sub={records ? `★ ${records} new record${records > 1 ? 's' : ''}` : 'combined score'} highlight={records > 0} />
       </div>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-room-ink/10">
-        <div className="h-full rounded-full bg-gradient-to-r from-orange-400 to-room-accent transition-[width] duration-500" style={{ width: `${(played.length / GAME_IDS.length) * 100}%` }} />
+        <div className="h-full rounded-full bg-gradient-to-r from-orange-400 to-room-accent transition-[width] duration-500" style={{ width: `${(played.length / DAILY_TAPES) * 100}%` }} />
       </div>
       <p className="mt-1.5 text-[11px] text-room-muted">
-        Same tape on every device today · code <span className="font-mono font-bold tracking-wider text-room-ink">{dailySeedCode()}</span>. Play all nine to fill the receipt.
+        Same tape on every device today · code <span className="font-mono font-bold tracking-wider text-room-ink">{dailySeedCode()}</span>. Nine tapes a day, picked fresh each morning. Play all nine to fill the receipt.
       </p>
 
       <ol className="mt-3 space-y-2 pb-2">
-        {GAMES.map((g) => {
+        {lineup.map((id) => {
+          const g = GAMES_BY_ID[id];
           const entry = entries[g.id];
           const mode = entry?.mode || dailyModeFor(g.id).label;
           return (
@@ -129,13 +131,13 @@ function Stat({ label, value, sub, highlight }: { label: string; value: string; 
 }
 
 export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { entries, streak, played, total, hints, hintFree } = useToday();
+  const { entries, streak, lineup, played, total, hints, hintFree } = useToday();
   const date = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 
   const text = [
     `🍓⚡ Strawberry Electric — Daily Tapes ${dayKey()}`,
-    `🔥 ${streak}-day streak · ${played.length}/${GAME_IDS.length} tapes`,
-    ...GAME_IDS.map((id) => {
+    `🔥 ${streak}-day streak · ${played.length}/${DAILY_TAPES} tapes`,
+    ...lineup.map((id) => {
       const e = entries[id];
       const h = dailyHintLabel(e);
       return `${e ? (e.newRecord ? '★' : '▶') : '·'} ${GAMES_BY_ID[id].title} (${e?.mode || dailyModeFor(id).label}) — ${e ? formatNumber(e.score) : '—'}${h ? ` · ${h.toLowerCase()}` : ''}`;
@@ -169,12 +171,13 @@ export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: (
         <div className="mt-1 flex justify-between text-[16px] leading-none">
           <span>TAPES RENTED</span>
           <span>
-            {played.length}/{GAME_IDS.length}
+            {played.length}/{DAILY_TAPES}
           </span>
         </div>
         <ReceiptRule />
         <ol className="space-y-1.5">
-          {GAMES.map((g) => {
+          {lineup.map((id) => {
+            const g = GAMES_BY_ID[id];
             const e = entries[g.id];
             return (
               <li key={g.id} className={cx('flex items-start gap-2', !e && 'opacity-45')}>

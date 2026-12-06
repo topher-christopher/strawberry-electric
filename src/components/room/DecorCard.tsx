@@ -111,6 +111,8 @@ export function DecorCard({
   isNew,
   note,
   looks,
+  itemKey,
+  glow,
   onClick,
 }: {
   name: string;
@@ -123,6 +125,10 @@ export function DecorCard({
   note?: string;
   /** How many designs sit behind this card (shown when more than one). */
   looks?: number;
+  /** Grid key, so the panel can scroll a card into view (unlock banners). */
+  itemKey?: string;
+  /** Pulse once to say "this is the one you just unlocked". */
+  glow?: boolean;
   onClick: () => void;
 }) {
   const locked = !status.owned;
@@ -133,9 +139,11 @@ export function DecorCard({
       aria-label={`${name}${locked ? `, locked${status.milestone ? `: ${status.milestone.desc}` : ''}` : equipped ? ', showing' : ''}`}
       aria-pressed={equipped}
       data-equipped={equipped}
+      data-decor-item={itemKey}
       className={cx(
         'relative flex min-w-0 flex-col rounded-lg bg-room-panel/95 p-1 text-center text-room-ink ring-1 transition active:scale-95',
         equipped ? 'ring-2 ring-room-accent' : focused ? 'ring-2 ring-[#ffd166]' : 'ring-room-line/60',
+        glow && 'animate-hint',
       )}
     >
       <span className="relative flex h-[50px] w-full justify-center overflow-hidden rounded">

@@ -16,12 +16,27 @@ export type LaunchIntent =
        * instead of the player's last options, so shared codes deal identically.
        */
       shareOpts?: string;
+      /** A Triple Feature tape: deals that leg's own mode and seed. */
+      circuit?: CircuitRef;
     };
+
+/** Which Triple Feature a run belongs to, and which of its three tapes. */
+export interface CircuitRef {
+  seed: string;
+  leg: number;
+}
+
+export interface ExitOptions {
+  /** Land on the room with the Daily Tape list already open. */
+  openDaily?: boolean;
+  /** Land on the room with the Triple Feature sheet open. */
+  openCircuit?: boolean;
+}
 
 export interface GameLaunch {
   gameId: GameId;
   intent: LaunchIntent;
-  exitToRoom: (opts?: { openDaily?: boolean }) => void;
+  exitToRoom: (opts?: ExitOptions) => void;
 }
 
 export const GameLaunchContext = createContext<GameLaunch | null>(null);

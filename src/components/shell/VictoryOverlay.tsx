@@ -1,7 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { GameMeta } from '@/config/gamesRegistry';
-import { FONT_CLASS } from '@/config/gamesRegistry';
+import { FONT_CLASS, getGame } from '@/config/gamesRegistry';
+import { CIRCUIT_NAME, CIRCUIT_TAPES, circuitFromSeed } from '@/config/circuits';
+import { launchGame } from '@/app/router';
+import { useArcadeStore } from '@/store/useArcadeStore';
 import type { RunResult } from '@/games/useGameSession';
 import { Confetti } from '@/components/ui/Confetti';
 import { RunBars } from '@/components/ui/RunBars';
@@ -39,15 +42,23 @@ interface Props {
   onRoom: () => void;
   /** Back to the room with the Daily Tape list open. */
   onDaily: () => void;
+  /** Back to the room with the Triple Feature scorecard open. */
+  onCircuit: () => void;
   onViewBoard: () => void;
   art?: ReactNode;
 }
 
-export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onDaily, onViewBoard, art }: Props) {
+export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onDaily, onCircuit, onViewBoard, art }: Props) {
   const reduced = useReducedMotion();
   const score = useCountUp(result.score, !reduced);
   const { outcome } = result;
-  const headline = outcome.isNewHighScore ? 'New high score!' : result.cleared ? 'You win!' : 'Game over';
+  const activeCircuit = useArcadeStore((s) => s.circuit);
+  // A Triple Feature tape: point at the next unfinished tape (or the scorecard) instead of Play again.
+  const circuitRef = result.circuit && activeCircuit?.seed === result.circuit.seed ? result.circuit : null;
+  const nextLeg = circuitRef ? activeCircuit!.results.findIndex((r) => !r) : -1;
+  const nextTape = circuitRef && nextLeg >= 0 ? circuitFromSeed(circuitRef.seed).legs[nextLeg] : null;
+  const baseHeadline = outcome.isNewHighScore ? 'New high score!' : result.cleared ? 'You win!' : 'Game over';
+  const headline = circuitRef ? `Tape ${circuitRef.leg + 1} of ${CIRCUIT_TAPES} done!` : baseHeadline;
   const prevBest = outcome.previousHighScore;
   const confettiColors = [meta.theme.accent, meta.theme.accent2, '#ffffff', meta.theme.ink, '#ffd166'];
 
@@ -56,7 +67,11 @@ export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onDaily, onV
       {(outcome.isNewHighScore || result.cleared) && <Confetti colors={confettiColors} count={outcome.isNewHighScore ? 170 : 90} />}
       <div className="relative mx-auto w-full max-w-[460px] rounded-t-[28px] bg-game-surface px-5 pb-[max(env(safe-area-inset-bottom),16px)] pt-5 text-game-ink shadow-2xl ring-1 ring-game-line animate-sheet-up sm:rounded-[28px]">
         <div className="text-center">
-          <div className={cx('text-xs font-bold uppercase tracking-[0.25em] text-game-muted')}>{meta.title}{result.daily ? ' · Daily Tape' : ''}</div>
+          <div className={cx('text-xs font-bold uppercase tracking-[0.25em] text-game-muted')}>
+            {meta.title}
+            {result.daily ? ' · Daily Tape' : ''}
+            {circuitRef ? ` · 🎬 ${CIRCUIT_NAME}` : ''}
+          </div>
           <h2 className={cx('mt-1 text-3xl leading-none', FONT_CLASS[meta.theme.font], outcome.isNewHighScore && 'text-game-accent')}>
             {outcome.isNewHighScore && <Icon name="sparkle" size={22} className="-mt-1 mr-1 inline" />}
             {headline}
@@ -82,6 +97,12 @@ export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onDaily, onV
             <RunBars runs={outcome.recentRuns} height={40} barClass="bg-game-accent" />
           </div>
         </div>
+
+        {circuitRef && result.circuitScore && !result.circuitScore.counted && (
+          <div className="mt-2 rounded-xl bg-game-accent/15 px-3 py-1.5 text-center text-xs font-semibold ring-1 ring-game-accent/50">
+            Your first finish on this tape ({formatNumber(result.circuitScore.score)}) is the one that counts.
+          </div>
+        )}
 
         <HintBonusRow result={result} />
         <UndoRow result={result} />
@@ -123,13 +144,34 @@ export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onDaily, onV
           <button type="button" onClick={onViewBoard} className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-game-bg ring-1 ring-game-line active:translate-y-px" aria-label="View the final board">
             <Icon name="grid" />
           </button>
-          <button type="button" onClick={onDaily} className="flex h-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-game-bg px-3 text-[11px] font-bold uppercase leading-tight tracking-wide ring-1 ring-game-line active:translate-y-px" aria-label="Back to the Daily Tape list">
-            <Icon name="flame" size={20} className="text-game-accent" />
-            Daily
-          </button>
-          <button type="button" onClick={onPlayAgain} className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-game-accent text-lg font-bold text-game-onAccent shadow-key active:translate-y-px">
-            <Icon name="play" /> Play again
-          </button>
+          {circuitRef ? (
+            nextTape ? (
+              <button
+                type="button"
+                onClick={() => launchGame(nextTape.id, { kind: 'new', circuit: { seed: circuitRef.seed, leg: nextLeg } }, true)}
+                className="flex h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-2xl bg-game-accent px-2 font-bold leading-tight text-game-onAccent shadow-key active:translate-y-px"
+              >
+                <span className="flex items-center gap-1.5 text-base">
+                  <Icon name="play" size={18} /> Next tape
+                </span>
+                <span className="max-w-full truncate text-[11px] opacity-90">{getGame(nextTape.id).title}</span>
+              </button>
+            ) : (
+              <button type="button" onClick={onCircuit} className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-game-accent text-base font-bold text-game-onAccent shadow-key active:translate-y-px">
+                🎬 Final scores
+              </button>
+            )
+          ) : (
+            <>
+              <button type="button" onClick={onDaily} className="flex h-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-game-bg px-3 text-[11px] font-bold uppercase leading-tight tracking-wide ring-1 ring-game-line active:translate-y-px" aria-label="Back to the Daily Tape list">
+                <Icon name="flame" size={20} className="text-game-accent" />
+                Daily
+              </button>
+              <button type="button" onClick={onPlayAgain} className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-game-accent text-lg font-bold text-game-onAccent shadow-key active:translate-y-px">
+                <Icon name="play" /> Play again
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>,

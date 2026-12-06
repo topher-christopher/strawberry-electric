@@ -6,6 +6,7 @@
  */
 import { allCollectibles, type DecorKind } from './decorCatalog';
 import { GAME_IDS } from './gameIds';
+import { DAILY_TAPES, dailyLineup } from '@/utils/daily';
 import { getGame } from './gamesRegistry';
 import { MILESTONES, milestoneDone, seasonMissed, seasonOpens, type Milestone } from './milestones';
 import type { ProgressSummary } from './progress';
@@ -60,7 +61,14 @@ function closeNudge(m: Milestone, p: ProgressSummary, collectibles: ReturnType<t
   if (m.needs) {
     const missing = m.needs.missing(p);
     const daily = m.unit === '9/9 days';
-    if (missing.length === 0 || missing.length > 2 || (daily && remaining > 1)) return null;
+    if (missing.length === 0 || (daily && remaining > 1)) return null;
+    // "Any 9 tapes" goals: more tapes could count than are needed, so suggest the closest ones.
+    if (!daily && missing.length > remaining) {
+      if (remaining > 2) return null;
+      const more = remaining === 1 ? '1 more tape' : `${remaining} more tapes`;
+      return make(`${m.needs.verb} ${more} (like ${missing.slice(0, 2).join(' or ')}) to unlock ${R}!`);
+    }
+    if (missing.length > 2) return null;
     return make(`${m.needs.verb} ${list(missing)} to unlock ${R}!`, daily ? 'daily' : 'trophies');
   }
   // "best"-style records (streaks, win streaks) don't have a tidy "N more".
@@ -78,11 +86,11 @@ function closeNudge(m: Milestone, p: ProgressSummary, collectibles: ReturnType<t
 
 function tips(p: ProgressSummary): Nudge[] {
   const out: Nudge[] = [{ id: 'tip:trophies', text: "Tap the trophy to see what you're closest to unlocking!", action: 'trophies', kind: 'tip', weight: 0.25 }];
-  const left = GAME_IDS.length - p.dailyToday.length;
+  const left = dailyLineup(p.today).filter((id) => !p.dailyToday.includes(id)).length;
   if (left > 0) {
     out.push({
       id: 'tip:daily',
-      text: left === GAME_IDS.length ? "Today's Daily Tapes are ready — keep that streak going!" : `${left} Daily Tape${left === 1 ? '' : 's'} left today — tap 🔥 to jump in!`,
+      text: left === DAILY_TAPES ? "Today's Daily Tapes are ready — keep that streak going!" : `${left} Daily Tape${left === 1 ? '' : 's'} left today — tap 🔥 to jump in!`,
       action: 'daily',
       kind: 'tip',
       weight: 0.35,

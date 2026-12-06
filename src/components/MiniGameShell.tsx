@@ -9,6 +9,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { getGame, FONT_CLASS } from '@/config/gamesRegistry';
+import { CIRCUIT_TAPES, formatCircuitCode } from '@/config/circuits';
 import type { GameOptions } from '@/games/types';
 import type { GameSession } from '@/games/useGameSession';
 import { useGameLaunch } from '@/games/launch';
@@ -146,10 +147,18 @@ export function MiniGameShell<S, O extends GameOptions>({
               type="button"
               onClick={() => setOptionsOpen(true)}
               className="mx-auto flex items-center gap-1 font-crt text-[13px] uppercase tracking-wider text-game-muted"
-              aria-label={`Seed code ${session.shareCode}. Open game options`}
+              aria-label={session.circuit ? `Triple Feature ${formatCircuitCode(session.circuit.seed)}, tape ${session.circuit.leg + 1} of ${CIRCUIT_TAPES}. Open game options` : `Seed code ${session.shareCode}. Open game options`}
             >
-              {session.daily ? 'Daily · ' : 'Seed '}
-              <span className="tracking-[0.14em] text-game-ink">{session.shareCode}</span>
+              {session.circuit ? (
+                <>
+                  🎬 Tape {session.circuit.leg + 1}/{CIRCUIT_TAPES} · <span className="tracking-[0.14em] text-game-ink">{formatCircuitCode(session.circuit.seed)}</span>
+                </>
+              ) : (
+                <>
+                  {session.daily ? 'Daily · ' : 'Seed '}
+                  <span className="tracking-[0.14em] text-game-ink">{session.shareCode}</span>
+                </>
+              )}
             </button>
           </div>
           <button
@@ -248,6 +257,10 @@ export function MiniGameShell<S, O extends GameOptions>({
         options={session.options}
         shareCode={session.shareCode}
         daily={session.daily}
+        circuit={session.circuit}
+        canForfeit={session.moves > 0 && !session.result}
+        onForfeit={() => session.forfeit()}
+        onCircuitSheet={() => exitToRoom({ openCircuit: true })}
         onStart={(p) => session.newGame(p)}
       />
       <HowToSheet meta={meta} open={howOpen} onClose={closeHowTo} />
@@ -259,6 +272,7 @@ export function MiniGameShell<S, O extends GameOptions>({
           onPlayAgain={() => session.newGame()}
           onRoom={() => exitToRoom()}
           onDaily={() => exitToRoom({ openDaily: true })}
+          onCircuit={() => exitToRoom({ openCircuit: true })}
           onViewBoard={() => setResultHidden(true)}
         />
       )}

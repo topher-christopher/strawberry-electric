@@ -7,14 +7,16 @@ import { useEffect, useState } from 'react';
 import { Sheet } from '@/components/ui/Sheet';
 import { Segmented } from '@/components/ui/Controls';
 import { Icon } from '@/components/ui/Icon';
-import { gameForChannel, type GameMeta } from '@/config/gamesRegistry';
+import { channelRange, gameForChannel, type GameMeta } from '@/config/gamesRegistry';
+import { CIRCUIT_NAME, CIRCUIT_TAPES, circuitFromSeed, formatCircuitCode } from '@/config/circuits';
 import type { GameEngine, GameOptions } from '@/games/types';
+import type { CircuitRef } from '@/games/launch';
 import type { NewGameParams } from '@/games/useGameSession';
 import { decodeOptions } from '@/games/shareCode';
 import { launchGame } from '@/app/router';
 import { useArcadeStore } from '@/store/useArcadeStore';
 import { dailySeedCode, dayKey } from '@/utils/seededRandom';
-import { dailyModeFor } from '@/utils/daily';
+import { dailyModeFor, isDailyTape } from '@/utils/daily';
 import { parseShareCode } from '@/utils/shareCode';
 import { copyText } from '@/utils/clipboard';
 import { cx } from '@/utils/format';
@@ -27,15 +29,21 @@ interface Props<O extends GameOptions> {
   options: O;
   shareCode: string;
   daily: boolean;
+  /** Set while this board is a Triple Feature tape: options are locked so everyone plays the same board. */
+  circuit?: CircuitRef | null;
+  canForfeit?: boolean;
+  onForfeit?: () => void;
+  onCircuitSheet?: () => void;
   onStart: (params: NewGameParams<O>) => void;
 }
 
-export function GameOptionsSheet<O extends GameOptions>({ open, onClose, meta, engine, options, shareCode, daily, onStart }: Props<O>) {
+export function GameOptionsSheet<O extends GameOptions>({ open, onClose, meta, engine, options, shareCode, daily, circuit, canForfeit, onForfeit, onCircuitSheet, onStart }: Props<O>) {
   const [draft, setDraft] = useState<O>(options);
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
   const dailyDone = useArcadeStore((s) => (s.dailyCleared[dayKey()] ?? []).includes(engine.id));
   const todayMode = dailyModeFor(engine.id);
+  const onLineup = isDailyTape(engine.id);
 
   useEffect(() => {
     if (open) {
@@ -67,12 +75,65 @@ export function GameOptionsSheet<O extends GameOptions>({ open, onClose, meta, e
     }
     const other = gameForChannel(parsed.channel);
     if (!other) {
-      setCodeError(`No tape on channel ${String(parsed.channel).padStart(2, '0')} — channels run 03 to 11.`);
+      setCodeError(`No tape on channel ${String(parsed.channel).padStart(2, '0')} — channels run ${channelRange()}.`);
       return;
     }
     onClose();
     launchGame(other.id, { kind: 'new', seedCode: parsed.seed, shareOpts: parsed.opts }, true);
   };
+
+  if (circuit) {
+    const leg = circuitFromSeed(circuit.seed).legs[circuit.leg];
+    return (
+      <Sheet open={open} onClose={onClose} tone="game" title="Game Options">
+        <div className="space-y-3 pb-2">
+          <div className="rounded-2xl bg-game-bg p-3 ring-1 ring-game-line">
+            <div className="text-xs font-bold uppercase tracking-wider text-game-muted">
+              🎬 {CIRCUIT_NAME} · tape {circuit.leg + 1} of {CIRCUIT_TAPES}
+            </div>
+            <div className="mt-0.5 text-base font-bold">
+              {meta.title} · {leg?.mode.label}
+            </div>
+            <p className="mt-1 text-[12px] leading-snug text-game-muted">
+              Everyone playing <span className="font-mono font-bold tracking-wider text-game-ink">{formatCircuitCode(circuit.seed)}</span> gets this exact board, so the options stay locked. Your first finish is the score that counts.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onStart({ restart: true });
+                onClose();
+              }}
+              className="flex min-h-[56px] flex-col items-center justify-center rounded-2xl bg-game-bg font-bold ring-1 ring-game-line active:translate-y-px"
+            >
+              <span className="flex items-center gap-1.5 text-sm">
+                <Icon name="refresh" size={16} /> Restart
+              </span>
+              <span className="text-[11px] font-semibold text-game-muted">Same board</span>
+            </button>
+            <button
+              type="button"
+              disabled={!canForfeit}
+              onClick={() => {
+                onForfeit?.();
+                onClose();
+              }}
+              className="flex min-h-[56px] flex-col items-center justify-center rounded-2xl bg-game-bg px-2 font-bold ring-1 ring-game-line active:translate-y-px disabled:opacity-40"
+            >
+              <span className="flex items-center gap-1.5 text-sm">
+                <Icon name="check" size={16} /> End this tape
+              </span>
+              <span className="text-center text-[11px] font-semibold leading-tight text-game-muted">Stuck? Score it as it is</span>
+            </button>
+          </div>
+          <button type="button" onClick={onCircuitSheet} className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-game-accent font-bold text-game-onAccent shadow-key active:translate-y-px">
+            🎬 {CIRCUIT_NAME} scorecard
+          </button>
+        </div>
+      </Sheet>
+    );
+  }
 
   return (
     <Sheet open={open} onClose={onClose} tone="game" title="Game Options">
@@ -88,11 +149,18 @@ export function GameOptionsSheet<O extends GameOptions>({ open, onClose, meta, e
           <button type="button" onClick={() => start({})} className="col-span-2 flex h-14 items-center justify-center gap-2 rounded-2xl bg-game-accent text-base font-bold text-game-onAccent shadow-key active:translate-y-px">
             <Icon name="shuffle" /> New Deal
           </button>
-          <button type="button" onClick={() => start({ daily: true })} className="flex min-h-[56px] flex-col items-center justify-center rounded-2xl bg-game-bg px-2 py-1.5 font-bold ring-1 ring-game-line active:translate-y-px">
+          <button
+            type="button"
+            disabled={!onLineup}
+            onClick={() => start({ daily: true })}
+            className="flex min-h-[56px] flex-col items-center justify-center rounded-2xl bg-game-bg px-2 py-1.5 font-bold ring-1 ring-game-line active:translate-y-px disabled:opacity-45"
+          >
             <span className="flex items-center gap-1.5 text-sm">
               <Icon name="calendar" size={16} /> Daily Tape
             </span>
-            <span className="text-center text-[11px] font-semibold leading-tight text-game-muted">{dailyDone ? `Won today ✓ · ${todayMode.label}` : `Mode: ${todayMode.label}`}</span>
+            <span className="text-center text-[11px] font-semibold leading-tight text-game-muted">
+              {!onLineup ? 'Not on today’s lineup' : dailyDone ? `Won today ✓ · ${todayMode.label}` : `Mode: ${todayMode.label}`}
+            </span>
           </button>
           <button
             type="button"

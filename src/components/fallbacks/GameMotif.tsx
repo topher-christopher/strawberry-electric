@@ -131,5 +131,51 @@ export function GameMotif({ id, size = 40, className }: { id: GameId; size?: num
           <text x="36.6" y="15.5" textAnchor="middle" fontSize="9" fontFamily="Georgia, serif" fill={t.accent2}>1</text>
         </svg>
       );
+    case 'tape-jam':
+      return (
+        <svg viewBox="0 0 48 48" style={s} className={className}>
+          <rect x="4" y="4" width="40" height="40" rx="5" fill="#141734" stroke="#363c70" strokeWidth="1.5" />
+          <rect x="7" y="7" width="9" height="20" rx="2" fill="#2a2a30" />
+          <rect x="8.5" y="11" width="6" height="11" rx="1" fill="#7fcfc1" />
+          <rect x="31" y="22" width="10" height="19" rx="2" fill="#2a2a30" />
+          <rect x="32.5" y="26" width="7" height="11" rx="1" fill="#ffd23f" />
+          <rect x="7" y="30" width="22" height="9" rx="2" fill="#2a2a30" />
+          <rect x="11" y="31.5" width="14" height="6" rx="1" fill="#cdbdf7" />
+          <rect x="16" y="16" width="22" height="10" rx="2.5" fill="#ff3d6e" style={{ filter: 'drop-shadow(0 0 3px #ff3d6e)' }} />
+          <path d="M23.5 18.5c3.2 0 4.6 1.6 4 4-.6 2.4-2.4 3.2-4 3.4-1.6-.2-3.4-1-4-3.4-.6-2.4.8-4 4-4z" fill="#fff" />
+          <path d="M24.6 17.8l-2.4 3.6h1.6l-.8 2.8 2.8-3.8h-1.6z" fill="#ffd23f" />
+          <path d="M44 18v8" stroke="#5dff8a" strokeWidth="2.5" strokeLinecap="round" />
+        </svg>
+      );
+    case 'next-train':
+      return (
+        <svg viewBox="0 0 48 48" style={s} className={className}>
+          <path d="M2 14h44M2 24h44M2 34h44" stroke="#b9b2a5" strokeWidth="1.4" />
+          <rect x="5" y="9.5" width="22" height="9" rx="4.5" fill="#d9dcdc" stroke="#7b8585" strokeWidth="1" />
+          <rect x="7" y="9.5" width="18" height="2.4" rx="1.2" fill="#ed8b00" />
+          <rect x="18" y="19.5" width="25" height="9" rx="4.5" fill="#d9dcdc" stroke="#7b8585" strokeWidth="1" />
+          <rect x="20" y="19.5" width="21" height="2.4" rx="1.2" fill="#009cde" />
+          <rect x="8" y="29.5" width="18" height="9" rx="4.5" fill="#d9dcdc" stroke="#7b8585" strokeWidth="1" />
+          <rect x="10" y="29.5" width="14" height="2.4" rx="1.2" fill="#bf0d3e" />
+          <path d="M28 14l3-2.6v5.2z" fill="#2a2826" />
+          <path d="M15 24l-3-2.6v5.2z" fill="#2a2826" />
+          <circle cx="40" cy="40" r="3.4" fill="#919d9d" />
+          <circle cx="32" cy="40" r="3.4" fill="#ed8b00" />
+        </svg>
+      );
+    case 'butter-melt':
+      return (
+        <svg viewBox="0 0 48 48" style={s} className={className}>
+          <path d="M24 26l18 9-18 9-18-9z" fill="#c9955a" stroke="#8a5a31" strokeWidth="1" />
+          <path d="M6 35v3l18 9v-3z" fill="#a87443" />
+          <path d="M42 35v3l-18 9v-3z" fill="#8a5a31" />
+          <path d="M24 31l5 2.5-5 2.5-5-2.5z" fill="#2b2622" />
+          <path d="M24 6l9 4.5v16L24 31l-9-4.5v-16z" fill="#ffe08a" />
+          <path d="M24 6l9 4.5-9 4.5-9-4.5z" fill="#fff2bf" />
+          <path d="M24 15v16l9-4.5v-16z" fill="#f2c45a" />
+          <path d="M15 14.5l9 4.5M15 18.5l9 4.5M15 22.5l9 4.5" stroke="#d6a548" strokeWidth="0.8" />
+          <path d="M11 4c1.5 2-1.5 3 0 5M37 3c1.5 2-1.5 3 0 5" stroke="#c44b2b" strokeWidth="1.4" fill="none" strokeLinecap="round" opacity="0.7" />
+        </svg>
+      );
   }
 }

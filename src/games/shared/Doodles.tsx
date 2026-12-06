@@ -1,13 +1,14 @@
 /**
- * Eight cute built-in doodles, used as fallbacks for custom doodle art slots
+ * Twelve cute built-in doodles, used as fallbacks for custom doodle art slots
  * (Zen Tile Match tiles, Pocket Sudoku 6×6 stamps). Each has its own color and
  * silhouette so they stay distinguishable for color-blind players.
  */
-export const DOODLE_NAMES = ['strawberry', 'lightning bolt', 'cat', 'flower', 'star', 'heart', 'moon', 'teacup'];
-export const DOODLE_COLORS = ['#e8364f', '#f2b705', '#8a8f9c', '#e46fa8', '#f08c1a', '#d63c6b', '#4a6fd1', '#2f9c8f'];
+export const DOODLE_NAMES = ['strawberry', 'lightning bolt', 'cat', 'flower', 'star', 'heart', 'moon', 'teacup', 'leaf', 'rice ball', 'music note', 'mushroom'];
+export const DOODLE_COLORS = ['#e8364f', '#f2b705', '#8a8f9c', '#e46fa8', '#f08c1a', '#d63c6b', '#4a6fd1', '#2f9c8f', '#4f9d3a', '#3a3a3a', '#8b5cf6', '#a0612d'];
+const KINDS = DOODLE_NAMES.length;
 
 export function Doodle({ kind, className }: { kind: number; className?: string }) {
-  const k = ((kind % 8) + 8) % 8;
+  const k = ((kind % KINDS) + KINDS) % KINDS;
   return (
     <svg viewBox="0 0 40 40" className={className ?? 'h-full w-full'} aria-hidden="true">
       {k === 0 && (
@@ -66,6 +67,38 @@ export function Doodle({ kind, className }: { kind: number; className?: string }
           <path d="M28 20h2.5a3.5 3.5 0 0 1 0 7H27" fill="none" stroke="#1d6b61" strokeWidth="1.8" />
           <path d="M6 35h26" stroke="#1d6b61" strokeWidth="2" strokeLinecap="round" />
           <path d="M14 13c-2-3 2-4 0-7M20 13c-2-3 2-4 0-7" stroke="#8fb8b2" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+        </g>
+      )}
+      {k === 8 && (
+        <g>
+          <path d="M8 32C8 16 18 7 33 6c1 15-8 26-25 26z" fill="#6cc04a" stroke="#2f6b1f" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M9 31c6-7 12-13 20-20M16 24l-1-6M21 19l5 1" stroke="#2f6b1f" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+        </g>
+      )}
+      {k === 9 && (
+        <g>
+          <path d="M20 5c4 0 15 17 15 24 0 4-3 6-7 6H12c-4 0-7-2-7-6 0-7 11-24 15-24z" fill="#fbfbf7" stroke="#55534d" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="12.5" y="24" width="15" height="11" rx="1.5" fill="#26302a" />
+          <circle cx="17" cy="18" r="1.1" fill="#26302a" />
+          <circle cx="23" cy="18" r="1.1" fill="#26302a" />
+          <path d="M18.5 21c1 .8 2 .8 3 0" stroke="#26302a" strokeWidth="1.1" fill="none" strokeLinecap="round" />
+        </g>
+      )}
+      {k === 10 && (
+        <g>
+          <path d="M15 8l17-4v22" stroke="#5b2bbf" strokeWidth="3" fill="none" strokeLinejoin="round" />
+          <path d="M15 8v23" stroke="#5b2bbf" strokeWidth="3" />
+          <ellipse cx="11.5" cy="31" rx="5.5" ry="4.3" fill="#9a6cf7" stroke="#5b2bbf" strokeWidth="1.6" />
+          <ellipse cx="28.5" cy="26" rx="5.5" ry="4.3" fill="#9a6cf7" stroke="#5b2bbf" strokeWidth="1.6" />
+        </g>
+      )}
+      {k === 11 && (
+        <g>
+          <path d="M16 22h8v10a4 4 0 0 1-8 0z" fill="#f4e6cf" stroke="#7a5230" strokeWidth="1.6" />
+          <path d="M5 23c0-9 7-15 15-15s15 6 15 15z" fill="#c4743a" stroke="#6b3a16" strokeWidth="1.8" strokeLinejoin="round" />
+          <circle cx="13" cy="17" r="2.2" fill="#f7e9cf" />
+          <circle cx="22" cy="13" r="2.6" fill="#f7e9cf" />
+          <circle cx="28" cy="19" r="1.9" fill="#f7e9cf" />
         </g>
       )}
     </svg>

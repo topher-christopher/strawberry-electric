@@ -94,15 +94,22 @@ const statusId = (id: ItemId): DecorId => (id === 'topper-cans' ? 'alani-pink-sl
 
 const posterName = (id: ItemId) => POSTERS.find((p) => p.id === id)?.name ?? '';
 
+/** Ask the panel to open on one item (from an unlock banner). `n` changes on every request. */
+export interface DecorReveal {
+  id: string;
+  n: number;
+}
+
 interface Props {
   progress: ProgressSummary;
   slot: DecorSlot;
   onSlot: (slot: DecorSlot) => void;
   onPreview: (preview: DecorPreview | null) => void;
+  reveal?: DecorReveal | null;
   wide?: boolean;
 }
 
-export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
+export function DecorPanel({ progress, slot, onSlot, onPreview, reveal, wide }: Props) {
   const decor = useArcadeStore((s) => s.decor);
   const viewed = useArcadeStore((s) => s.viewedDecor);
   const setDecor = useArcadeStore((s) => s.setDecor);
@@ -126,6 +133,29 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slot]);
   useEffect(() => () => onPreview(null), [onPreview]);
+
+  // An unlock banner was tapped: open that item's details and scroll its card into view.
+  // (Runs after the slot effect above, so the spot change doesn't wipe it.)
+  const [glow, setGlow] = useState<string | null>(null);
+  useEffect(() => {
+    if (!reveal) return;
+    const target = (ALANI_FLAVORS.some((f) => f.id === reveal.id) ? 'topper-cans' : reveal.id) as ItemId;
+    const item = itemsFor(slot).find((i) => i.ids.includes(target));
+    if (!item) return;
+    setFocus({ key: item.key, id: target });
+    if (isOwned(target, progress)) markViewed(statusId(target));
+    setGlow(item.key);
+    const raf = requestAnimationFrame(() => {
+      gridRef.current?.querySelector(`[data-decor-item="${item.key}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+    const t = window.setTimeout(() => setGlow(null), 2400);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+    };
+    // Only a new reveal request should run this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal]);
 
   const open = (s: DecorSlot) => isSlotOpen(s, progress);
   const slotOpen = open(slot);
@@ -314,6 +344,8 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
             {sorted.map((item) => (
               <DecorCard
                 key={item.key}
+                itemKey={item.key}
+                glow={glow === item.key}
                 name={item.name}
                 status={tileStatus(item)}
                 thumb={thumb(lead(item))}

@@ -28,9 +28,9 @@ export const GAME_MODES: Record<GameId, GameModeDef[]> = {
     { key: 'hard', label: '6 drinks', target: 1100 },
   ],
   'zen-tile-match': [
-    { key: 'easy', label: '36 tiles', target: 2200 },
-    { key: 'medium', label: '60 tiles', target: 3500 },
-    { key: 'hard', label: '84 tiles', target: 7000 },
+    { key: 'easy', label: '60 tiles', target: 3400 },
+    { key: 'medium', label: '90 tiles', target: 5200 },
+    { key: 'hard', label: '120 tiles', target: 8000 },
   ],
   tripeaks: [{ key: 'classic', label: 'Classic', target: 6000 }],
   'arrow-tap-away': [
@@ -60,6 +60,22 @@ export const GAME_MODES: Record<GameId, GameModeDef[]> = {
     { key: '9x9-medium', label: '9×9 Medium', target: 2100 },
     { key: '9x9-hard', label: '9×9 Hard', target: 3100 },
   ],
+  'tape-jam': [
+    { key: 'easy', label: 'Easy', target: 1300 },
+    { key: 'medium', label: 'Medium', target: 1800 },
+    { key: 'hard', label: 'Hard', target: 2400 },
+  ],
+  'next-train': [
+    { key: 'rush-easy', label: 'Rush Easy', target: 1100 },
+    { key: 'rush-medium', label: 'Rush Medium', target: 1600 },
+    { key: 'rush-hard', label: 'Rush Hard', target: 2200 },
+    { key: 'flow', label: 'Flow', target: 3000 },
+  ],
+  'butter-melt': [
+    { key: 'easy', label: 'Easy', target: 1200 },
+    { key: 'medium', label: 'Medium', target: 1700 },
+    { key: 'hard', label: 'Hard', target: 2300 },
+  ],
 };
 
 /** Which mode a run belongs to, from the options it was dealt with. */
@@ -70,6 +86,11 @@ export function modeKeyFor(id: GameId, options: Record<string, string>): string 
     case 'drink-sort':
     case 'zen-tile-match':
       return options.difficulty ?? 'easy';
+    case 'tape-jam':
+    case 'butter-melt':
+      return options.difficulty ?? 'medium';
+    case 'next-train':
+      return options.mode === 'flow' ? 'flow' : `rush-${options.difficulty ?? 'medium'}`;
     case 'arrow-tap-away':
       return options.size ?? 'medium';
     case 'bento-blocks':

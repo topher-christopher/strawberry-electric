@@ -15,6 +15,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useArcadeStore, favoriteGame } from '@/store/useArcadeStore';
 import { formatMetric, formatNumber, cx } from '@/utils/format';
 import { dayKey } from '@/utils/seededRandom';
+import { isDailyTape } from '@/utils/daily';
 import type { LightingMode } from '@/store/useArcadeStore';
 
 interface CrtTvProps {
@@ -180,7 +181,11 @@ function PreviewScreen({ id, hasSave, scale, onPlay, onDaily }: { id: GameId; ha
           </div>
         </div>
         <div className="flex items-center justify-between gap-2" style={{ marginTop: 2 * scale }}>
-          {dailyDone ? (
+          {!isDailyTape(id) ? (
+            <span className="rounded bg-black/45 font-crt uppercase leading-tight text-white/55" style={{ ...fs(12), padding: `${2 * scale}px ${5 * scale}px` }}>
+              Off today&apos;s daily
+            </span>
+          ) : dailyDone ? (
             <span className="rounded bg-[#ffd166] font-crt leading-tight text-black" style={{ ...fs(12), padding: `${2 * scale}px ${5 * scale}px` }}>
               DAILY ✓
             </span>

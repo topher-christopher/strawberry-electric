@@ -1,4 +1,8 @@
-/** Every mini-game id. The order here is the default VHS shelf order (channels 03 → 11). */
+/**
+ * Every mini-game id, in channel order (03 → 14). The VHS shelf shows the nine
+ * most-played tapes up front (see `shelfPages()` in `config/shelf.ts`); the rest
+ * sit on the second shelf.
+ */
 export const GAME_IDS = [
   'spider-solitaire',
   'drink-sort',
@@ -9,6 +13,9 @@ export const GAME_IDS = [
   'pop-them',
   'ten-crush',
   'sudoku',
+  'tape-jam',
+  'next-train',
+  'butter-melt',
 ] as const;
 
 export type GameId = (typeof GAME_IDS)[number];

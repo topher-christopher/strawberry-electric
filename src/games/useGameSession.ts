@@ -12,10 +12,11 @@ import { modeKeyFor } from '@/config/gameModes';
 import { arcade, type MetricReport, type RunOutcome } from '@/store/useArcadeStore';
 import { clearSave, latestSave, readSave, slotKey, writeSave, type SaveFile } from '@/store/saves';
 import { dailySeedCode, randomSeedCode, rngFromCode } from '@/utils/seededRandom';
-import { dailyModeFor } from '@/utils/daily';
+import { dailyModeFor, isDailyTape } from '@/utils/daily';
+import { circuitFromSeed } from '@/config/circuits';
 import { formatShareCode } from '@/utils/shareCode';
 import { feedback } from '@/utils/feedback';
-import { useGameLaunch, type LaunchIntent } from './launch';
+import { useGameLaunch, type CircuitRef, type LaunchIntent } from './launch';
 import { decodeOptions, encodeOptions } from './shareCode';
 import { hintBonus, type HintBonus } from './hints';
 import { undoAdjust, type UndoAdjust } from './undos';
@@ -37,6 +38,10 @@ export interface RunResult {
   outcome: RunOutcome;
   seedCode: string;
   daily: boolean;
+  /** The Triple Feature tape this run was (null for an ordinary game). */
+  circuit: CircuitRef | null;
+  /** What the Triple Feature kept for this tape: the first finish counts. */
+  circuitScore: { counted: boolean; score: number } | null;
 }
 
 interface Snapshot<S> {
@@ -49,6 +54,7 @@ interface SessionData<S, O extends GameOptions> {
   options: O;
   seedCode: string;
   daily: boolean;
+  circuit: CircuitRef | null;
   state: S;
   history: Snapshot<S>[];
   moves: number;
@@ -86,6 +92,8 @@ export interface GameSession<S, O extends GameOptions> {
   /** Shareable channel-prefixed code for this exact board, e.g. `03-WMT7` or `11-K9P2-9M`. */
   shareCode: string;
   daily: boolean;
+  /** The Triple Feature tape being played, if any. */
+  circuit: CircuitRef | null;
   moves: number;
   /** Hints used this run. */
   hints: number;
@@ -96,7 +104,13 @@ export interface GameSession<S, O extends GameOptions> {
   result: RunResult | null;
   /** Increments on every new deal / resume — key local UI state on it. */
   dealKey: number;
-  apply: (next: S, opts?: { countMove?: boolean }) => void;
+  /**
+   * Commit a move. `snapshot: false` skips the Undo history (real-time games
+   * like Next Train's Flow tick through here many times a second).
+   */
+  apply: (next: S, opts?: { countMove?: boolean; snapshot?: boolean }) => void;
+  /** End the run now and score what's on the board (Triple Feature "end this tape", Flow "clock out"). */
+  forfeit: (cleared?: boolean) => void;
   /** Call whenever the Hint button actually reveals something (before any `apply`). */
   noteHint: () => void;
   undo: () => void;
@@ -188,13 +202,14 @@ function saltFor(engine: { id: string; optionDefs?: { key: string; cosmetic?: bo
   return `${engine.id}|${opts}`;
 }
 
-function deal<S, O extends GameOptions>(engine: GameEngine<S, O>, options: O, seedCode: string, daily: boolean, dealKey: number): SessionData<S, O> {
+function deal<S, O extends GameOptions>(engine: GameEngine<S, O>, options: O, seedCode: string, daily: boolean, dealKey: number, circuit: CircuitRef | null = null): SessionData<S, O> {
   const rng = rngFromCode(seedCode, saltFor(engine, options));
   return {
     slot: slotFor(engine, options),
     options,
     seedCode,
     daily,
+    circuit,
     state: engine.create(rng, options),
     history: [],
     moves: 0,
@@ -215,6 +230,7 @@ function fromSave<S, O extends GameOptions>(engine: GameEngine<S, O>, save: Save
       options,
       seedCode: save.seedCode,
       daily: save.daily,
+      circuit: save.circuit && typeof save.circuit.seed === 'string' ? save.circuit : null,
       state: save.state as S,
       history: (save.history ?? []) as Snapshot<S>[],
       moves: save.moves,
@@ -236,7 +252,21 @@ function initialSession<S, O extends GameOptions>(engine: GameEngine<S, O>, inte
     if (resumed) return resumed;
     return { data: deal(engine, options, randomSeedCode(), false, 0), seconds: 0 };
   }
-  if (intent.daily) {
+  if (intent.circuit) {
+    const leg = circuitFromSeed(intent.circuit.seed).legs[intent.circuit.leg];
+    if (leg?.id === engine.id) {
+      const ref = intent.circuit;
+      const options = resolveOptions(engine, leg.mode.options);
+      const existing = readSave(slotFor(engine, options));
+      if (existing?.circuit?.seed === ref.seed && existing.circuit.leg === ref.leg) {
+        const resumed = fromSave(engine, existing, 0);
+        if (resumed) return resumed;
+      }
+      return { data: deal(engine, options, leg.seed, false, 0, ref), seconds: 0 };
+    }
+  }
+  // A tape that isn't on today's Daily lineup just deals an ordinary new game.
+  if (intent.daily && isDailyTape(engine.id)) {
     const options = dailyOptions(engine);
     const today = dailySeedCode();
     const existing = readSave(slotFor(engine, options));
@@ -286,6 +316,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
       counted: d.counted,
       updatedAt: Date.now(),
       shareCode: shareCodeFor(engine, d.options, d.seedCode),
+      circuit: d.circuit ?? undefined,
     });
   }, [engine, timer]);
 
@@ -360,23 +391,43 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
         undos: d.undos,
         flags: final.flags,
       });
+      const circuitScore = d.circuit ? arcade().recordCircuitLeg(d.circuit.seed, d.circuit.leg, { score, cleared, hints: d.hints, undos: d.undos, seconds }) : null;
       clearSave(d.slot);
       feedback(outcome.isNewHighScore ? 'highscore' : cleared ? 'win' : 'clear');
       return {
         ...d,
-        result: { cleared, score, baseScore, hints: d.hints, hintBonus: bonus, undos: d.undos, undoAdjust: undoAdj, moves: d.moves, seconds, metrics: final.metrics, outcome, seedCode: d.seedCode, daily: d.daily },
+        result: {
+          cleared,
+          score,
+          baseScore,
+          hints: d.hints,
+          hintBonus: bonus,
+          undos: d.undos,
+          undoAdjust: undoAdj,
+          moves: d.moves,
+          seconds,
+          metrics: final.metrics,
+          outcome,
+          seedCode: d.seedCode,
+          daily: d.daily,
+          circuit: d.circuit,
+          circuitScore,
+        },
       };
     },
     [engine, timer, flushActivity],
   );
 
   const apply = useCallback(
-    (nextState: S, opts?: { countMove?: boolean }) => {
+    (nextState: S, opts?: { countMove?: boolean; snapshot?: boolean }) => {
       const d = dataRef.current;
       if (!d || d.result) return;
       const countMove = opts?.countMove ?? true;
-      const history = d.history.length >= HISTORY_CAP ? d.history.slice(1) : d.history.slice();
-      history.push({ state: d.state, moves: d.moves });
+      let history = d.history;
+      if (opts?.snapshot !== false) {
+        history = d.history.length >= HISTORY_CAP ? d.history.slice(1) : d.history.slice();
+        history.push({ state: d.state, moves: d.moves });
+      }
       let counted = d.counted;
       if (!counted) {
         counted = true;
@@ -403,6 +454,15 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
     commit({ ...d, hints: d.hints + 1 });
   }, [commit, timer]);
 
+  const forfeit = useCallback(
+    (cleared = false) => {
+      const d = dataRef.current;
+      if (!d || d.result || !d.counted) return;
+      commit(endRun(d, cleared));
+    },
+    [commit, endRun],
+  );
+
   const undo = useCallback(() => {
     const d = dataRef.current;
     if (!d || d.result || d.history.length === 0) return;
@@ -417,7 +477,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
       const d = dataRef.current;
       if (!d) return;
       flushActivity();
-      const isDaily = !params.restart && Boolean(params.daily);
+      const isDaily = !params.restart && Boolean(params.daily) && isDailyTape(engine.id);
       const options = isDaily
         ? dailyOptions(engine)
         : params.shareOpts !== undefined
@@ -438,12 +498,13 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
       }
       const seedCode = params.restart ? d.seedCode : isDaily ? dailySeedCode() : params.seedCode ?? randomSeedCode();
       const daily = params.restart ? d.daily : isDaily;
-      const next = deal(engine, options, seedCode, daily, d.dealKey + 1);
+      // Restarting a Triple Feature tape keeps it in the Triple Feature; any other new deal is an ordinary game.
+      const next = deal(engine, options, seedCode, daily, d.dealKey + 1, params.restart ? d.circuit : null);
       clearSave(next.slot);
       timer.reset(0, false);
       commit(next);
       // The Daily Tape's mode is the day's pick, not a preference — keep the player's own options.
-      if (!daily) arcade().setLastOptions(engine.id, options);
+      if (!daily && !next.circuit) arcade().setLastOptions(engine.id, options);
       feedback('deal');
     },
     [engine, timer, commit, persistNow, flushActivity],
@@ -461,6 +522,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
     seedCode: d.seedCode,
     shareCode: shareCodeFor(engine, d.options, d.seedCode),
     daily: d.daily,
+    circuit: d.circuit,
     moves: d.moves,
     hints: d.hints,
     undos: d.undos,
@@ -469,6 +531,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
     result: d.result,
     dealKey: d.dealKey,
     apply,
+    forfeit,
     noteHint,
     undo,
     newGame,

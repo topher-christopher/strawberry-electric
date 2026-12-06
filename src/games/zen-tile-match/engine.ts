@@ -33,33 +33,55 @@ export interface ZenState {
 export type ZenOptions = { difficulty: 'easy' | 'medium' | 'hard' };
 
 export const TRAY_SIZE = 7;
-export const TILE_TYPES = 8;
+/** Most tile faces any board uses (Tall Stack). */
+export const TILE_TYPES = 12;
 
 type Layer = { cols: number; rows: number; dx: number; dy: number };
 
 /** Board footprint: 14 × 14 half-units. */
 export const BOARD_HALF_UNITS = { w: 14, h: 14 };
 
+/*
+ * v1.6: longer, trickier boards. Each difficulty is one size up from v1.5
+ * (60 / 90 / 120 tiles), uses more tile faces, and the deal spreads every
+ * triple out so the three matching tiles are rarely uncovered together.
+ */
 const LAYOUTS: Record<ZenOptions['difficulty'], Layer[]> = {
-  // 20 + 12 + 4 = 36
-  easy: [
-    { cols: 5, rows: 4, dx: 0, dy: 0 },
-    { cols: 4, rows: 3, dx: 1, dy: 1 },
-    { cols: 2, rows: 2, dx: 3, dy: 2 },
-  ],
   // 30 + 20 + 9 + 1 = 60
-  medium: [
+  easy: [
     { cols: 6, rows: 5, dx: 0, dy: 0 },
     { cols: 5, rows: 4, dx: 1, dy: 1 },
     { cols: 3, rows: 3, dx: 3, dy: 2 },
     { cols: 1, rows: 1, dx: 5, dy: 4 },
   ],
-  // 42 + 30 + 12 = 84
-  hard: [
+  // 42 + 30 + 12 + 6 = 90
+  medium: [
     { cols: 7, rows: 6, dx: 0, dy: 0 },
     { cols: 6, rows: 5, dx: 1, dy: 1 },
     { cols: 4, rows: 3, dx: 3, dy: 3 },
+    { cols: 3, rows: 2, dx: 4, dy: 4 },
   ],
+  // 49 + 36 + 25 + 9 + 1 = 120
+  hard: [
+    { cols: 7, rows: 7, dx: 0, dy: 0 },
+    { cols: 6, rows: 6, dx: 1, dy: 1 },
+    { cols: 5, rows: 5, dx: 2, dy: 2 },
+    { cols: 3, rows: 3, dx: 4, dy: 4 },
+    { cols: 1, rows: 1, dx: 6, dy: 6 },
+  ],
+};
+
+/**
+ * How each deal is mixed. `faces`: tile types in play. `open`: the most
+ * triples the solution keeps half-collected at once (3 = up to six tiles
+ * waiting on the tray, the most a 7-slot tray can hold safely). `spread`:
+ * chance of starting another triple instead of finishing one, so matching
+ * tiles end up far apart in the stack.
+ */
+const MIX: Record<ZenOptions['difficulty'], { faces: number; open: number; spread: number }> = {
+  easy: { faces: 9, open: 2, spread: 0.55 },
+  medium: { faces: 10, open: 3, spread: 0.6 },
+  hard: { faces: 12, open: 3, spread: 0.75 },
 };
 
 function layoutPositions(difficulty: ZenOptions['difficulty']): Omit<ZenTile, 'id' | 'type'>[] {
@@ -92,25 +114,46 @@ export function isFree(tiles: Pick<ZenTile, 'x' | 'y' | 'z' | 'id'>[], t: Pick<Z
   return !tiles.some((o) => o.id !== t.id && o.z > t.z && overlaps(o, t));
 }
 
-function assignTypes(rng: Rng, positions: Omit<ZenTile, 'id' | 'type'>[]): ZenTile[] {
+/**
+ * Solvable by construction: pick a removal order (always an uncovered tile),
+ * then hand out faces along that order while at most `open` triples are
+ * half-collected. Following the order never puts more than 2 × open (≤ 6)
+ * tiles on the tray, so the 7-slot tray can always finish the board.
+ */
+function assignTypes(rng: Rng, positions: Omit<ZenTile, 'id' | 'type'>[], difficulty: ZenOptions['difficulty']): ZenTile[] {
+  const { faces, open: maxOpen, spread } = MIX[difficulty];
   const tiles = positions.map((p, id) => ({ ...p, id, type: -1 }));
-  const triples = tiles.length / 3;
-  const typeSeq = rng.shuffle(Array.from({ length: triples }, (_, i) => i % TILE_TYPES));
+  // 1. Removal order.
+  const order: ZenTile[] = [];
   let remaining = tiles.slice();
-  let seq = 0;
-  let current: ZenTile[] = [];
   while (remaining.length) {
     const free = remaining.filter((t) => isFree(remaining, t));
-    const need = 3 - current.length;
-    const picks = rng.shuffle(free).slice(0, need);
-    current.push(...picks);
-    const pickedIds = new Set(picks.map((p) => p.id));
-    remaining = remaining.filter((t) => !pickedIds.has(t.id));
-    if (current.length === 3) {
-      const type = typeSeq[seq++];
-      current.forEach((t) => (t.type = type));
-      current = [];
+    const pick = rng.pick(free);
+    order.push(pick);
+    remaining = remaining.filter((t) => t.id !== pick.id);
+  }
+  // 2. Faces, dealt evenly from a shuffled bag.
+  const triples = tiles.length / 3;
+  const bag = rng.shuffle(Array.from({ length: triples }, (_, i) => i % faces));
+  const open: { type: number; count: number }[] = [];
+  for (let i = 0; i < order.length; i++) {
+    const left = order.length - i;
+    const owed = open.reduce((sum, g) => sum + (3 - g.count), 0);
+    const mustClose = left <= owed;
+    const canOpen = open.length < maxOpen && !mustClose && bag.length > 0;
+    let group: { type: number; count: number };
+    if (open.length === 0 || (canOpen && rng.bool(spread))) {
+      // Prefer a face that isn't already waiting, so open triples stay distinct.
+      const idx = bag.findIndex((t) => !open.some((g) => g.type === t));
+      const [type] = bag.splice(idx >= 0 ? idx : 0, 1);
+      group = { type, count: 0 };
+      open.push(group);
+    } else {
+      group = rng.pick(open);
     }
+    order[i].type = group.type;
+    group.count++;
+    if (group.count === 3) open.splice(open.indexOf(group), 1);
   }
   return tiles;
 }
@@ -177,27 +220,27 @@ export function hintTile(state: ZenState): number | null {
   return triple?.[0]?.id ?? null;
 }
 
-const PAR = { easy: 180, medium: 320, hard: 480 } as const;
-const BONUS = { easy: 200, medium: 400, hard: 600 } as const;
+const PAR = { easy: 300, medium: 480, hard: 720 } as const;
+const BONUS = { easy: 400, medium: 650, hard: 900 } as const;
 const LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
 
 export const zenEngine: GameEngine<ZenState, ZenOptions> = {
   id: 'zen-tile-match',
-  saveVersion: 1,
+  saveVersion: 2,
   defaultOptions: { difficulty: 'easy' },
   optionDefs: [
     {
       key: 'difficulty',
       label: 'Tray',
       choices: [
-        { value: 'easy', label: '36 tiles' },
-        { value: 'medium', label: '60 tiles' },
-        { value: 'hard', label: '84 tiles' },
+        { value: 'easy', label: '60 tiles' },
+        { value: 'medium', label: '90 tiles' },
+        { value: 'hard', label: '120 tiles' },
       ],
     },
   ],
   create(rng, { difficulty }) {
-    const tiles = assignTypes(rng, layoutPositions(difficulty));
+    const tiles = assignTypes(rng, layoutPositions(difficulty), difficulty);
     return { tiles, tray: [], difficulty, total: tiles.length, score: 0, combo: 0, tapsSincePop: 99 };
   },
   status: (s) => (s.tiles.length === 0 && s.tray.length === 0 ? 'won' : 'playing'),

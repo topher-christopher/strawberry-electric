@@ -4,7 +4,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useArcadeStore } from '@/store/useArcadeStore';
 import { dayKey } from '@/utils/seededRandom';
 import { feedback } from '@/utils/feedback';
-import { GAME_IDS } from '@/config/gameIds';
+import { DAILY_TAPES, dailyLineup } from '@/utils/daily';
 import { cx } from '@/utils/format';
 import type { ProgressSummary } from '@/config/progress';
 import { TrophyNudge } from './TrophyNudge';
@@ -33,7 +33,7 @@ export function RoomTopBar({ trophies, onPaper, wide, nav, unreadMail, progress,
   const lighting = useArcadeStore((s) => s.settings.lighting);
   const muted = useArcadeStore((s) => s.settings.muted);
   const streak = useArcadeStore((s) => s.days.streak);
-  const dailyPlayed = useArcadeStore((s) => Object.keys(s.dailyScores[dayKey()] ?? {}).length);
+  const dailyPlayed = useArcadeStore((s) => dailyLineup(dayKey()).filter((id) => s.dailyScores[dayKey()]?.[id]).length);
   const setSetting = useArcadeStore((s) => s.setSetting);
   const night = lighting === 'late-night';
   const [note, setNote] = useState(false);
@@ -102,7 +102,7 @@ export function RoomTopBar({ trophies, onPaper, wide, nav, unreadMail, progress,
         <DailyPill
           onPaper={onPaper}
           streak={streak}
-          remaining={GAME_IDS.length - dailyPlayed}
+          remaining={DAILY_TAPES - dailyPlayed}
           onClick={() => {
             feedback('tap');
             onDaily();

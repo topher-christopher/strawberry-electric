@@ -6,7 +6,7 @@
  */
 import { useMemo, useSyncExternalStore } from 'react';
 import { isGameId, type GameId } from '@/config/gameIds';
-import type { LaunchIntent } from '@/games/launch';
+import type { ExitOptions, LaunchIntent } from '@/games/launch';
 import { arcade } from '@/store/useArcadeStore';
 
 export type Route = { name: 'room' } | { name: 'play'; gameId: GameId; intent: LaunchIntent };
@@ -31,7 +31,7 @@ export function parseRoute(hash: string): Route {
   if (!match || !isGameId(match[1])) return { name: 'room' };
   const gameId = match[1];
   const params = new URLSearchParams(match[2] ?? '');
-  const isNew = params.get('new') === '1' || params.has('seed') || params.get('daily') === '1';
+  const isNew = params.get('new') === '1' || params.has('seed') || params.get('daily') === '1' || params.has('circuit');
   if (!isNew) return { name: 'play', gameId, intent: { kind: 'resume' } };
   const options: Record<string, string> = {};
   params.forEach((value, key) => {
@@ -46,8 +46,15 @@ export function parseRoute(hash: string): Route {
       daily: params.get('daily') === '1',
       options,
       shareOpts: params.has('share') ? params.get('share') ?? '' : undefined,
+      circuit: parseCircuitParam(params.get('circuit')),
     },
   };
+}
+
+/** `K9P2.1` → the Triple Feature `K9P2`, second tape. */
+function parseCircuitParam(raw: string | null): { seed: string; leg: number } | undefined {
+  const m = raw?.match(/^([A-Z0-9]{4})\.([0-2])$/);
+  return m ? { seed: m[1], leg: Number(m[2]) } : undefined;
 }
 
 export function useRoute(): Route {
@@ -65,6 +72,7 @@ function intentQuery(intent: LaunchIntent): string {
   if (intent.seedCode) params.set('seed', intent.seedCode);
   if (intent.daily) params.set('daily', '1');
   if (intent.shareOpts !== undefined) params.set('share', intent.shareOpts);
+  if (intent.circuit) params.set('circuit', `${intent.circuit.seed}.${intent.circuit.leg}`);
   Object.entries(intent.options ?? {}).forEach(([k, v]) => params.set(`opt.${k}`, v));
   return `?${params.toString()}`;
 }
@@ -82,24 +90,23 @@ export function launchGame(gameId: GameId, intent: LaunchIntent = { kind: 'resum
   emit();
 }
 
+export type RoomSheet = 'daily' | 'circuit';
+
 /** A sheet the next living-room mount should open straight away (set by `exitToRoom`). */
-let pendingRoomSheet: 'daily' | null = null;
+let pendingRoomSheet: RoomSheet | null = null;
 
 /**
  * What the room should open on mount. Not cleared on read (React StrictMode runs
  * initializers twice); `launchGame` and the next `exitToRoom` reset it.
  */
-export function takePendingRoomSheet(): 'daily' | null {
+export function takePendingRoomSheet(): RoomSheet | null {
   return pendingRoomSheet;
 }
 
-export interface ExitOptions {
-  /** Land on the room with the Daily Tape list already open. */
-  openDaily?: boolean;
-}
+export type { ExitOptions };
 
 export function exitToRoom(opts?: ExitOptions): void {
-  pendingRoomSheet = opts?.openDaily === true ? 'daily' : null;
+  pendingRoomSheet = opts?.openDaily === true ? 'daily' : opts?.openCircuit === true ? 'circuit' : null;
   const state = window.history.state as { se?: string } | null;
   if (state?.se === 'game') {
     window.history.back();

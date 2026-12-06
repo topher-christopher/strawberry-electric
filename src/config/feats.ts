@@ -13,7 +13,7 @@ export interface RunFacts {
   hints: number;
   /** The run's personal-best metrics, by key. */
   metrics: Record<string, number>;
-  /** Extra facts from the game's engine (`no-bump`, `clean`). */
+  /** Extra facts from the game's engine (`no-bump`, `clean`, `par`). */
   flags: string[];
 }
 
@@ -22,8 +22,10 @@ export const CHAIN_STREAK = 8;
 export const BIG_POP = 15;
 export const BENTO_CLEARS = 25;
 export const BENTO_COMBO = 4;
+/** Trains delivered in one Next Train Flow shift that make it a "big shift". */
+export const BIG_SHIFT = 60;
 
-export type FeatId = 'noUndoWin' | 'quickWin' | 'chain' | 'bigPop' | 'bentoClears' | 'bentoCombo' | 'noBump' | 'cleanSolve' | 'pureWin';
+export type FeatId = 'noUndoWin' | 'quickWin' | 'chain' | 'bigPop' | 'bentoClears' | 'bentoCombo' | 'noBump' | 'cleanSolve' | 'pureWin' | 'parSolve' | 'bigShift';
 
 export function featsFor(id: GameId, r: RunFacts): FeatId[] {
   const metric = (key: string) => r.metrics[key] ?? 0;
@@ -37,6 +39,9 @@ export function featsFor(id: GameId, r: RunFacts): FeatId[] {
     ['bentoCombo', id === 'bento-blocks' && metric('best-combo') >= BENTO_COMBO],
     ['noBump', id === 'arrow-tap-away' && r.cleared && r.flags.includes('no-bump')],
     ['cleanSolve', id === 'sudoku' && r.cleared && r.flags.includes('clean')],
+    // Tape Jam / Butter Melt: solved in the fewest possible moves.
+    ['parSolve', (id === 'tape-jam' || id === 'butter-melt') && r.cleared && r.flags.includes('par')],
+    ['bigShift', id === 'next-train' && metric('most-trains') >= BIG_SHIFT],
   ];
   return checks.filter(([, hit]) => hit).map(([feat]) => feat);
 }

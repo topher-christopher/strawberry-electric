@@ -9,6 +9,10 @@ interface ToastItem {
   tone: 'info' | 'success' | 'warn';
   /** Stays until she taps it, swipes it away or hits ✕ (used for unlocks). */
   sticky: boolean;
+  /** What tapping the banner itself does (e.g. open that unlock in Decorate). Swipe / ✕ only dismiss. */
+  onTap?: () => void;
+  /** Short call to action shown on banners with `onTap`, e.g. "See it". */
+  tapLabel?: string;
 }
 
 interface ToastState {
@@ -35,8 +39,13 @@ const useToastStore = create<ToastState>((set) => ({
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })),
 }));
 
-export function toast(message: string, opts: { icon?: IconName; tone?: ToastItem['tone']; sticky?: boolean } = {}) {
-  useToastStore.getState().push({ message, icon: opts.icon, tone: opts.tone ?? 'info', sticky: opts.sticky ?? false });
+export function toast(message: string, opts: { icon?: IconName; tone?: ToastItem['tone']; sticky?: boolean; onTap?: () => void; tapLabel?: string } = {}) {
+  useToastStore.getState().push({ message, icon: opts.icon, tone: opts.tone ?? 'info', sticky: opts.sticky ?? false, onTap: opts.onTap, tapLabel: opts.tapLabel });
+}
+
+/** Put away every unlock banner (e.g. once she's jumped into Decorate from one). */
+export function dismissStickyToasts(): void {
+  useToastStore.setState((s) => ({ toasts: s.toasts.filter((t) => !t.sticky) }));
 }
 
 /** True while an unlock banner is waiting to be dismissed. */
@@ -68,7 +77,7 @@ function ToastRow({ item }: { item: ToastItem }) {
     );
   }
 
-  // Unlock banner: stays put until dismissed — tap it, flick it sideways, or use the ✕.
+  // Unlock banner: stays put until dismissed. Tap it to jump to the item (or just dismiss), flick it sideways, or use the ✕.
   return (
     <div
       role="alert"
@@ -90,7 +99,10 @@ function ToastRow({ item }: { item: ToastItem }) {
         if (Math.abs(dx) > SWIPE_AWAY) dismiss(item.id);
         else {
           setDx(0);
-          if (!moved) dismiss(item.id);
+          if (!moved) {
+            dismiss(item.id);
+            item.onTap?.();
+          }
         }
       }}
       onPointerCancel={() => {
@@ -100,6 +112,11 @@ function ToastRow({ item }: { item: ToastItem }) {
     >
       {item.icon && <Icon name={item.icon} size={18} />}
       <span className="min-w-0 flex-1 text-left leading-snug">{item.message}</span>
+      {item.onTap && (
+        <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-white/25 px-2 py-1 text-[11px] font-black uppercase tracking-wide" aria-hidden="true">
+          {item.tapLabel ?? 'See it'} <Icon name="back" size={12} strokeWidth={3} className="rotate-180" />
+        </span>
+      )}
       <button
         type="button"
         aria-label="Dismiss"

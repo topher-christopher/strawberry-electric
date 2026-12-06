@@ -672,6 +672,33 @@
   100% { transform: translateY(0); opacity: 1; }
 }
 
+/* Butter Melt: the stick hops from where it was, wobbles when blocked, sinks into the skillet */
+@keyframes butter-hop {
+  0% { transform: translate(var(--fx), var(--fy)); }
+  55% { transform: translate(calc(var(--fx) * 0.25), calc(var(--fy) * 0.25 - 0.18px)); }
+  100% { transform: translate(0, 0); }
+}
+@keyframes butter-wobble {
+  0%, 100% { transform: translate(0, 0); }
+  30% { transform: translate(var(--wx), var(--wy)); }
+  60% { transform: translate(calc(var(--wx) * -0.5), calc(var(--wy) * -0.5)); }
+}
+@keyframes butter-sink {
+  0% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(2.4px); opacity: 0; }
+}
+@keyframes butter-sizzle {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  30% { opacity: 0.9; }
+  100% { transform: translateY(-1.6px) scale(1.2); opacity: 0; }
+}
+
+/* Tape Jam / Next Train: shared soft glow pulse */
+@keyframes glow-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
 /* ================================================================== */
 /* Reduced motion                                                      */
 /* ================================================================== */

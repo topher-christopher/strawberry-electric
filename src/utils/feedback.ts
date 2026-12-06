@@ -5,7 +5,7 @@
  */
 import { arcade } from '@/store/useArcadeStore';
 
-export type Cue = 'tap' | 'select' | 'move' | 'invalid' | 'pop' | 'clear' | 'deal' | 'win' | 'highscore' | 'unlock';
+export type Cue = 'tap' | 'select' | 'move' | 'invalid' | 'pop' | 'clear' | 'deal' | 'win' | 'highscore' | 'unlock' | 'chime';
 
 const HAPTICS: Record<Cue, number | number[]> = {
   tap: 6,
@@ -18,6 +18,7 @@ const HAPTICS: Record<Cue, number | number[]> = {
   win: [30, 60, 30, 60, 60],
   highscore: [40, 50, 40, 50, 90],
   unlock: [20, 40, 40],
+  chime: 8,
 };
 
 type Note = { f: number; d: number; t?: number; type?: OscillatorType; g?: number; slide?: number };
@@ -33,6 +34,8 @@ const SOUNDS: Record<Cue, Note[]> = {
   win: [{ f: 523, d: 0.12 }, { f: 659, d: 0.12, t: 0.12 }, { f: 784, d: 0.12, t: 0.24 }, { f: 1046, d: 0.3, t: 0.36 }],
   highscore: [{ f: 659, d: 0.1 }, { f: 784, d: 0.1, t: 0.1 }, { f: 988, d: 0.1, t: 0.2 }, { f: 1318, d: 0.35, t: 0.3 }],
   unlock: [{ f: 784, d: 0.08, type: 'triangle' }, { f: 1175, d: 0.2, t: 0.08, type: 'triangle' }],
+  // Next Train: a calm two-tone platform chime.
+  chime: [{ f: 659, d: 0.38, g: 0.55 }, { f: 523, d: 0.55, t: 0.3, g: 0.55 }],
 };
 
 let ctx: AudioContext | null = null;

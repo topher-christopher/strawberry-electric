@@ -16,13 +16,14 @@
  * Holiday packs are the exception: short, time-limited and kept easy on purpose.
  * Adding a decoration later? Hang it on a counter she has not reached yet.
  */
-import { BENTO_CLEARS, BENTO_COMBO, BIG_POP, CHAIN_STREAK, QUICK_WIN_SECONDS, type FeatId } from './feats';
+import { BIG_POP, BIG_SHIFT, CHAIN_STREAK, QUICK_WIN_SECONDS, type FeatId } from './feats';
 import { GAME_IDS, type GameId } from './gameIds';
 import { GAME_MODES, WARMUP_RUNS } from './gameModes';
 import { getGame } from './gamesRegistry';
 import { BINGE_GAMES, REGULAR_PLAYS, type ProgressSummary, type SeasonProgress } from './progress';
 import { SEASONS, seasonDay, seasonState, type SeasonId } from './seasons';
 import type { DecorId, DecorSlot } from './decorCatalog';
+import { DAILY_TAPES, dailyLineup } from '@/utils/daily';
 
 export type MilestoneGroup = 'upgrade' | 'couch' | 'wins' | 'streak' | 'daily' | 'skill' | 'holiday' | 'game';
 
@@ -52,7 +53,7 @@ export interface Milestone {
   repeat?: number;
   /** The most the counter can ever reach, when it has a ceiling. */
   cap?: number;
-  /** For goals over a set ("on all 9 tapes"): how many full times it's been done. */
+  /** For goals over a set ("on 9 different tapes"): how many full times it's been done. */
   times?: (p: ProgressSummary) => number;
   /** The counter is a record (a streak, a spread of modes), not a count of repeats. */
   best?: boolean;
@@ -76,10 +77,13 @@ const n = (v: number) => v.toLocaleString('en-US');
 const atLeast = (list: number[], min: number) => list.reduce((c, v) => c + (v >= min ? 1 : 0), 0);
 
 const tapeName = (id: GameId) => getGame(id).shortTitle;
-/** Tapes (by display name) that haven't reached `min` on this counter yet. */
-const tapesLacking = (pick: (g: ProgressSummary['games'][GameId]) => number, min = 1) => (p: ProgressSummary) => GAME_IDS.filter((id) => pick(p.games[id]) < min).map(tapeName);
-/** Tapes whose Daily Tape isn't finished today. */
-const dailiesLeft = (p: ProgressSummary) => GAME_IDS.filter((id) => !p.dailyToday.includes(id)).map(tapeName);
+/** Tapes (by display name) that haven't reached `min` on this counter yet, most-played first. */
+const tapesLacking = (pick: (g: ProgressSummary['games'][GameId]) => number, min = 1) => (p: ProgressSummary) =>
+  GAME_IDS.filter((id) => pick(p.games[id]) < min)
+    .sort((a, b) => p.games[b].plays - p.games[a].plays)
+    .map(tapeName);
+/** Tapes on today's Daily lineup whose Daily Tape isn't finished yet. */
+const dailiesLeft = (p: ProgressSummary) => dailyLineup(p.today).filter((id) => !p.dailyToday.includes(id)).map(tapeName);
 
 type Draft = Omit<Milestone, 'rewards' | 'group'> & { rewards?: DecorId[] };
 const group = (g: MilestoneGroup, list: Draft[]): Milestone[] => list.map((m) => ({ ...m, rewards: m.rewards ?? [], group: g }));
@@ -101,11 +105,19 @@ const pure = (p: ProgressSummary) => p.pureWins;
 const bestDay = (p: ProgressSummary) => `Best day so far: ${n(Math.max(0, ...p.dailyTotals))}`;
 const bestTape = (p: ProgressSummary) => `Best tape so far: ${n(Math.max(0, ...p.dailyBests))}`;
 const bigDays = (min: number) => (p: ProgressSummary) => atLeast(p.dailyTotals, min);
-const ALL = GAME_IDS.length;
-/** Every mode of every tape (Mode Hopper = win each one at least once). */
-const ALL_MODES = GAME_IDS.reduce((sum, id) => sum + GAME_MODES[id].length, 0);
-/** The tape that has done it least decides how many full rounds are complete. */
-const everyTape = (pick: (g: ProgressSummary['games'][GameId]) => number) => (p: ProgressSummary) => Math.min(...GAME_IDS.map((id) => pick(p.games[id])));
+/**
+ * Goals over the whole collection ask for any nine tapes (it was "all 9" when
+ * there were nine). New tapes therefore never take back something already
+ * earned, and the extra tapes simply give more ways to get there.
+ */
+const SET = 9;
+/** Tapes there are (the most a set goal's counter can reach). */
+const TAPES = GAME_IDS.length;
+/** Mode Hopper stays at the 27 modes it asked for in v1.5 (it counts modes won on any tape). */
+const MODE_SET = 27;
+/** The ninth-best tape decides how many full rounds of a set goal are complete. */
+const everyTape = (pick: (g: ProgressSummary['games'][GameId]) => number) => (p: ProgressSummary) =>
+  GAME_IDS.map((id) => pick(p.games[id])).sort((a, b) => b - a)[SET - 1] ?? 0;
 
 /* ------------------------------------------------------------------ */
 /* Room spots, roughly in the order they open                          */
@@ -142,7 +154,7 @@ const UPGRADES = group('upgrade', [
 
 const COUCH = group('couch', [
   ...counted(plays, 'games', [['pressed-play', 'Pressed Play', '📼', 2, 'Play 2 games', 'poster-right-1']], { repeat: 500 }),
-  ...counted((p) => p.gamesPlayed, 'tapes', [['snack-break', 'Snack Break', '🥤', ALL, `Try all ${ALL} tapes`, 'alani-pink-slush']], { cap: ALL, times: everyTape((g) => g.plays), needs: { verb: 'Try', missing: tapesLacking((g) => g.plays) } }),
+  ...counted((p) => p.gamesPlayed, 'tapes', [['snack-break', 'Snack Break', '🥤', SET, `Try ${SET} different tapes`, 'alani-pink-slush']], { cap: TAPES, times: everyTape((g) => g.plays), needs: { verb: 'Try', missing: tapesLacking((g) => g.plays) } }),
   ...counted(plays, 'games', [['tune-in', 'Tune In', '📻', 15, 'Play 15 games', 'topper-1']]),
   ...counted(days, 'days', [['home-sweet-home', 'Home Sweet Home', '🏠', 14, 'Play on 14 different days', 'wp-lavender']]),
   ...counted((p) => p.doubleDays, 'days', [['double-feature', 'Double Feature', '🎞️', 30, 'Play 2 different tapes in one day, on 30 days', 'poster-baby-goats']]),
@@ -152,8 +164,8 @@ const COUCH = group('couch', [
   ...counted(days, 'days', [['book-club', 'Book Club', '📚', 60, 'Play on 60 different days', 'poster-slaughterhouse']]),
   ...counted((p) => p.weekendDays, 'weekend days', [['weekend-rental', 'Weekend Rental', '🏖️', 36, 'Play on 36 Saturdays or Sundays', 'topper-haystack']]),
   ...counted((p) => p.bingeDays, 'days', [['binge-watcher', 'Binge Watcher', '🍿', 25, `Play ${BINGE_GAMES} games in one day, on 25 days`, 'wp-wood']]),
-  ...counted((p) => p.regularTapes, 'tapes', [['channel-surfer', 'Channel Surfer', '📺', ALL, `Play every tape ${REGULAR_PLAYS} times`, 'hang-disco']], {
-    cap: ALL,
+  ...counted((p) => p.regularTapes, 'tapes', [['channel-surfer', 'Channel Surfer', '📺', SET, `Play ${SET} different tapes ${REGULAR_PLAYS} times each`, 'hang-disco']], {
+    cap: TAPES,
     times: everyTape((g) => Math.floor(g.plays / REGULAR_PLAYS)),
     needs: { verb: 'Keep playing', missing: (p) => GAME_IDS.filter((id) => p.games[id].plays < REGULAR_PLAYS).map((id) => `${tapeName(id)} (${p.games[id].plays}/${REGULAR_PLAYS})`) },
   }),
@@ -182,7 +194,7 @@ const WINS = group('wins', [
   ...counted((p) => p.bestWinStreak, 'in a row', [['on-fire', 'On Fire', '🏀', 50, 'Win 50 in a row on one tape', 'hang-hoop']], { best: true }),
   ...counted((p) => p.quickWins, 'fast wins', [['gotta-go-fast', 'Gotta Go Fast', '💨', 250, `Win 250 games in under ${QUICK_WIN_SECONDS / 60} minutes each`, 'poster-sonic']]),
   ...counted((p) => p.noUndoWins, 'wins', [['no-rewinds', 'No Rewinds', '⏮️', 300, 'Win 300 games without touching Undo', 'waluigi']]),
-  ...counted((p) => p.gamesWon, 'tapes', [['warp-zone', 'Warp Zone', '🍄', ALL, `Win on all ${ALL} tapes`, 'wp-mario']], { cap: ALL, times: everyTape((g) => g.wins), needs: { verb: 'Win on', missing: tapesLacking((g) => g.wins) } }),
+  ...counted((p) => p.gamesWon, 'tapes', [['warp-zone', 'Warp Zone', '🍄', SET, `Win on ${SET} different tapes`, 'wp-mario']], { cap: TAPES, times: everyTape((g) => g.wins), needs: { verb: 'Win on', missing: tapesLacking((g) => g.wins) } }),
   ...counted(wins, 'wins', [['mushroom-cup', 'Mushroom Cup', '🍄', 1000, 'Win 1,000 games', 'topper-shy-guy']]),
   ...counted(wins, 'wins', [['tiki-time', 'Tiki Time', '🎍', 400, 'Win 400 games', 'wp-bamboo']]),
   ...counted(wins, 'wins', [['hall-of-fame', 'Hall of Fame', '🌟', 5000, 'Win 5,000 games']]),
@@ -211,16 +223,16 @@ const DAILY = group('daily', [
   ]),
   ...counted(dailies, 'Daily Tapes', [['star-cup', 'Star Cup', '⭐', 600, 'Finish 600 Daily Tapes', 'topper-mario-kart']]),
   ...counted(sweeps, '9/9 days', [
-    ['perfect-day', 'Perfect Day', '🌈', 5, `Finish all ${ALL} Daily Tapes on 5 days`, 'alani-shaved-ice'],
-    ['paws-up', 'Paws Up', '🐾', 15, `Finish all ${ALL} Daily Tapes on 15 days`, 'poster-chapman'],
-    ['perfect-season', 'Perfect Season', '🪨', 45, `Finish all ${ALL} Daily Tapes on 45 days`, 'poster-haystack'],
-    ['high-tide', 'High Tide', '🌊', 90, `Finish all ${ALL} Daily Tapes on 90 days`, 'wp-cannon-beach'],
-    ['perfect-century', 'Perfect Double Century', '💯', 200, `Finish all ${ALL} Daily Tapes on 200 days`],
+    ['perfect-day', 'Perfect Day', '🌈', 5, `Finish all ${DAILY_TAPES} Daily Tapes on 5 days`, 'alani-shaved-ice'],
+    ['paws-up', 'Paws Up', '🐾', 15, `Finish all ${DAILY_TAPES} Daily Tapes on 15 days`, 'poster-chapman'],
+    ['perfect-season', 'Perfect Season', '🪨', 45, `Finish all ${DAILY_TAPES} Daily Tapes on 45 days`, 'poster-haystack'],
+    ['high-tide', 'High Tide', '🌊', 90, `Finish all ${DAILY_TAPES} Daily Tapes on 90 days`, 'wp-cannon-beach'],
+    ['perfect-century', 'Perfect Double Century', '💯', 200, `Finish all ${DAILY_TAPES} Daily Tapes on 200 days`],
   ], {
     needs: { verb: "Finish today's Daily Tape on", missing: dailiesLeft },
     detail: (p) => {
       const left = dailiesLeft(p);
-      return left.length ? `Today: ${ALL - left.length}/${ALL} done · still need ${left.join(' · ')}` : `Today's ${ALL} are all done!`;
+      return left.length ? `Today: ${DAILY_TAPES - left.length}/${DAILY_TAPES} done · still need ${left.join(' · ')}` : `Today's ${DAILY_TAPES} are all done!`;
     },
   }),
   ...counted(bigDays(15000), 'big days', [['prime-time', 'Prime Time', '🎵', 10, 'Score 15,000 combined in a day of Daily Tapes, on 10 days', 'hang-record']], { detail: bestDay }),
@@ -242,7 +254,7 @@ const SKILL = group('skill', [
     ['purple-reign', 'Purple Reign', '🟣', 800, 'Win 800 games with no hints', 'hang-wahh-neon'],
     ['master-of-wah', 'Master of WAH', '😈', 1500, 'Win 1,500 games with no hints', 'wp-waluigi'],
   ]),
-  ...counted((p) => p.hintFreeGames, 'tapes', [['big-brain', 'Big Brain', '🎓', ALL, `Win with no hints on all ${ALL} tapes`, 'topper-gamecube']], { cap: ALL, times: everyTape((g) => g.noHintWins), needs: { verb: 'Win with no hints on', missing: tapesLacking((g) => g.noHintWins) } }),
+  ...counted((p) => p.hintFreeGames, 'tapes', [['big-brain', 'Big Brain', '🎓', SET, `Win with no hints on ${SET} different tapes`, 'topper-gamecube']], { cap: TAPES, times: everyTape((g) => g.noHintWins), needs: { verb: 'Win with no hints on', missing: tapesLacking((g) => g.noHintWins) } }),
   ...counted(solo, 'no-hint wins', [['galaxy-brain', 'Galaxy Brain', '🦖', 3000, 'Win 3,000 games with no hints', 'poster-jurassic-park']]),
   // Pure wins: no hints AND no Undo. Harder than no-hint wins, so the goals sit lower.
   ...counted(pure, 'pure wins', [
@@ -251,9 +263,9 @@ const SKILL = group('skill', [
     ['immaculate', 'Immaculate', '🤍', 400, 'Win 400 games with no hints and no Undo'],
     ['untouchable', 'Untouchable', '🕊️', 1000, 'Win 1,000 games with no hints and no Undo'],
   ]),
-  ...counted((p) => p.pureGames, 'tapes', [['squeaky-clean', 'Squeaky Clean', '🫧', ALL, `Win with no hints and no Undo on all ${ALL} tapes`]], { cap: ALL, times: everyTape((g) => g.feats.pureWin ?? 0), needs: { verb: 'Win with no hints and no Undo on', missing: tapesLacking((g) => g.feats.pureWin ?? 0) } }),
-  ...counted((p) => p.modesWon, 'modes', [['mode-hopper', 'Mode Hopper', '🔀', ALL_MODES, `Win all ${ALL_MODES} game modes`, 'wp-sage']], { best: true }),
-  ...counted((p) => p.glowGames, 'tapes', [['glow-up', 'Glow Up', '📈', 9, 'Beat your warm-up average by 25% on all 9 tapes', 'poster-bb-weenie']], { cap: ALL, best: true }),
+  ...counted((p) => p.pureGames, 'tapes', [['squeaky-clean', 'Squeaky Clean', '🫧', SET, `Win with no hints and no Undo on ${SET} different tapes`]], { cap: TAPES, times: everyTape((g) => g.feats.pureWin ?? 0), needs: { verb: 'Win with no hints and no Undo on', missing: tapesLacking((g) => g.feats.pureWin ?? 0) } }),
+  ...counted((p) => p.modesWon, 'modes', [['mode-hopper', 'Mode Hopper', '🔀', MODE_SET, `Win ${MODE_SET} different game modes`, 'wp-sage']], { best: true }),
+  ...counted((p) => p.glowGames, 'tapes', [['glow-up', 'Glow Up', '📈', SET, `Beat your warm-up average by 25% on ${SET} different tapes`, 'poster-bb-weenie']], { cap: TAPES, best: true }),
 ]);
 
 /** Holiday packs: separate goals, each counted only inside its own season. */
@@ -362,16 +374,14 @@ const GAME_COPY: Record<GameId, GameCopy> = {
     bestReward: ['poster-sb-frycook'],
     tricks: [{ id: 'chain-reaction', name: 'Chain Reaction', emoji: '⛓️', target: 75, unit: 'games', desc: `Chain ${CHAIN_STREAK}+ cards in 75 games`, value: feat('tripeaks', 'chain'), rewards: ['poster-new-moon'] }],
   },
+  // v1.6: the two least-played tapes keep their trophies, but their decor moved to the new tapes below.
   'arrow-tap-away': {
     short: 'Arrows',
     emoji: '🏹',
     fan: 'Straight Arrow',
     master: 'Sharpshooter',
     best: 'Bullseye',
-    fanReward: ['poster-sb-flowers'],
-    masterReward: ['poster-eclipse'],
-    bestReward: ['poster-nyc-brooklyn'],
-    tricks: [{ id: 'smooth-operator', name: 'Smooth Operator', emoji: '🧈', target: 100, unit: 'boards', desc: 'Clear 100 boards without a single bump', value: feat('arrow-tap-away', 'noBump'), rewards: ['poster-bcn-guell'] }],
+    tricks: [],
   },
   'bento-blocks': {
     short: 'Bento',
@@ -379,14 +389,7 @@ const GAME_COPY: Record<GameId, GameCopy> = {
     fan: 'Lunch Rush',
     master: 'Bento Chef',
     best: 'Second Helping',
-    fanReward: ['poster-tillamook'],
-    masterReward: ['poster-tillamook-scoop'],
-    bestReward: ['poster-lisbon-nata'],
-    tricks: [
-      { id: 'clean-plate', name: 'Clean Plate Club', emoji: '🍨', target: 75, unit: 'puzzles', desc: 'Pack 75 Bento Puzzles', value: modeWins('bento-blocks', 'puzzle-easy', 'puzzle-medium', 'puzzle-hard'), rewards: ['topper-tillamook'] },
-      { id: 'aged-cheddar', name: 'Aged Cheddar', emoji: '🧀', target: 75, unit: 'games', desc: `Make ${BENTO_CLEARS}+ clears in 75 Endless games`, value: feat('bento-blocks', 'bentoClears'), rewards: ['wp-cheddar'] },
-      { id: 'extra-sharp', name: 'Extra Sharp', emoji: '⚡', target: 75, unit: 'games', desc: `Hit a ×${BENTO_COMBO} combo in 75 games`, value: feat('bento-blocks', 'bentoCombo'), rewards: ['hang-cheese-neon'] },
-    ],
+    tricks: [],
   },
   'pop-them': {
     short: 'Pop Them!',
@@ -420,6 +423,45 @@ const GAME_COPY: Record<GameId, GameCopy> = {
     masterReward: ['poster-svq-cathedral'],
     bestReward: ['poster-sb-imagination'],
     tricks: [{ id: 'pen-not-pencil', name: 'Pen, Not Pencil', emoji: '🖊️', target: 60, unit: 'puzzles', desc: 'Solve 60 9×9 puzzles without one wrong number', value: feat('sudoku', 'cleanSolve'), rewards: ['poster-breaking-dawn'] }],
+  },
+  'tape-jam': {
+    short: 'Tape Jam',
+    emoji: '📼',
+    fan: 'Video Store Regular',
+    master: 'Rental Royalty',
+    best: 'Fast Forward',
+    fanReward: ['poster-eclipse'],
+    tricks: [
+      { id: 'be-kind-rewind', name: 'Be Kind, Rewind', emoji: '⏪', target: 40, unit: 'puzzles', desc: 'Free the Strawberry Electric tape in par (the fewest possible moves) 40 times', value: feat('tape-jam', 'parSolve'), rewards: ['poster-sb-flowers'] },
+      { id: 'overnight-return', name: 'Overnight Return', emoji: '🌙', target: 50, unit: 'wins', desc: 'Clear 50 Hard tape jams', value: modeWins('tape-jam', 'hard') },
+    ],
+  },
+  'next-train': {
+    short: 'Next Train',
+    emoji: '🚇',
+    fan: 'Daily Commuter',
+    master: 'Train Operator',
+    best: 'Mind the Gap',
+    fanReward: ['poster-nyc-brooklyn'],
+    bestReward: ['poster-lisbon-nata'],
+    tricks: [
+      { id: 'rush-hour-hero', name: 'Rush Hour Hero', emoji: '🚉', target: 75, unit: 'wins', desc: 'Clear 75 Rush Hour yards', value: modeWins('next-train', 'rush-easy', 'rush-medium', 'rush-hard'), rewards: ['poster-bcn-guell'] },
+      { id: 'peak-service', name: 'Peak Service', emoji: '🚦', target: 25, unit: 'shifts', desc: `Deliver ${BIG_SHIFT}+ trains in one Flow shift, 25 times`, value: feat('next-train', 'bigShift') },
+    ],
+  },
+  'butter-melt': {
+    short: 'Butter Melt',
+    emoji: '🧈',
+    fan: 'Butter Up',
+    master: 'Head Chef',
+    best: 'Melt in Your Mouth',
+    fanReward: ['poster-tillamook'],
+    masterReward: ['poster-tillamook-scoop'],
+    bestReward: ['topper-tillamook'],
+    tricks: [
+      { id: 'hot-skillet', name: 'Hot Skillet', emoji: '🍳', target: 40, unit: 'boards', desc: 'Drop the butter in par (the fewest possible moves) 40 times', value: feat('butter-melt', 'parSolve'), rewards: ['wp-cheddar'] },
+      { id: 'knife-skills', name: 'Knife Skills', emoji: '🔪', target: 50, unit: 'wins', desc: 'Melt 50 Fridge Cold boards (Hard: knives and heavy scales)', value: modeWins('butter-melt', 'hard'), rewards: ['hang-cheese-neon'] },
+    ],
   },
 };
 
@@ -481,11 +523,19 @@ const PER_GAME: Milestone[] = GAME_IDS.flatMap((id) => {
   ]);
 });
 
-/** A goal over a set says exactly which members are still missing. */
+/** A goal over a set says exactly which members are still missing (or which could still count). */
 const withNeedsDetail = (m: Milestone): Milestone => {
   const needs = m.needs;
   if (!needs || m.detail) return m;
-  return { ...m, detail: (p) => (needs.missing(p).length ? `Still need: ${needs.missing(p).join(' · ')}` : '') };
+  return {
+    ...m,
+    detail: (p) => {
+      const missing = needs.missing(p);
+      const left = m.target - m.value(p);
+      if (!missing.length || left <= 0) return '';
+      return missing.length <= left ? `Still need: ${missing.join(' · ')}` : `Still need ${left} more · any of ${missing.join(' · ')}`;
+    },
+  };
 };
 
 export const MILESTONES: Milestone[] = [...UPGRADES, ...COUCH, ...WINS, ...STREAKS, ...DAILY, ...SKILL, ...HOLIDAY, ...PER_GAME].map(withNeedsDetail);

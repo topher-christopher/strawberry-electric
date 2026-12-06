@@ -3,8 +3,9 @@
  *
  * The hub only ever imports this file (never the game engines), and each game
  * is lazy-loaded through `load()` so the living room boots instantly. To add a
- * tenth game: add its id to `gameIds.ts`, its art to `artManifest.ts`, an entry
- * here, and a folder under `src/games/<id>/` with a default-exported component.
+ * game: add its id to `gameIds.ts`, its art to `artManifest.ts`, an entry here,
+ * its modes in `gameModes.ts`, its trophies in `milestones.ts`, and a folder
+ * under `src/games/<id>/` with a default-exported component.
  */
 import type { ComponentType } from 'react';
 import { gameArt, type ArtEntry } from './artManifest';
@@ -69,7 +70,10 @@ export interface GameMeta {
   howTo: string[];
   /** Preferred best-metric keys for TV/Stats display (first match wins). */
   metricOrder: string[];
-  /** Modes the Daily Tape rotates through (one is picked per calendar day). */
+  /**
+   * Modes the Daily Tape rotates through (one is picked per calendar day). The
+   * Triple Feature picks from the same list. Never list an endless mode here.
+   */
   dailyModes: DailyMode[];
   load: () => Promise<{ default: ComponentType }>;
 }
@@ -188,9 +192,9 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
     ],
     metricOrder: ['best-time-hard', 'best-time-medium', 'best-time-easy'],
     dailyModes: [
-      { label: '36 Tiles · Calm', options: { difficulty: 'easy' } },
-      { label: '60 Tiles · Classic', options: { difficulty: 'medium' }, weight: 2 },
-      { label: '84 Tiles · Tall Stack', options: { difficulty: 'hard' } },
+      { label: '60 Tiles · Calm', options: { difficulty: 'easy' } },
+      { label: '90 Tiles · Classic', options: { difficulty: 'medium' }, weight: 2 },
+      { label: '120 Tiles · Tall Stack', options: { difficulty: 'hard' } },
     ],
     load: () => import('@/games/zen-tile-match'),
   },
@@ -301,9 +305,10 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
       'Puzzle mode: pack every piece so the bento box is 100% full. Tap a placed piece to lift it.',
     ],
     metricOrder: ['most-clears', 'best-combo', 'best-time-puzzle-hard', 'best-time-puzzle-medium', 'best-time-puzzle-easy'],
+    // Endless never goes on a Daily Tape or a Triple Feature: those always have an ending.
     dailyModes: [
-      { label: 'Endless 8×8', options: { mode: 'endless', difficulty: 'medium' }, weight: 3 },
-      { label: 'Bento Puzzle · Medium', options: { mode: 'puzzle', difficulty: 'medium' } },
+      { label: 'Bento Puzzle · Easy', options: { mode: 'puzzle', difficulty: 'easy' } },
+      { label: 'Bento Puzzle · Medium', options: { mode: 'puzzle', difficulty: 'medium' }, weight: 2 },
       { label: 'Bento Puzzle · Hard', options: { mode: 'puzzle', difficulty: 'hard' } },
     ],
     load: () => import('@/games/bento-blocks'),
@@ -420,6 +425,130 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
     ],
     load: () => import('@/games/sudoku'),
   },
+  'tape-jam': {
+    title: 'Tape Jam',
+    shortTitle: 'Tape Jam',
+    spine: { label: '#f6c1cf', ink: '#4a0e22', tab: '#c2185b', tabInk: '#fff0f5', stripe: '#ffd23f' },
+    tagline: 'Slide the rentals aside. Get the Strawberry Electric tape out.',
+    channel: 12,
+    theme: {
+      bg: '#1d2145',
+      surface: '#272c57',
+      ink: '#f5f1e8',
+      muted: '#a3a6c9',
+      accent: '#ff3d6e',
+      accent2: '#ffd23f',
+      line: '#363c70',
+      onAccent: '#ffffff',
+      backdrop: 'radial-gradient(#ffffff0d 1.2px, transparent 1.4px) 0 0 / 14px 14px, radial-gradient(120% 90% at 50% 0%, #2c3270 0%, #1d2145 60%, #151834 100%)',
+      font: 'display',
+      dark: {
+        bg: '#101226',
+        surface: '#171a33',
+        muted: '#8d90b3',
+        line: '#252a4d',
+        backdrop: 'radial-gradient(#ffffff09 1.2px, transparent 1.4px) 0 0 / 14px 14px, radial-gradient(120% 90% at 50% 0%, #1a1e45 0%, #101226 60%, #0b0c1b 100%)',
+      },
+    },
+    howTo: [
+      'Drag a tape along its track, or tap one end of it to slide it all the way that way.',
+      'Clear a path so the glowing Strawberry Electric tape can slide out of the return slot on the right.',
+      'Fewer moves score more: matching the par (the fewest possible) earns a big bonus.',
+    ],
+    metricOrder: ['fewest-moves-hard', 'fewest-moves-medium', 'fewest-moves-easy'],
+    dailyModes: [
+      { label: 'Easy Rewind', options: { difficulty: 'easy' } },
+      { label: 'Late Fee', options: { difficulty: 'medium' }, weight: 2 },
+      { label: 'Overnight Return', options: { difficulty: 'hard' } },
+    ],
+    load: () => import('@/games/tape-jam'),
+  },
+  'next-train': {
+    title: 'Next Train',
+    shortTitle: 'Next Train',
+    spine: { label: '#dcd6c8', ink: '#2b2622', tab: '#5a4632', tabInk: '#fff8ee', stripe: '#bf0d3e' },
+    tagline: 'Dispatch trains to the platform. Riders board their own line.',
+    channel: 13,
+    theme: {
+      bg: '#e7e3da',
+      surface: '#f8f6f1',
+      ink: '#2a2826',
+      muted: '#8a857c',
+      accent: '#009cde',
+      accent2: '#bf0d3e',
+      line: '#d3cdc1',
+      onAccent: '#ffffff',
+      // The waffle-vault station ceiling.
+      backdrop:
+        'radial-gradient(closest-side, #00000010, transparent) 0 0 / 46px 46px, linear-gradient(90deg, #00000012 2px, transparent 2px) 0 0 / 46px 46px, linear-gradient(#00000012 2px, transparent 2px) 0 0 / 46px 46px, linear-gradient(180deg, #ece8df 0%, #ddd7cb 100%)',
+      font: 'sans',
+      dark: {
+        bg: '#16171a',
+        surface: '#202226',
+        ink: '#ecebe7',
+        muted: '#8e8b85',
+        line: '#2e3035',
+        accent: '#33b4ec',
+        accent2: '#e0315f',
+        backdrop:
+          'radial-gradient(closest-side, #00000040, transparent) 0 0 / 46px 46px, linear-gradient(90deg, #ffffff08 2px, transparent 2px) 0 0 / 46px 46px, linear-gradient(#ffffff08 2px, transparent 2px) 0 0 / 46px 46px, linear-gradient(180deg, #1c1d21 0%, #121316 100%)',
+      },
+    },
+    howTo: [
+      'Rush Hour: tap a train whose way out of the yard is clear (nothing in front of its nose) and it pulls into a free platform berth.',
+      'Riders board from the front of the line, only onto a train of their own color. A full train departs. Four berths full with nobody able to board? Undo.',
+      'Flow: an endless shift at a busy interlocking. Tap switches to send each train to its own platform. Off-peak, trains wait on their own. At PEAK they don\'t: tap a signal red to hold one while another crosses, or they collide.',
+    ],
+    metricOrder: ['best-time-rush-hard', 'best-time-rush-medium', 'best-time-rush-easy', 'most-trains', 'best-streak'],
+    // Flow is endless, so it never goes on a Daily Tape or a Triple Feature.
+    dailyModes: [
+      { label: 'Rush Hour · Easy', options: { mode: 'rush', difficulty: 'easy' } },
+      { label: 'Rush Hour · Medium', options: { mode: 'rush', difficulty: 'medium' }, weight: 2 },
+      { label: 'Rush Hour · Hard', options: { mode: 'rush', difficulty: 'hard' } },
+    ],
+    load: () => import('@/games/next-train'),
+  },
+  'butter-melt': {
+    title: 'Butter Melt',
+    shortTitle: 'Butter Melt',
+    spine: { label: '#ffe7a3', ink: '#5a3a12', tab: '#b5651d', tabInk: '#fff7e0', stripe: '#3a3a3a' },
+    tagline: 'Roll the butter stick across the board. Stand it up to drop it in the skillet.',
+    channel: 14,
+    theme: {
+      bg: '#f3e7cf',
+      surface: '#fffaf0',
+      ink: '#4a3420',
+      muted: '#9a7f62',
+      accent: '#d9902a',
+      accent2: '#c44b2b',
+      line: '#e2cfae',
+      onAccent: '#ffffff',
+      backdrop: 'repeating-conic-gradient(#efe0c3 0% 25%, #f7eedb 0% 50%) 0 0 / 48px 48px',
+      font: 'serif',
+      dark: {
+        bg: '#1b1612',
+        surface: '#251e18',
+        ink: '#f3e6d0',
+        muted: '#a8927a',
+        line: '#3a3027',
+        accent: '#f0b04a',
+        accent2: '#e0613c',
+        backdrop: 'repeating-conic-gradient(#211b16 0% 25%, #1a1511 0% 50%) 0 0 / 48px 48px',
+      },
+    },
+    howTo: [
+      'Swipe (or use the pad) to roll the stick of butter one way. It tips over, rolls along, or stands back up.',
+      'Stand it upright on the round hole and it slides down into the hot skillet.',
+      "The board edge stops the stick (it just wobbles), and so do moves onto a cracker while standing: saltines crack under an upright stick. Pats of butter press soft buttons; the heavy scale needs the whole stick standing on it. The knife slices the stick in two: tap Switch to move the other pat, and push the pats together to make a stick again.",
+    ],
+    metricOrder: ['fewest-moves-hard', 'fewest-moves-medium', 'fewest-moves-easy'],
+    dailyModes: [
+      { label: 'Soft Butter', options: { difficulty: 'easy' } },
+      { label: 'Room Temp', options: { difficulty: 'medium' }, weight: 2 },
+      { label: 'Straight From the Fridge', options: { difficulty: 'hard' } },
+    ],
+    load: () => import('@/games/butter-melt'),
+  },
 };
 
 export const GAMES: GameMeta[] = GAME_IDS.map((id) => ({
@@ -434,7 +563,7 @@ export function getGame(id: GameId): GameMeta {
   return GAMES_BY_ID[id];
 }
 
-/** The game on a given VHS channel (3–11), if any. */
+/** The game on a given VHS channel (03–14), if any. */
 export function gameForChannel(channel: number): GameMeta | undefined {
   return GAMES.find((g) => g.channel === channel);
 }
@@ -442,6 +571,12 @@ export function gameForChannel(channel: number): GameMeta | undefined {
 /** Two-digit channel label, e.g. `03`. */
 export function channelLabel(channel: number): string {
   return String(channel).padStart(2, '0');
+}
+
+/** `03–14`: the channels there are tapes on (for error messages). */
+export function channelRange(): string {
+  const chans = GAMES.map((g) => g.channel);
+  return `${channelLabel(Math.min(...chans))}–${channelLabel(Math.max(...chans))}`;
 }
 
 const DARK_BASE: Required<Omit<ThemeColors, 'onAccent' | 'backdrop'>> = {
