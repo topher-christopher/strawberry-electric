@@ -16,6 +16,8 @@ import { useArcadeStore, circuitTotal, type CircuitOutcome, type CircuitRecord }
 import { copyText } from '@/utils/clipboard';
 import { feedback } from '@/utils/feedback';
 import { cx, formatNumber, formatTime } from '@/utils/format';
+import { useReceiptShare } from '@/hooks/useReceiptShare';
+import type { ReceiptSpec } from '@/utils/receiptImage';
 import { ReceiptCard, ReceiptRule, shareText } from './ReceiptCard';
 
 interface Props {
@@ -37,6 +39,8 @@ export function CircuitSheet({ open, onClose, onPlayLeg }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [settled, setSettled] = useState<{ outcome: CircuitOutcome | null; total: number } | null>(null);
+  /** Closing a finished, unsettled Triple Feature asks who won first. */
+  const [askOutcome, setAskOutcome] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -44,6 +48,7 @@ export function CircuitSheet({ open, onClose, onPlayLeg }: Props) {
       setError(null);
       setConfirmQuit(false);
       setSettled(null);
+      setAskOutcome(false);
     }
   }, [open]);
 
@@ -73,22 +78,82 @@ export function CircuitSheet({ open, onClose, onPlayLeg }: Props) {
   const settle = (outcome: CircuitOutcome | null) => {
     feedback(outcome === 'win' ? 'win' : 'select');
     setSettled({ outcome, total });
+    setAskOutcome(false);
     settleCircuit(outcome);
   };
+
+  const unsettled = finished && !settled;
+  const guardedClose = () => {
+    if (askOutcome) return; // only the buttons (or "Still comparing") put the question away
+    if (unsettled) {
+      feedback('invalid');
+      setAskOutcome(true);
+      return;
+    }
+    onClose();
+  };
+
+  const resultSpec: ReceiptSpec = {
+    title: 'TRIPLE FEATURE',
+    date: card?.code ?? '',
+    lines: [
+      ...(card?.legs ?? []).map((leg, i) => {
+        const r = circuit?.results[i];
+        return { kind: 'item' as const, lead: `${i + 1}.`, title: getGame(leg.id).title.toUpperCase(), subs: [leg.mode.label.toUpperCase()], right: r ? formatNumber(r.score) : '—', dim: !r };
+      }),
+      { kind: 'rule' },
+      { kind: 'pair', left: 'TOTAL', right: formatNumber(total), size: 25 },
+      { kind: 'text', text: 'SAME CODE = SAME 3 BOARDS. BEAT IT!', size: 15 },
+    ],
+  };
+  const resultText = card ? `🍓⚡ ${CIRCUIT_NAME} ${card.code}: ${formatNumber(total)}\n${card.legs.map((l, i) => `${i + 1}. ${getGame(l.id).title} — ${formatNumber(circuit?.results[i]?.score ?? 0)}`).join('\n')}` : '';
+  const { share: shareResult } = useReceiptShare(resultSpec, open && finished, `triple-feature-${card?.code ?? 'TF'}.png`, resultText);
 
   const shareLine = card ? `🍓⚡ Strawberry Electric ${CIRCUIT_NAME} — ${card.code}\n${card.legs.map((l, i) => `${i + 1}. ${getGame(l.id).title} (${l.mode.label})`).join('\n')}\nSame code = same three boards. Beat my total!` : '';
 
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={guardedClose}
       tall={Boolean(card)}
       title={
         <span className="flex items-center gap-2 font-display text-base tracking-wide">
           <span aria-hidden="true">🎬</span> {CIRCUIT_NAME}
         </span>
       }
+      footer={
+        unsettled ? (
+          <div className="mb-1">
+            <p className="mb-1.5 text-center text-sm font-bold">Compare totals. Who won?</p>
+            <OutcomeButtons onPick={settle} />
+          </div>
+        ) : undefined
+      }
     >
+      {askOutcome && unsettled && (
+        <div className="fixed inset-0 z-10 flex items-center justify-center bg-black/60 p-5 backdrop-blur-[2px] animate-fade-up" role="alertdialog" aria-modal="true" aria-label="Who won this Triple Feature?">
+          <div className="w-full max-w-[360px] rounded-3xl bg-room-panel p-4 text-center shadow-2xl ring-1 ring-room-line/60 animate-pop-in">
+            <div className="text-4xl leading-none" aria-hidden="true">🎬</div>
+            <div className="mt-1 font-display text-lg">Before you go: who won?</div>
+            <div className="text-sm text-room-muted">
+              Your total: <span className="font-bold text-room-ink">{formatNumber(total)}</span>
+            </div>
+            <div className="mt-3">
+              <OutcomeButtons onPick={settle} />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setAskOutcome(false);
+                onClose();
+              }}
+              className="mt-2 w-full py-2 text-xs font-semibold text-room-muted underline"
+            >
+              Still comparing: ask me next time
+            </button>
+          </div>
+        </div>
+      )}
       {settled ? (
         <Settled record={record} settled={settled} onAgain={() => start(newCircuitSeed())} onClose={onClose} />
       ) : !circuit || !card ? (
@@ -142,21 +207,37 @@ export function CircuitSheet({ open, onClose, onPlayLeg }: Props) {
         </>
       ) : (
         <>
-          <button
-            type="button"
-            onClick={() => copyText(card.code, `${card.code} copied: send it over!`)}
-            className="flex w-full items-center justify-between gap-3 rounded-2xl bg-black/25 px-4 py-3 text-left ring-1 ring-room-line/60 active:translate-y-px"
-            aria-label={`Copy the Triple Feature code ${card.code}`}
-          >
-            <span>
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-room-muted">Share this code</span>
-              <span className="block font-crt text-[36px] leading-none tracking-[0.16em]">{card.code}</span>
-            </span>
-            <span className="flex items-center gap-1 text-xs font-bold text-room-accent">
-              <Icon name="copy" size={16} /> Copy
-            </span>
-          </button>
-          <p className="mt-1.5 text-[11px] leading-snug text-room-muted">Same code on any device = the same three tapes, modes and boards. Your first finish on each tape is the one that counts.</p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => copyText(card.code, `${card.code} copied: send it over!`)}
+              className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-2xl bg-black/25 px-4 py-3 text-left ring-1 ring-room-line/60 active:translate-y-px"
+              aria-label={`Copy the Triple Feature code ${card.code}`}
+            >
+              <span>
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-room-muted">Share this code</span>
+                <span className="block font-crt text-[36px] leading-none tracking-[0.16em]">{card.code}</span>
+              </span>
+              <span className="flex items-center gap-1 text-xs font-bold text-room-accent">
+                <Icon name="copy" size={16} /> Copy
+              </span>
+            </button>
+            {done === 0 && (
+              <button
+                type="button"
+                onClick={() => start(newCircuitSeed())}
+                className="flex w-[72px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl bg-room-accent/15 text-[11px] font-bold leading-tight text-room-accent ring-1 ring-room-accent/50 active:translate-y-px"
+                aria-label="Deal three different tapes (a new code)"
+              >
+                <Icon name="shuffle" size={20} />
+                New lineup
+              </button>
+            )}
+          </div>
+          <p className="mt-1.5 text-[11px] leading-snug text-room-muted">
+            Same code on any device = the same three tapes, modes and boards. Your first finish on each tape is the one that counts.
+            {done === 0 && ' Not feeling these three? Tap New lineup until you like it, then share that code.'}
+          </p>
 
           <ol className="mt-3 space-y-2">
             {card.legs.map((leg, i) => {
@@ -212,23 +293,8 @@ export function CircuitSheet({ open, onClose, onPlayLeg }: Props) {
                   <span className="tabular-nums">{formatNumber(total)}</span>
                 </div>
               </ReceiptCard>
-              <p className="mt-3 text-center text-sm font-bold">Compare totals. Who won?</p>
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                <button type="button" onClick={() => settle('win')} className="flex h-14 flex-col items-center justify-center rounded-2xl bg-room-accent font-bold text-white shadow-key active:translate-y-px">
-                  <span className="text-lg leading-none">🏆</span>
-                  <span className="text-xs">I won</span>
-                </button>
-                <button type="button" onClick={() => settle('tie')} className="flex h-14 flex-col items-center justify-center rounded-2xl bg-room-ink/10 font-bold ring-1 ring-room-line active:translate-y-px">
-                  <span className="text-lg leading-none">🤝</span>
-                  <span className="text-xs">Tie</span>
-                </button>
-                <button type="button" onClick={() => settle('loss')} className="flex h-14 flex-col items-center justify-center rounded-2xl bg-room-ink/10 font-bold ring-1 ring-room-line active:translate-y-px">
-                  <span className="text-lg leading-none">🥈</span>
-                  <span className="text-xs">They won</span>
-                </button>
-              </div>
-              <button type="button" onClick={() => settle(null)} className="mt-2 w-full py-2 text-xs font-semibold text-room-muted underline">
-                Played solo? Just file it away
+              <button type="button" onClick={shareResult} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-room-ink/10 text-sm font-bold active:translate-y-px">
+                <Icon name="share" size={16} /> Send my total (picture)
               </button>
             </div>
           ) : (
@@ -275,6 +341,30 @@ export function CircuitSheet({ open, onClose, onPlayLeg }: Props) {
         </>
       )}
     </Sheet>
+  );
+}
+
+function OutcomeButtons({ onPick }: { onPick: (outcome: CircuitOutcome | null) => void }) {
+  return (
+    <>
+      <div className="grid grid-cols-3 gap-2">
+        <button type="button" onClick={() => onPick('win')} className="flex h-14 flex-col items-center justify-center rounded-2xl bg-room-accent font-bold text-white shadow-key active:translate-y-px">
+          <span className="text-lg leading-none">🏆</span>
+          <span className="text-xs">I won</span>
+        </button>
+        <button type="button" onClick={() => onPick('tie')} className="flex h-14 flex-col items-center justify-center rounded-2xl bg-room-ink/10 font-bold ring-1 ring-room-line active:translate-y-px">
+          <span className="text-lg leading-none">🤝</span>
+          <span className="text-xs">Tie</span>
+        </button>
+        <button type="button" onClick={() => onPick('loss')} className="flex h-14 flex-col items-center justify-center rounded-2xl bg-room-ink/10 font-bold ring-1 ring-room-line active:translate-y-px">
+          <span className="text-lg leading-none">🥈</span>
+          <span className="text-xs">They won</span>
+        </button>
+      </div>
+      <button type="button" onClick={() => onPick(null)} className="mt-1 w-full py-1.5 text-xs font-semibold text-room-muted underline">
+        Played solo? Just file it away
+      </button>
+    </>
   );
 }
 

@@ -3,10 +3,11 @@
  * and stands back up across floating butcher-block tiles; stand it upright on
  * the skillet hole to win.
  *
- * Cozy rules: a roll that would tip the stick off the board, stand it on a
- * saltine, or pull a bridge out from under it simply doesn't happen (the stick
- * wobbles). Those moves only ever lose in this genre, so blocking them changes
- * no solution, it just removes the fail screen.
+ * Falls (v1.7): a roll that tips the stick off the board, stands it on a
+ * saltine (it cracks) or pulls a bridge out from under it drops the butter.
+ * There's no fail screen: the stick pops back where it was, the fall counts as
+ * a move, and each one takes `FALL_COST` points off the finish. (v1.6 simply
+ * refused those rolls.) A pat bumping into the other pat still just wobbles.
  *
  * Boards come from a library built offline by `scripts/gen-butter-melt.ts`.
  * Every library board is proven by the solver below: solvable, with an exact
@@ -72,6 +73,8 @@ export interface ButterState {
   par: number;
   difficulty: ButterOptions['difficulty'];
   won: boolean;
+  /** Times the butter fell off (or through) the board this run. */
+  falls: number;
 }
 
 /* ------------------------------------------------------------------ */
@@ -159,26 +162,35 @@ function pressed(l: Level, cells: number[], standing: boolean): number {
   return mask;
 }
 
+/** Why a roll ended in a fall: off the board, through a saltine, or a bridge pulled away underneath. */
+export type FallKind = 'edge' | 'cracker' | 'bridge';
+
+/** Where the butter was when it fell (grid coordinates; can sit partly off the board). */
+export type FallGhost = Stick | { kind: 'pat'; r: number; c: number };
+
+export type StepOutcome = { kind: 'ok'; pose: Pose } | { kind: 'fall'; why: FallKind; ghost: FallGhost } | { kind: 'blocked' };
+
 /**
- * One move. For pats, `pat` picks which one moves (default: the active one).
- * Null when the move is blocked.
+ * One move, with what happened. For pats, `pat` picks which one moves
+ * (default: the active one). `blocked` only when a pat would bump into the
+ * other pat; every other illegal roll is a fall.
  */
-export function step(l: Level, pose: Pose, d: Dir, pat?: 0 | 1): Pose | null {
+export function stepOutcome(l: Level, pose: Pose, d: Dir, pat?: 0 | 1): StepOutcome {
   const b = pose.block;
   if (b.kind === 'stick') {
     const next = rollStick(b, d);
     const cells = stickCells(l, next);
-    if (cells.some((cell) => !solid(l, cell, pose.toggled))) return null;
+    if (cells.some((cell) => !solid(l, cell, pose.toggled))) return { kind: 'fall', why: 'edge', ghost: next };
     const standing = next.o === 'up';
-    if (standing && l.tiles[cells[0]] === '%') return null;
+    if (standing && l.tiles[cells[0]] === '%') return { kind: 'fall', why: 'cracker', ghost: next };
     const toggled = pose.toggled ^ pressed(l, cells, standing);
-    if (cells.some((cell) => !solid(l, cell, toggled))) return null;
+    if (cells.some((cell) => !solid(l, cell, toggled))) return { kind: 'fall', why: 'bridge', ghost: next };
     if (standing && l.tiles[cells[0]] === 'K' && l.split) {
       const [a, c2] = l.split;
-      if (!solid(l, a, toggled) || !solid(l, c2, toggled)) return null;
-      return { block: { kind: 'pats', a, b: c2, active: 0 }, toggled };
+      if (!solid(l, a, toggled) || !solid(l, c2, toggled)) return { kind: 'fall', why: 'bridge', ghost: next };
+      return { kind: 'ok', pose: { block: { kind: 'pats', a, b: c2, active: 0 }, toggled } };
     }
-    return { block: next, toggled };
+    return { kind: 'ok', pose: { block: next, toggled } };
   }
   const who = pat ?? b.active;
   const from = who === 0 ? b.a : b.b;
@@ -186,17 +198,25 @@ export function step(l: Level, pose: Pose, d: Dir, pat?: 0 | 1): Pose | null {
   const r = Math.floor(from / l.w) + DR[d];
   const c = (from % l.w) + DC[d];
   const to = cellAt(l, r, c);
-  if (to < 0 || to === other || !solid(l, to, pose.toggled)) return null;
+  const ghost: FallGhost = { kind: 'pat', r, c };
+  if (to === other) return { kind: 'blocked' };
+  if (to < 0 || !solid(l, to, pose.toggled)) return { kind: 'fall', why: 'edge', ghost };
   const toggled = pose.toggled ^ pressed(l, [to], false);
-  if (!solid(l, to, toggled) || !solid(l, other, toggled)) return null;
+  if (!solid(l, to, toggled) || !solid(l, other, toggled)) return { kind: 'fall', why: 'bridge', ghost };
   // Pats side by side squish back into one stick.
   const tr = Math.floor(to / l.w);
   const tc = to % l.w;
   const or = Math.floor(other / l.w);
   const oc = other % l.w;
-  if (tr === or && Math.abs(tc - oc) === 1) return { block: { kind: 'stick', r: tr, c: Math.min(tc, oc), o: 'x' }, toggled };
-  if (tc === oc && Math.abs(tr - or) === 1) return { block: { kind: 'stick', r: Math.min(tr, or), c: tc, o: 'y' }, toggled };
-  return { block: who === 0 ? { kind: 'pats', a: to, b: other, active: 0 } : { kind: 'pats', a: other, b: to, active: 1 }, toggled };
+  if (tr === or && Math.abs(tc - oc) === 1) return { kind: 'ok', pose: { block: { kind: 'stick', r: tr, c: Math.min(tc, oc), o: 'x' }, toggled } };
+  if (tc === oc && Math.abs(tr - or) === 1) return { kind: 'ok', pose: { block: { kind: 'stick', r: Math.min(tr, or), c: tc, o: 'y' }, toggled } };
+  return { kind: 'ok', pose: { block: who === 0 ? { kind: 'pats', a: to, b: other, active: 0 } : { kind: 'pats', a: other, b: to, active: 1 }, toggled } };
+}
+
+/** One legal move (what the solver walks): null when it would fall or bump. */
+export function step(l: Level, pose: Pose, d: Dir, pat?: 0 | 1): Pose | null {
+  const out = stepOutcome(l, pose, d, pat);
+  return out.kind === 'ok' ? out.pose : null;
 }
 
 export function isWin(l: Level, pose: Pose): boolean {
@@ -342,13 +362,28 @@ export function transformLevel(l: Level, t: number): Level {
 /* Engine                                                              */
 /* ------------------------------------------------------------------ */
 
-export function move(state: ButterState, d: Dir): ButterState | null {
+export type Attempt = { kind: 'moved'; next: ButterState } | { kind: 'fell'; next: ButterState; why: FallKind; ghost: FallGhost };
+
+/**
+ * Try a roll. A fall counts (one move, `FALL_COST` points off at the end) and
+ * the butter comes back right where it was. Null when nothing happens (a pat
+ * bumping the other pat, or the board is already won).
+ */
+export function attempt(state: ButterState, d: Dir): Attempt | null {
   if (state.won) return null;
-  const pose = step(state.level, state.pose, d);
-  if (!pose) return null;
+  const out = stepOutcome(state.level, state.pose, d);
+  if (out.kind === 'blocked') return null;
+  if (out.kind === 'fall') return { kind: 'fell', next: { ...state, falls: (state.falls ?? 0) + 1 }, why: out.why, ghost: out.ghost };
+  const pose = out.pose;
   const cells = blockCells(state.level, pose.block);
   const visited = cells.some((c) => !state.visited.includes(c)) ? [...new Set([...state.visited, ...cells])] : state.visited;
-  return { ...state, pose, visited, won: isWin(state.level, pose) };
+  return { kind: 'moved', next: { ...state, pose, visited, won: isWin(state.level, pose) } };
+}
+
+/** A safe roll only (null for a fall or a bump). */
+export function move(state: ButterState, d: Dir): ButterState | null {
+  const a = attempt(state, d);
+  return a?.kind === 'moved' ? a.next : null;
 }
 
 /** Swap which pat the pad moves (free: not a move). */
@@ -368,11 +403,13 @@ const BASE = { easy: 500, medium: 700, hard: 900 } as const;
 const PAR_POINTS = 30;
 const PERFECT = 500;
 const OVER_PAR = 30;
+/** Points off the finish for every fall. */
+export const FALL_COST = 75;
 const LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
 
 export const butterEngine: GameEngine<ButterState, ButterOptions> = {
   id: 'butter-melt',
-  saveVersion: 1,
+  saveVersion: 2,
   defaultOptions: { difficulty: 'medium' },
   optionDefs: [
     {
@@ -388,19 +425,20 @@ export const butterEngine: GameEngine<ButterState, ButterOptions> = {
   create(rng: Rng, { difficulty }) {
     const level = transformLevel(parseLevel(rng.pick(LIBRARY[difficulty])), rng.int(0, 7));
     const par = solveFrom(level, startPose(level))?.moves ?? 0;
-    return { level, pose: startPose(level), visited: [level.start], par, difficulty, won: false };
+    return { level, pose: startPose(level), visited: [level.start], par, difficulty, won: false, falls: 0 };
   },
   status: (s) => (s.won ? 'won' : 'playing'),
-  score: (s) => (s.won ? BASE[s.difficulty] + s.par * PAR_POINTS : 0),
+  score: (s) => (s.won ? Math.max(0, BASE[s.difficulty] + s.par * PAR_POINTS - (s.falls ?? 0) * FALL_COST) : 0),
   finalize(s, { seconds, moves, cleared }) {
     if (!cleared) return { score: 0, metrics: [] };
     const over = Math.max(0, moves - s.par);
     const efficiency = over === 0 ? PERFECT : Math.max(0, PERFECT - 100 - over * OVER_PAR);
-    const score = BASE[s.difficulty] + s.par * PAR_POINTS + efficiency + timeBonus(seconds, 30 + s.par * 6, 300);
+    const falls = s.falls ?? 0;
+    const score = Math.max(0, BASE[s.difficulty] + s.par * PAR_POINTS + efficiency + timeBonus(seconds, 30 + s.par * 6, 300) - falls * FALL_COST);
     return {
       score,
       metrics: [{ key: `fewest-moves-${s.difficulty}`, label: `Fewest Moves (${LABEL[s.difficulty]})`, value: moves, better: 'lower', format: 'int' }],
-      flags: over === 0 ? ['par'] : [],
+      flags: [...(over === 0 ? ['par'] : []), ...(falls === 0 ? ['no-fall'] : [])],
     };
   },
 };

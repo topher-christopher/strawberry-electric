@@ -47,6 +47,8 @@ interface MiniGameShellProps<S, O extends GameOptions> {
   stuckMessage?: string;
   /** Hide the stuck banner (game shows its own affordance). */
   suppressStuck?: boolean;
+  /** Let a finishing animation play (ms) before the results card slides up. */
+  victoryDelay?: number;
 }
 
 export function MiniGameShell<S, O extends GameOptions>({
@@ -59,6 +61,7 @@ export function MiniGameShell<S, O extends GameOptions>({
   victoryArt,
   stuckMessage = 'No moves left — try Undo or a new deal.',
   suppressStuck,
+  victoryDelay = 0,
 }: MiniGameShellProps<S, O>) {
   const { gameId, exitToRoom } = useGameLaunch();
   const meta = getGame(gameId);
@@ -92,8 +95,18 @@ export function MiniGameShell<S, O extends GameOptions>({
     };
   }, [style, dark, theme.surface]);
 
+  const [holdResult, setHoldResult] = useState(false);
   useEffect(() => {
     setResultHidden(false);
+    if (!session.result || !victoryDelay) {
+      setHoldResult(false);
+      return;
+    }
+    setHoldResult(true);
+    const t = window.setTimeout(() => setHoldResult(false), victoryDelay);
+    return () => window.clearTimeout(t);
+    // The delay is read once per finished run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.result]);
 
   const stuck = useMemo(
@@ -264,7 +277,7 @@ export function MiniGameShell<S, O extends GameOptions>({
         onStart={(p) => session.newGame(p)}
       />
       <HowToSheet meta={meta} open={howOpen} onClose={closeHowTo} />
-      {session.result && !resultHidden && (
+      {session.result && !resultHidden && !holdResult && (
         <VictoryOverlay
           meta={meta}
           result={session.result}

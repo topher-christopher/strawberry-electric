@@ -2,6 +2,8 @@
  * Built-in vector art for the living-room decor slots. Shown until matching
  * PNGs are dropped into `public/assets/room/...` (see artManifest.ts).
  */
+import { ArcyDrivePoster, AstoriaFishermenPoster, AstoriaSeaLionsPoster, ChristmasCarolPoster, DingoPoster, DjoPoster, FlipturnPoster, HippoCampusPoster, LurayPoster, XrayAnklePoster, XrayElbowPoster, ZenonPoster } from './PostersV18';
+import { OrchidArt, PeteArt, VaseThumbArt } from './PlantsArt';
 import type { AlaniId, LavaId, PosterId, TopperArtId } from '@/config/artManifest';
 import { useId } from 'react';
 import { ALANI_FLAVORS, LAVA_COLORS } from '@/config/decorCatalog';
@@ -32,6 +34,30 @@ export function PosterArt({ id }: { id: PosterId }) {
   switch (id) {
     case 'poster-christmas':
       return <ChristmasPoster u={u} />;
+    case 'poster-flipturn':
+      return <FlipturnPoster u={u} />;
+    case 'poster-arcy-drive':
+      return <ArcyDrivePoster u={u} />;
+    case 'poster-djo':
+      return <DjoPoster u={u} />;
+    case 'poster-hippo-campus':
+      return <HippoCampusPoster />;
+    case 'poster-dingo':
+      return <DingoPoster />;
+    case 'poster-xray-elbow':
+      return <XrayElbowPoster u={u} />;
+    case 'poster-xray-ankle':
+      return <XrayAnklePoster u={u} />;
+    case 'poster-christmas-carol':
+      return <ChristmasCarolPoster u={u} />;
+    case 'poster-astoria-fishermen':
+      return <AstoriaFishermenPoster />;
+    case 'poster-astoria-sealions':
+      return <AstoriaSeaLionsPoster u={u} />;
+    case 'poster-luray':
+      return <LurayPoster u={u} />;
+    case 'poster-zenon':
+      return <ZenonPoster u={u} />;
     case 'poster-mario-bros':
       return <MarioBrosPoster />;
     case 'poster-sonic':
@@ -266,6 +292,12 @@ export function TopperArt({ id, lava = 'pink' }: { id: TopperArtId; lava?: LavaI
       return <SnowGlobeTopper u={u} />;
     case 'topper-snowglobe-village-26':
       return <SnowGlobeVillageTopper u={u} />;
+    case 'topper-vase':
+      return <VaseThumbArt />;
+    case 'topper-orchid':
+      return <OrchidArt growth={60} />;
+    case 'topper-pete':
+      return <PeteArt />;
     case 'topper-2':
       return <LavaLamp u={u} color={lava} />;
     case 'topper-1':

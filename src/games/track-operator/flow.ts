@@ -1,10 +1,18 @@
 /**
- * Next Train · Flow — an endless shift at a busy interlocking.
+ * Track Operator (CH 16; Next Train's "Flow" mode until v1.7) — a shift at a
+ * busy interlocking.
  *
  * Trains come out of two tunnels at the top, run through a crossover (two
- * switches whose diagonals cross in a diamond), then a pair of platform
- * switches, and stop at the platforms at the bottom. Tap switches to send each
- * train to its own line's platform; tap a signal to hold trains.
+ * switches whose diagonals cross in a diamond), then a second, slow *recovery*
+ * crossover, then a pair of platform switches, and stop at the platforms at
+ * the bottom. Tap switches to send each train to its own line's platform; tap
+ * a signal to hold trains. A train sent the wrong way at the first crossover
+ * can still be saved at the recovery crossover: it crawls across (a speed
+ * restriction), arrives late, and scores less, but it's no longer lost.
+ *
+ * Shifts: Short (20 trains) and Full (40 trains) end with a win at the goal,
+ * or early after `WRONG_LIMIT` wrong platforms or a peak collision. Endless
+ * runs until a peak collision or the player clocks out (25+ trains = a win).
  *
  * Off-peak trains are careful: they brake for red signals, for anything in
  * front of them, and give way at the diamond (younger trains yield to older
@@ -25,6 +33,8 @@ export interface Seg {
   id: string;
   pts: Pt[];
   len: number;
+  /** Speed limit (the recovery crossover): trains crawl across and arrive late. */
+  slow?: boolean;
   /** Fixed next segment, or a switch that picks it. */
   next?: string;
   switchId?: string;
@@ -93,14 +103,23 @@ function seg(id: string, pts: Pt[], rest: Partial<Seg> = {}): Seg {
 function buildLayout(station: Station): Layout {
   const four = station === 'metro-center';
   const segs: Seg[] = [
-    seg('A0', [[18, -16], [18, 24]], { switchId: 'JA' }),
-    seg('B0', [[42, -16], [42, 24]], { switchId: 'JB' }),
-    seg('As', [[18, 24], [18, 48]], { next: 'A1' }),
-    seg('Ad', [[18, 24], [42, 48]], { next: 'B1' }),
-    seg('Bs', [[42, 24], [42, 48]], { next: 'B1' }),
-    seg('Bd', [[42, 24], [18, 48]], { next: 'A1' }),
-    seg('A1', [[18, 48], [18, 60]], { switchId: 'SA' }),
-    seg('B1', [[42, 48], [42, 60]], four ? { switchId: 'SB' } : { next: 'P3' }),
+    // Tunnels → first crossover (switches JA / JB).
+    seg('A0', [[18, -16], [18, 14]], { switchId: 'JA' }),
+    seg('B0', [[42, -16], [42, 14]], { switchId: 'JB' }),
+    seg('As', [[18, 14], [18, 30]], { next: 'A1' }),
+    seg('Ad', [[18, 14], [42, 30]], { next: 'B1' }),
+    seg('Bs', [[42, 14], [42, 30]], { next: 'B1' }),
+    seg('Bd', [[42, 14], [18, 30]], { next: 'A1' }),
+    // Recovery crossover (switches RA / RB): the diagonals are a slow order.
+    seg('A1', [[18, 30], [18, 36]], { switchId: 'RA' }),
+    seg('B1', [[42, 30], [42, 36]], { switchId: 'RB' }),
+    seg('A2', [[18, 36], [18, 52]], { next: 'A3' }),
+    seg('Ax', [[18, 36], [42, 52]], { next: 'B3', slow: true }),
+    seg('B2', [[42, 36], [42, 52]], { next: 'B3' }),
+    seg('Bx', [[42, 36], [18, 52]], { next: 'A3', slow: true }),
+    // Platform switches (SA / SB).
+    seg('A3', [[18, 52], [18, 60]], { switchId: 'SA' }),
+    seg('B3', [[42, 52], [42, 60]], four ? { switchId: 'SB' } : { next: 'P3' }),
     seg('P1', [[18, 60], [8, 70], [8, 124]], { platform: 0 }),
     seg('P2', [[18, 60], [26, 70], [26, 124]], { platform: 1 }),
   ];
@@ -111,16 +130,18 @@ function buildLayout(station: Station): Layout {
     segs.push(seg('P3', [[42, 60], [42, 124]], { platform: 2 }));
   }
   const switches: SwitchDef[] = [
-    { id: 'JA', at: [18, 24], options: ['As', 'Ad'] },
-    { id: 'JB', at: [42, 24], options: ['Bs', 'Bd'] },
+    { id: 'JA', at: [18, 14], options: ['As', 'Ad'] },
+    { id: 'JB', at: [42, 14], options: ['Bs', 'Bd'] },
+    { id: 'RA', at: [18, 36], options: ['A2', 'Ax'] },
+    { id: 'RB', at: [42, 36], options: ['B2', 'Bx'] },
     { id: 'SA', at: [18, 60], options: ['P1', 'P2'] },
   ];
   if (four) switches.push({ id: 'SB', at: [42, 60], options: ['P3', 'P4'] });
   const signals: SignalDef[] = [
-    { id: 'sigA', seg: 'A0', s: distToAlong([[18, -16], [18, 24]], 19), at: [11, 19] },
-    { id: 'sigB', seg: 'B0', s: distToAlong([[42, -16], [42, 24]], 19), at: [49, 19] },
-    { id: 'sigA1', seg: 'A1', s: 7, at: [11, 55] },
-    { id: 'sigB1', seg: 'B1', s: 7, at: [49, 55] },
+    { id: 'sigA', seg: 'A0', s: distToAlong([[18, -16], [18, 14]], 9), at: [11, 9] },
+    { id: 'sigB', seg: 'B0', s: distToAlong([[42, -16], [42, 14]], 9), at: [49, 9] },
+    { id: 'sigA1', seg: 'A1', s: 2.5, at: [11, 32.5] },
+    { id: 'sigB1', seg: 'B1', s: 2.5, at: [49, 32.5] },
   ];
   return {
     segs: Object.fromEntries(segs.map((s) => [s.id, s])),
@@ -147,6 +168,8 @@ export const TRAIN_LEN = 9;
 const BODY_STEP = 1.5;
 const V_CAREFUL = 9;
 const V_PEAK = 12;
+/** The recovery crossover's speed restriction. */
+export const V_SLOW = 3.6;
 const ACCEL = 14;
 const DECEL = 30;
 const DWELL = 2.2;
@@ -169,10 +192,20 @@ export interface FlowTrain {
   served: boolean;
   /** Came out at peak: doesn't brake for other trains. */
   peak: boolean;
+  /** Took the slow recovery crossover: arrives late (fewer points). */
+  late?: boolean;
 }
+
+export type ShiftMode = 'short' | 'full' | 'endless';
+/** Trains a shift asks for (endless: clock out after this many for a win). */
+export const SHIFT_GOALS: Record<ShiftMode, number> = { short: 20, full: 40, endless: 25 };
+/** Wrong platforms that end a Short or Full shift (endless has no limit). */
+export const WRONG_LIMIT = 5;
+export type EndReason = 'goal' | 'crash' | 'strikes' | 'clockout';
 
 export interface FlowState {
   mode: 'flow';
+  shift: ShiftMode;
   station: Station;
   t: number;
   trains: FlowTrain[];
@@ -183,6 +216,8 @@ export interface FlowState {
   seed: number;
   nextId: number;
   delivered: number;
+  /** Of `delivered`: trains saved by the recovery crossover. */
+  late: number;
   wrong: number;
   streak: number;
   bestStreak: number;
@@ -191,6 +226,7 @@ export interface FlowState {
   crash: Pt | null;
   /** Shift clocked out by the player. */
   clockedOut: boolean;
+  endReason: EndReason | null;
 }
 
 /** One Mulberry32 step on a seed kept in the state. */
@@ -224,12 +260,13 @@ function rollNext(state: { seed: number; t: number; station: Station }, from: nu
   return { next: { at: from + spawnGap(from), portal: r1 < 0.5 ? 'A' : 'B', line: lines[Math.floor(r2 * lines.length)] }, seed: s2 };
 }
 
-export function createFlow(rng: Rng, station: Station): FlowState {
+export function createFlow(rng: Rng, station: Station, shift: ShiftMode = 'short'): FlowState {
   const seed = rng.int(1, 2 ** 31 - 1);
   const base = { seed, t: 0, station };
   const rolled = rollNext(base, -spawnGap(0) + 1.2);
   return {
     mode: 'flow',
+    shift,
     station,
     t: 0,
     trains: [],
@@ -239,6 +276,7 @@ export function createFlow(rng: Rng, station: Station): FlowState {
     seed: rolled.seed,
     nextId: 1,
     delivered: 0,
+    late: 0,
     wrong: 0,
     streak: 0,
     bestStreak: 0,
@@ -246,6 +284,7 @@ export function createFlow(rng: Rng, station: Station): FlowState {
     over: false,
     crash: null,
     clockedOut: false,
+    endReason: null,
   };
 }
 
@@ -356,17 +395,26 @@ function stopAhead(L: Layout, state: FlowState, t: FlowTrain, look: number): num
 
 const near = (p: Pt, q: Pt, gap: number) => Math.abs(p[0] - q[0]) < gap && Math.abs(p[1] - q[1]) < gap && Math.hypot(p[0] - q[0], p[1] - q[1]) < gap;
 
-/** Platforms reachable from each segment (for hints). */
-function reachable(L: Layout, segId: string, memo = new Map<string, Set<number>>()): Set<number> {
+/** Platforms reachable from each segment (for hints); `direct` skips the slow recovery diagonals. */
+function reachable(L: Layout, segId: string, memo = new Map<string, Set<number>>(), direct = false): Set<number> {
   const hit = memo.get(segId);
   if (hit) return hit;
   const sg = L.segs[segId];
   const out = new Set<number>();
+  if (direct && sg.slow) {
+    memo.set(segId, out);
+    return out;
+  }
   if (sg.platform !== undefined) out.add(sg.platform);
   const nexts = sg.next ? [sg.next] : sg.switchId ? L.switches.find((x) => x.id === sg.switchId)!.options : [];
-  nexts.forEach((n) => reachable(L, n, memo).forEach((p) => out.add(p)));
+  nexts.forEach((n) => reachable(L, n, memo, direct).forEach((p) => out.add(p)));
   memo.set(segId, out);
   return out;
+}
+
+/** Can a train on `segId` still reach `platform` with the switches as they could be set? */
+export function canStillReach(L: Layout, segId: string, platform: number): boolean {
+  return reachable(L, segId).has(platform);
 }
 
 /* ------------------------------------------------------------------ */
@@ -382,23 +430,31 @@ export function toggleSignal(state: FlowState, id: string): FlowState {
 }
 
 export function clockOut(state: FlowState): FlowState {
-  return { ...state, over: true, clockedOut: true };
+  return { ...state, over: true, clockedOut: true, endReason: 'clockout' };
 }
 
-/** The switch that the first train heading the wrong way needs flipped. */
+/**
+ * The switch that the first train heading the wrong way needs flipped. A
+ * straight run to its platform beats the slow recovery crossover, which is
+ * only suggested once the direct way is gone.
+ */
 export function flowHint(state: FlowState): string | null {
   const L = LAYOUTS[state.station];
-  const memo = new Map<string, Set<number>>();
-  for (const t of [...state.trains].sort((a, b) => a.id - b.id)) {
+  const any = new Map<string, Set<number>>();
+  const direct = new Map<string, Set<number>>();
+  for (const t of [...state.trains].filter((x) => !x.served).sort((a, b) => a.id - b.id)) {
     const want = L.platforms.indexOf(t.line);
     if (want < 0) continue;
     let segId = t.path[t.path.length - 1];
-    for (let hops = 0; hops < 4; hops++) {
+    for (let hops = 0; hops < 6; hops++) {
       const sg = L.segs[segId];
       if (sg.switchId) {
         const sw = L.switches.find((x) => x.id === sg.switchId)!;
         const set = state.switches[sw.id] ?? 0;
-        if (!reachable(L, sw.options[set], memo).has(want) && reachable(L, sw.options[set ? 0 : 1], memo).has(want)) return sw.id;
+        const here = sw.options[set];
+        const there = sw.options[set ? 0 : 1];
+        if (!reachable(L, here, direct, true).has(want) && reachable(L, there, direct, true).has(want)) return sw.id;
+        if (!reachable(L, here, any).has(want) && reachable(L, there, any).has(want)) return sw.id;
       }
       const n = nextSeg(L, state.switches, segId);
       if (!n) break;
@@ -413,9 +469,12 @@ export function flowHint(state: FlowState): string | null {
 /* ------------------------------------------------------------------ */
 
 export interface TickEvents {
-  served: { line: number; ok: boolean; at: Pt }[];
+  served: { line: number; ok: boolean; late: boolean; at: Pt }[];
   spawned: number;
 }
+
+/** A late (recovered) train scores this share of an on-time one. */
+export const LATE_SHARE = 0.5;
 
 function step(state: FlowState, dt: number, ev: TickEvents): FlowState {
   const L = LAYOUTS[state.station];
@@ -424,11 +483,14 @@ function step(state: FlowState, dt: number, ev: TickEvents): FlowState {
   let next = state.next;
   let nextId = state.nextId;
   let { delivered, wrong, streak, bestStreak, score } = state;
+  let late = state.late ?? 0;
+  let endReason: EndReason | null = null;
   const bodies = new Map(state.trains.map((tr) => [tr.id, bodyPoints(L, tr)]));
   const moved: FlowTrain[] = [];
 
   for (const tr of state.trains) {
     let { v, s, dwell, served } = tr;
+    let lateTrain = tr.late ?? false;
     let path = tr.path;
     if (dwell > 0) {
       dwell = Math.max(0, dwell - dt);
@@ -436,7 +498,14 @@ function step(state: FlowState, dt: number, ev: TickEvents): FlowState {
       continue;
     }
     const vmax = tr.peak ? V_PEAK : V_CAREFUL;
-    let target = vmax;
+    const here = L.segs[path[path.length - 1]];
+    let target = here.slow ? Math.min(vmax, V_SLOW) : vmax;
+    // Ease into the recovery crossover's speed restriction instead of slamming on the brakes.
+    const ahead = nextSeg(L, state.switches, here.id);
+    if (!here.slow && ahead && L.segs[ahead].slow) {
+      const d = Math.max(0, here.len - tr.s);
+      target = Math.min(target, Math.sqrt(V_SLOW * V_SLOW + 2 * DECEL * 0.5 * d));
+    }
     // Brake for red signals and the platform stop.
     const look = (v * v) / (2 * DECEL) + 6;
     const stop = stopAhead(L, state, tr, look);
@@ -478,6 +547,7 @@ function step(state: FlowState, dt: number, ev: TickEvents): FlowState {
       s -= L.segs[segId].len;
       segId = n;
       path = [...path.slice(-3), n];
+      if (L.segs[n].slow) lateTrain = true;
     }
     if (gone) continue;
     // Arriving at a platform: dwell, then score.
@@ -491,14 +561,19 @@ function step(state: FlowState, dt: number, ev: TickEvents): FlowState {
         delivered++;
         streak++;
         bestStreak = Math.max(bestStreak, streak);
-        score += (tr.peak ? 150 : 100) + 10 * Math.min(streak, 20);
+        const base = (tr.peak ? 150 : 100) + 10 * Math.min(streak, 20);
+        // Saved by the recovery crossover: on the right platform, just late.
+        score += lateTrain ? Math.round(base * LATE_SHARE) : base;
+        if (lateTrain) late++;
+        if (state.shift !== 'endless' && delivered >= SHIFT_GOALS[state.shift]) endReason = 'goal';
       } else {
         wrong++;
         streak = 0;
+        if (state.shift !== 'endless' && wrong >= WRONG_LIMIT) endReason = 'strikes';
       }
-      ev.served.push({ line: tr.line, ok, at: pointOnSeg(sg, s) });
+      ev.served.push({ line: tr.line, ok, late: ok && lateTrain, at: pointOnSeg(sg, s) });
     }
-    moved.push({ ...tr, v, s, dwell, served, path });
+    moved.push({ ...tr, v, s, dwell, served, path, late: lateTrain });
   }
 
   // Spawn when the tunnel mouth is clear.
@@ -531,7 +606,8 @@ function step(state: FlowState, dt: number, ev: TickEvents): FlowState {
     }
   }
 
-  return { ...state, t, trains, seed, next, nextId, delivered, wrong, streak, bestStreak, score, over: Boolean(crash), crash };
+  if (crash) endReason = 'crash';
+  return { ...state, t, trains, seed, next, nextId, delivered, late, wrong, streak, bestStreak, score, over: Boolean(crash) || endReason !== null, crash, endReason };
 }
 
 /** Advance the shift by `dt` seconds (in small sub-steps). */

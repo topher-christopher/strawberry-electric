@@ -138,7 +138,8 @@ export function VictoryOverlay({ meta, result, onPlayAgain, onRoom, onDaily, onC
         )}
 
         <div className="mt-4 flex gap-2">
-          <button type="button" onClick={onRoom} className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-game-bg ring-1 ring-game-line active:translate-y-px" aria-label="Back to room">
+          {/* The last Triple Feature tape goes home by way of the scorecard, so the who-won question never gets skipped. */}
+          <button type="button" onClick={circuitRef && !nextTape ? onCircuit : onRoom} className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-game-bg ring-1 ring-game-line active:translate-y-px" aria-label="Back to room">
             <Icon name="home" />
           </button>
           <button type="button" onClick={onViewBoard} className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-game-bg ring-1 ring-game-line active:translate-y-px" aria-label="View the final board">

@@ -7,6 +7,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { HangerId } from '@/config/artManifest';
 import { XmasCountdownHanger } from './HangersHoliday';
+import { JanFourthStitch, KrustyWindow, PlantShelf, ShotGlassShelf, SoItGoesStitch } from './HangersV18';
+import { OrchidArt } from './PlantsArt';
 import { BERRY_BODY, BERRY_LEAVES, BERRY_STEM, BOLT } from './Emblem';
 
 const full = { width: '100%', height: '100%', display: 'block', overflow: 'visible' } as const;
@@ -15,7 +17,7 @@ const DISPLAY = 'Bungee, Impact, sans-serif';
 export const NEON_HANGERS: HangerId[] = ['hang-berry-neon', 'hang-wahh-neon', 'hang-cheese-neon', 'hang-newyear'];
 
 /** How much wider than tall a hanger hangs (the pennant needs room to be read). */
-export const HANGER_WIDTH: Partial<Record<HangerId, number>> = { 'hang-vetter': 1.45 };
+export const HANGER_WIDTH: Partial<Record<HangerId, number>> = { 'hang-vetter': 1.45, 'hang-shot-glasses': 1.5, 'hang-plant-shelf': 1.2 };
 
 /** A glass tube: a soft edge so it reads on pale walls, halo, solid colour, white-hot core. */
 function Tube({ d, color, width = 3.2, weak }: { d: string; color: string; width?: number; weak?: boolean }) {
@@ -268,5 +270,24 @@ export function HangerArt({ id, play = 0 }: { id: HangerId; play?: number }) {
       return <NewYearNeon />;
     case 'hang-xmas-countdown-26':
       return <XmasCountdownHanger />;
+    case 'hang-stitch-so-it-goes':
+      return <SoItGoesStitch />;
+    case 'hang-stitch-jan-4':
+      return <JanFourthStitch />;
+    case 'hang-krusty-window':
+      return <KrustyWindow />;
+    case 'hang-shot-glasses':
+      return <ShotGlassShelf />;
+    case 'hang-plant-shelf':
+      // Thumbnail: the shelf with an orchid on it (the room shows the live plant).
+      return (
+        <PlantShelf>
+          <g transform="translate(30 6) scale(0.62)">
+            <foreignObject width="100" height="100">
+              <OrchidArt growth={40} />
+            </foreignObject>
+          </g>
+        </PlantShelf>
+      );
   }
 }

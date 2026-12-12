@@ -29,10 +29,12 @@ import {
   isSlotOpen,
   isWideTopper,
   milestoneFor,
+  plantsShown,
   posterCopies,
   shownFlavors,
   slotMilestone,
   toggleFlavor,
+  visibleDecor,
   type DecorId,
   type DecorSlot,
   type DecorState,
@@ -51,6 +53,9 @@ import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
 import { DecorCard, DecorThumb, decorStatus, type DecorStatus } from './DecorCard';
 import { TopperView } from './WallDecor';
+import { FlowerShopCard, OrchidCard } from './GardenCard';
+import { FLOWER_BY_ID, bloomAge, daysLeft, orchidThirsty } from '@/config/garden';
+import { OrchidArt, VaseThumbArt } from '@/components/fallbacks/PlantsArt';
 
 /** Something being tried on the wall without being equipped. */
 export interface DecorPreview {
@@ -71,7 +76,8 @@ const CATEGORIES: { id: string; label: string; icon: IconName; slots: DecorSlot[
 
 const isPosterSlot = (t: DecorSlot): t is PosterSlot => (POSTER_SLOTS as string[]).includes(t);
 const isTopperSlot = (t: DecorSlot): t is TopperSlot => (TOPPER_SLOTS as string[]).includes(t);
-const hasVariants = (id: string) => id === 'topper-cans' || id === 'topper-2';
+const hasVariants = (id: string) => id === 'topper-cans' || id === 'topper-2' || id === 'hang-plant-shelf';
+const GARDEN_ITEMS = ['topper-vase', 'topper-orchid', 'hang-plant-shelf'];
 
 /** One tile in the grid. Poster families hold several designs behind one tile. */
 interface GridItem {
@@ -235,6 +241,11 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, reveal, wide }: 
   const note = (item: GridItem) => {
     const other = elsewhere(item);
     if (other) return other;
+    if (item.key === 'topper-vase' && ownedAny(item)) {
+      const v = garden.vase && bloomAge(garden.vase, Date.now()) < 1 ? garden.vase : null;
+      return v ? `${FLOWER_BY_ID[v.flower].name} · ${daysLeft(v, Date.now())}d left` : garden.stem ? `${FLOWER_BY_ID[garden.stem].name} waiting` : 'Empty vase';
+    }
+    if (item.key === 'topper-orchid' && ownedAny(item)) return plantOut('orchid') && orchidThirsty(garden.orchid, Date.now()) ? 'Thirsty 💧' : 'Plant';
     if (item.ids.length > 1) return `${item.ids.filter(owns).length}/${item.ids.length} yours`;
     if (hasVariants(item.key)) return 'Has options';
     if (isWideTopper(item.ids[0])) return ownedAny(item) && !open('topper2') ? 'Needs TV Top Right' : 'Both spots';
@@ -248,6 +259,8 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, reveal, wide }: 
   };
 
   const flavors = shownFlavors(decor, progress);
+  const garden = useArcadeStore((s) => s.garden);
+  const plantOut = (plant: 'vase' | 'orchid') => plantsShown(visibleDecor(decor, progress), progress)[plant];
   const thumb = (id: ItemId) =>
     id === 'topper-cans' || id === 'topper-2' ? (
       <div className="h-full" style={{ aspectRatio: '1 / 1' }}>
@@ -414,6 +427,46 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, reveal, wide }: 
                   );
                 })}
               </Drawer>
+            )}
+            {focused.key === 'hang-plant-shelf' && owns('hang-plant-shelf') && (
+              <Drawer label="On the shelf">
+                {(['orchid', 'vase'] as const).map((plant) => {
+                  const id = plant === 'vase' ? 'topper-vase' : 'topper-orchid';
+                  const have = owns(id);
+                  return (
+                    <Variant
+                      key={plant}
+                      name={plant === 'vase' ? 'Vase & Flowers' : 'Orchid'}
+                      on={decor.shelfPlant === plant}
+                      locked={!have}
+                      onClick={() => {
+                        if (!have) {
+                          feedback('invalid');
+                          const m = milestoneFor(id);
+                          if (m) toast(`${m.name}: ${m.desc.toLowerCase()} (${progressText(m, progress)})`, { icon: 'lock' });
+                          return;
+                        }
+                        feedback('select');
+                        // Each plant is one object: moving it to the shelf takes it off the TV.
+                        const patch: Partial<DecorState> = { shelfPlant: plant };
+                        if (decor.topper === id) patch.topper = null;
+                        if (decor.topper2 === id) patch.topper2 = null;
+                        setDecor(patch);
+                      }}
+                    >
+                      <div className="h-full" style={{ aspectRatio: '1 / 1' }}>
+                        {plant === 'vase' ? <VaseThumbArt /> : <OrchidArt growth={40} />}
+                      </div>
+                    </Variant>
+                  );
+                })}
+              </Drawer>
+            )}
+            {GARDEN_ITEMS.includes(focused.key) && (
+              <div className="mt-2 space-y-2">
+                {(focused.key === 'topper-vase' || (focused.key === 'hang-plant-shelf' && decor.shelfPlant === 'vase')) && <FlowerShopCard owned={owns('topper-vase')} compact />}
+                {(focused.key === 'topper-orchid' || (focused.key === 'hang-plant-shelf' && decor.shelfPlant === 'orchid')) && <OrchidCard owned={owns('topper-orchid')} out={plantOut('orchid')} />}
+              </div>
             )}
             {focused.key === 'topper-2' && owns('topper-2') && (
               <Drawer label="Lava lamp colors">

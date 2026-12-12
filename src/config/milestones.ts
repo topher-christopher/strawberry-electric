@@ -16,7 +16,7 @@
  * Holiday packs are the exception: short, time-limited and kept easy on purpose.
  * Adding a decoration later? Hang it on a counter she has not reached yet.
  */
-import { BIG_POP, BIG_SHIFT, CHAIN_STREAK, QUICK_WIN_SECONDS, type FeatId } from './feats';
+import { BIG_POP, BIG_SHIFT, BOOSTER_PARTY, CHAIN_STREAK, MEGA_POP, QUICK_WIN_SECONDS, type FeatId } from './feats';
 import { GAME_IDS, type GameId } from './gameIds';
 import { GAME_MODES, WARMUP_RUNS } from './gameModes';
 import { getGame } from './gamesRegistry';
@@ -172,6 +172,9 @@ const COUCH = group('couch', [
   ...counted((p) => p.latePlays, 'late games', [['late-show', 'The Late Show', '🌙', 100, 'Play 100 games between midnight and 4am', 'poster-twilight']]),
   ...counted((p) => p.latePlays, 'late games', [['midnight-snack', 'Midnight Snack', '🍔', 250, 'Play 250 games between midnight and 4am', 'poster-sb-patrick']]),
   ...counted(days, 'days', [['flower-power', 'Flower Power', '🌺', 75, 'Play on 75 different days', 'wp-flowers']]),
+  // v1.8 living decor: the orchid is the first plant; the vase opens the Flower Shop.
+  ...counted(days, 'days', [['green-thumb', 'Green Thumb', '🪴', 24, 'Play on 24 different days (your first plant: an orchid)', 'topper-orchid']]),
+  ...counted(wins, 'wins', [['fresh-cut', 'Fresh Cut', '💐', 650, 'Win 650 games (a vase, and flowers to earn for it)', 'topper-vase']]),
   ...counted(days, 'days', [['stick-season', 'Stick Season', '🍂', 150, 'Play on 150 different days', 'poster-noah-kahn']]),
   ...counted(days, 'days', [['rainbow-road', 'Rainbow Road', '🌈', 180, 'Play on 180 different days', 'poster-mario-kart']]),
   ...counted(plays, 'games', [['flower-cup', 'Flower Cup', '🌼', 3000, 'Play 3,000 games', 'topper-waluigi']]),
@@ -424,16 +427,16 @@ const GAME_COPY: Record<GameId, GameCopy> = {
     bestReward: ['poster-sb-imagination'],
     tricks: [{ id: 'pen-not-pencil', name: 'Pen, Not Pencil', emoji: '🖊️', target: 60, unit: 'puzzles', desc: 'Solve 60 9×9 puzzles without one wrong number', value: feat('sudoku', 'cleanSolve'), rewards: ['poster-breaking-dawn'] }],
   },
-  'tape-jam': {
-    short: 'Tape Jam',
+  'tape-return': {
+    short: 'Tape Return',
     emoji: '📼',
     fan: 'Video Store Regular',
     master: 'Rental Royalty',
     best: 'Fast Forward',
     fanReward: ['poster-eclipse'],
     tricks: [
-      { id: 'be-kind-rewind', name: 'Be Kind, Rewind', emoji: '⏪', target: 40, unit: 'puzzles', desc: 'Free the Strawberry Electric tape in par (the fewest possible moves) 40 times', value: feat('tape-jam', 'parSolve'), rewards: ['poster-sb-flowers'] },
-      { id: 'overnight-return', name: 'Overnight Return', emoji: '🌙', target: 50, unit: 'wins', desc: 'Clear 50 Hard tape jams', value: modeWins('tape-jam', 'hard') },
+      { id: 'be-kind-rewind', name: 'Be Kind, Rewind', emoji: '⏪', target: 40, unit: 'puzzles', desc: 'Free the Strawberry Electric tape in par (the fewest possible moves) 40 times', value: feat('tape-return', 'parSolve'), rewards: ['poster-sb-flowers'] },
+      { id: 'overnight-return', name: 'Overnight Return', emoji: '🌙', target: 50, unit: 'wins', desc: 'Clear 50 Hard Tape Returns', value: modeWins('tape-return', 'hard') },
     ],
   },
   'next-train': {
@@ -446,7 +449,7 @@ const GAME_COPY: Record<GameId, GameCopy> = {
     bestReward: ['poster-lisbon-nata'],
     tricks: [
       { id: 'rush-hour-hero', name: 'Rush Hour Hero', emoji: '🚉', target: 75, unit: 'wins', desc: 'Clear 75 Rush Hour yards', value: modeWins('next-train', 'rush-easy', 'rush-medium', 'rush-hard'), rewards: ['poster-bcn-guell'] },
-      { id: 'peak-service', name: 'Peak Service', emoji: '🚦', target: 25, unit: 'shifts', desc: `Deliver ${BIG_SHIFT}+ trains in one Flow shift, 25 times`, value: feat('next-train', 'bigShift') },
+      { id: 'yard-master', name: 'Yard Master', emoji: '🛤️', target: 60, unit: 'wins', desc: 'Clear 60 Hard Rush Hour yards', value: modeWins('next-train', 'rush-hard'), rewards: ['poster-astoria-fishermen'] },
     ],
   },
   'butter-melt': {
@@ -461,6 +464,65 @@ const GAME_COPY: Record<GameId, GameCopy> = {
     tricks: [
       { id: 'hot-skillet', name: 'Hot Skillet', emoji: '🍳', target: 40, unit: 'boards', desc: 'Drop the butter in par (the fewest possible moves) 40 times', value: feat('butter-melt', 'parSolve'), rewards: ['wp-cheddar'] },
       { id: 'knife-skills', name: 'Knife Skills', emoji: '🔪', target: 50, unit: 'wins', desc: 'Melt 50 Fridge Cold boards (Hard: knives and heavy scales)', value: modeWins('butter-melt', 'hard'), rewards: ['hang-cheese-neon'] },
+      { id: 'steady-hands', name: 'Steady Hands', emoji: '🫳', target: 100, unit: 'boards', desc: 'Melt 100 boards without the butter falling once', value: feat('butter-melt', 'noFall'), rewards: ['poster-astoria-sealions'] },
+    ],
+  },
+  // v1.7 tapes: grinds sized like the rest (weeks to months). Decor rewards get hung on these later.
+  'pop-them-2': {
+    short: 'Pop Them! 2',
+    emoji: '✨',
+    fan: 'Sticker Collector',
+    master: 'Holo Hoarder',
+    best: 'Shiny Upgrade',
+    fanReward: ['poster-djo'],
+    masterReward: ['poster-hippo-campus'],
+    bestReward: ['hang-plant-shelf'],
+    tricks: [
+      { id: 'mega-mega', name: 'Mega Mega Pop', emoji: '🌟', target: 150, unit: 'games', desc: `Pop ${MEGA_POP}+ stickers at once (boosters and chain blasts count) in 150 games`, value: feat('pop-them-2', 'megaPop'), rewards: ['hang-shot-glasses'] },
+      { id: 'booster-party', name: 'Booster Party', emoji: '🎉', target: 100, unit: 'games', desc: `Set off ${BOOSTER_PARTY}+ boosters in one game, 100 times`, value: feat('pop-them-2', 'boosterParty'), rewards: ['poster-arcy-drive'] },
+      { id: 'wave-rider', name: 'Wave Rider', emoji: '🌊', target: 75, unit: 'wins', desc: 'Clear all three waves of a 3-Wave Cascade 75 times', value: modeWins('pop-them-2', 'waves'), rewards: ['poster-flipturn'] },
+    ],
+  },
+  'track-operator': {
+    short: 'Track Operator',
+    emoji: '🚦',
+    fan: 'Signal Box Regular',
+    master: 'Chief Dispatcher',
+    best: 'On Schedule',
+    fanReward: ['poster-luray'],
+    masterReward: ['hang-krusty-window'],
+    bestReward: ['poster-dingo'],
+    tricks: [
+      // Moved over from Next Train's Flow mode (same id, so it keeps counting).
+      { id: 'peak-service', name: 'Peak Service', emoji: '🚇', target: 25, unit: 'shifts', desc: `Deliver ${BIG_SHIFT}+ trains in one Endless shift, 25 times`, value: feat('track-operator', 'bigShift') },
+      { id: 'no-wrong-turns', name: 'No Wrong Turns', emoji: '🛤️', target: 60, unit: 'shifts', desc: 'Win 60 Short or Full shifts without a single wrong platform', value: feat('track-operator', 'perfectShift'), rewards: ['poster-xray-ankle'] },
+      { id: 'double-shift', name: 'Double Shift', emoji: '🕐', target: 50, unit: 'wins', desc: 'Win 50 Full shifts (40 trains)', value: modeWins('track-operator', 'full'), rewards: ['poster-xray-elbow'] },
+    ],
+  },
+  mahjong: {
+    short: 'Pocket Mahjong',
+    emoji: '🀄',
+    fan: 'Tea House Regular',
+    master: 'Grand Master of the Table',
+    best: 'Reading the Tiles',
+    tricks: [
+      { id: 'pattern-collector', name: 'Pattern Collector', emoji: '🎴', target: 50, unit: 'hands', desc: 'Win 50 hands with a named pattern (All Chows, All Pongs, a Flush or a Dragon Pong)', value: feat('mahjong', 'mjPattern') },
+      { id: 'teachers-pet', name: "Teacher's Pet", emoji: '🍎', target: 30, unit: 'sets', desc: 'Get all 8 Strategy Drills right, 30 times', value: feat('mahjong', 'drillAce') },
+      { id: 'open-table', name: 'Open Table', emoji: '🀅', target: 75, unit: 'wins', desc: 'Win 75 hands at the Open Table (no coaching)', value: modeWins('mahjong', 'free') },
+    ],
+  },
+  'tape-jam': {
+    short: 'Tape Jam',
+    emoji: '🌙',
+    fan: 'Night Owl',
+    master: 'Store Manager',
+    best: 'Rewound & Ready',
+    fanReward: ['poster-zenon'],
+    masterReward: ['hang-stitch-jan-4'],
+    bestReward: ['topper-pete'],
+    tricks: [
+      { id: 'perfect-return', name: 'Perfect Return', emoji: '📼', target: 60, unit: 'boards', desc: 'Return every tape in par (the fewest possible moves) 60 times', value: feat('tape-jam', 'parSolve'), rewards: ['poster-christmas-carol'] },
+      { id: 'overnight-crunch', name: 'Overnight Crunch', emoji: '🌃', target: 75, unit: 'wins', desc: 'Clear 75 Hard Tape Jams', value: modeWins('tape-jam', 'hard'), rewards: ['hang-stitch-so-it-goes'] },
     ],
   },
 };

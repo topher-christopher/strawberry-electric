@@ -1,0 +1,439 @@
+import { useEffect, useMemo, useState } from 'react';
+import { MiniGameShell, type ShellAction } from '@/components/MiniGameShell';
+import { useGameSession } from '@/games/useGameSession';
+import { useElementSize } from '@/hooks/useElementSize';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { feedback } from '@/utils/feedback';
+import { cx, formatNumber } from '@/utils/format';
+import {
+  answerDrill,
+  claim,
+  coachTip,
+  concealedKongs,
+  connected,
+  declareKong,
+  declareSelfDrawn,
+  discard,
+  drillCorrect,
+  drillScore,
+  DRILLS,
+  DRILL_PASS,
+  mahjongEngine,
+  myDiscards,
+  nextDrill,
+  pass,
+  readyTiles,
+  SEAT_NAMES,
+  type Claim,
+  type MahjongState,
+  type TableEvent,
+} from './engine';
+import { countsOf, isComplete, kindName, kindOf, multiplierOf, sortTiles } from './tiles';
+import { MahjongTile } from './TileFace';
+
+const WINDS = ['South', 'West', 'North', 'East'];
+const STEP_MS = 260;
+
+const claimLabel = (c: Claim) => (c.kind === 'chow' ? `CHOW` : c.kind === 'mahjong' ? 'MAHJONG!' : c.kind.toUpperCase());
+
+function narrate(e: TableEvent): string {
+  const who = SEAT_NAMES[e.seat];
+  const tile = e.tile !== undefined ? kindName(kindOf(e.tile)) : '';
+  switch (e.what) {
+    case 'discard':
+      return `${who} threw ${tile}`;
+    case 'chow':
+    case 'pong':
+    case 'kong':
+      return `${who} ${e.what === 'chow' ? 'chows' : e.what === 'pong' ? 'pongs' : 'kongs'} ${tile}!`;
+    case 'flower':
+      return `${who} drew a Flower ✿`;
+    case 'mahjong':
+      return `${who}: Mahjong!`;
+    case 'self-drawn':
+      return `${who}: Mahjong on their own draw!`;
+    default:
+      return '';
+  }
+}
+
+/** One opponent: name, tiles in hand, called sets, and their discard pond. */
+function Opponent({ s, seat, tile, active, fresh }: { s: MahjongState; seat: number; tile: number; active: boolean; fresh: Map<number, number> }) {
+  const p = s.players[seat];
+  const showHand = s.phase === 'over';
+  return (
+    <div className={cx('flex min-w-0 flex-col gap-1 rounded-xl bg-game-surface/80 p-1.5 ring-1 transition-shadow', active ? 'ring-2 ring-game-accent shadow-[0_0_10px_rgb(var(--g-accent)/0.4)]' : 'ring-game-line')}>
+      <div className="flex items-center justify-between gap-1 text-[11px] font-bold leading-none">
+        <span className="truncate">
+          {SEAT_NAMES[seat]} <span className="font-normal text-game-muted">· {WINDS[seat]}</span>
+        </span>
+        <span className="shrink-0 tabular-nums text-game-muted">{p.hand.length}🀫{p.flowers.length ? ` ✿${p.flowers.length}` : ''}</span>
+      </div>
+      {showHand && (
+        <div className="flex flex-wrap gap-px">
+          {sortTiles(p.hand).map((id) => (
+            <MahjongTile key={id} id={id} w={tile * 0.8} />
+          ))}
+        </div>
+      )}
+      {p.melds.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {p.melds.map((m, i) => (
+            <span key={i} className="flex gap-px rounded bg-game-accent/10 p-px">
+              {m.tiles.map((id) => (
+                <MahjongTile key={id} id={id} w={tile * 0.8} />
+              ))}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="flex min-h-[18px] flex-wrap gap-px">
+        {p.discards.map((id, i) => (
+          <MahjongTile
+            key={id}
+            id={id}
+            w={tile}
+            className={cx(fresh.has(id) && 'animate-pop-in', s.lastDiscard?.tile === id && i === p.discards.length - 1 && 'ring-2 ring-game-accent2 rounded-[18%]')}
+            style={fresh.has(id) ? { animationDelay: `${fresh.get(id)! * STEP_MS}ms` } : undefined}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function PocketMahjong() {
+  const session = useGameSession(mahjongEngine);
+  const { state } = session;
+  const reduced = useReducedMotion();
+  const [ref, box] = useElementSize<HTMLDivElement>();
+  const [hint, setHint] = useState<number | null>(null);
+  const [tipHidden, setTipHidden] = useState(false);
+  const coach = state.mode === 'coach';
+  const drills = state.mode === 'drills';
+
+  useEffect(() => setHint(null), [state]);
+  useEffect(() => setTipHidden(false), [session.dealKey]);
+
+  const me = state.players[0];
+  const myTurn = state.phase === 'discard' && state.turn === 0;
+  const width = Math.min(box.width - 12, 720);
+  const perRow = width < 560 ? 7 : 14;
+  // Room for one row of tiles plus the fresh draw set apart on the right (and the rack's padding).
+  const rackTile = Math.max(24, Math.min(56, Math.floor((width - 30 - perRow * 3) / (perRow + 1))));
+  const pondTile = Math.max(12, Math.min(20, Math.floor((width / 3 - 16) / 6.4)));
+
+  // The order AI discards happened this turn, for staggered animations.
+  const shownEvents = useMemo(() => state.events.filter((e) => e.what !== 'draw'), [state.events]);
+  const fresh = useMemo(() => {
+    const m = new Map<number, number>();
+    if (reduced) return m;
+    shownEvents.forEach((e, i) => e.what === 'discard' && e.tile !== undefined && m.set(e.tile, i));
+    return m;
+  }, [shownEvents, reduced]);
+  const settleMs = reduced ? 0 : shownEvents.length * STEP_MS;
+
+  const ranked = useMemo(() => (myTurn && !drills ? myDiscards(state) : []), [state, myTurn, drills]);
+  const loners = useMemo(() => {
+    if (!coach || !myTurn || !ranked.length) return new Set<number>();
+    const best = ranked.filter((o) => o.shanten === ranked[0].shanten && o.ukeire === ranked[0].ukeire).map((o) => o.kind);
+    return new Set(me.hand.filter((id) => best.includes(kindOf(id))));
+  }, [coach, myTurn, ranked, me.hand]);
+  const linked = useMemo(() => (coach && myTurn ? connected(me.hand) : new Set<number>()), [coach, myTurn, me.hand]);
+  const ready = useMemo(() => (coach || state.phase === 'claim' ? readyTiles(state) : []), [state, coach]);
+  const tip = coach && !tipHidden && !drills ? coachTip(state) : null;
+  const canSelfDraw = myTurn && isComplete(countsOf(me.hand), me.melds.length);
+  const kongs = myTurn ? concealedKongs(state) : [];
+
+  const act = (next: MahjongState | null, cue: Parameters<typeof feedback>[0] = 'move') => {
+    if (!next) {
+      feedback('invalid');
+      return;
+    }
+    feedback(cue);
+    session.apply(next);
+  };
+
+  const onTile = (id: number) => {
+    if (session.result) return;
+    if (drills) {
+      act(answerDrill(state, id), 'select');
+      return;
+    }
+    if (!myTurn) return;
+    act(discard(state, id), 'tap');
+  };
+
+  const onHint = () => {
+    if (drills || !myTurn || !ranked.length) return;
+    const best = me.hand.find((id) => kindOf(id) === ranked[0].kind);
+    if (best === undefined) return;
+    session.noteHint();
+    setHint(best);
+    feedback('tap');
+  };
+
+  const actions: ShellAction[] = [];
+
+  /* ---------------- Drills ---------------- */
+  if (drills) {
+    const drill = state.drills[state.drillIndex];
+    const answered = state.drillPicks.length > state.drillIndex;
+    const pick = answered ? state.drillPicks[state.drillIndex] : null;
+    const right = drill && pick !== null && drillCorrect(drill, pick);
+    const best = drill?.options[0];
+    const picked = drill?.options.find((o) => o.kind === pick);
+    const describe = (o: NonNullable<typeof best>) =>
+      o.shanten === 0
+        ? `leaves you Ready on ${o.waits.map((k) => kindName(k)).join(', ')} (${o.ukeire} tiles can win)`
+        : `leaves you ${o.shanten} tile${o.shanten === 1 ? '' : 's'} away from Ready (${o.ukeire} tiles would help)`;
+    return (
+      <MiniGameShell session={session} hudChip={{ label: 'Drill', value: `${Math.min(state.drillIndex + 1, state.drills.length)}/${state.drills.length}` }} victoryDelay={0}>
+        <div ref={ref} className="flex h-full flex-col items-center justify-center gap-3 px-2 pb-3">
+          {box.width > 0 && drill && (
+            <>
+              <div className="w-full max-w-[640px] rounded-2xl bg-game-surface/90 p-3 text-center ring-1 ring-game-line">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-game-muted">
+                  Strategy Drill {state.drillIndex + 1} of {state.drills.length} · {drillScore(state)} right so far
+                </div>
+                <div className="mt-1 font-serif text-xl">What would you discard?</div>
+                <div className="text-xs text-game-muted">Keep the hand ready (or closest to ready) with the most tiles that help.</div>
+              </div>
+              <Rack hand={drill.hand} tile={rackTile} perRow={perRow} onTile={onTile} glow={answered ? new Set(drill.hand.filter((id) => kindOf(id) === best!.kind)) : undefined} dim={answered && !right ? new Set(drill.hand.filter((id) => kindOf(id) === pick)) : undefined} disabled={answered} />
+              {answered && best && picked && (
+                <div className={cx('w-full max-w-[640px] rounded-2xl p-3 text-sm ring-2 animate-pop-in', right ? 'bg-game-accent/15 ring-game-accent' : 'bg-game-accent2/10 ring-game-accent2')}>
+                  <div className="font-serif text-lg">{right ? '✓ Nice discard!' : `Best: ${kindName(best.kind)}`}</div>
+                  <p className="mt-1 leading-snug">
+                    Throwing <b>{kindName(best.kind)}</b> {describe(best)}.
+                    {!right && (
+                      <>
+                        {' '}
+                        Your <b>{kindName(picked.kind)}</b> {describe(picked)}.
+                      </>
+                    )}
+                  </p>
+                  <button type="button" onClick={() => act(nextDrill(state), 'select')} className="mt-2 h-11 w-full rounded-xl bg-game-accent font-bold text-game-onAccent shadow-key active:translate-y-px">
+                    {state.drillIndex + 1 >= state.drills.length ? `Finish (${drillScore(state)}/${DRILLS}, ${DRILL_PASS} to pass)` : 'Next drill ▸'}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </MiniGameShell>
+    );
+  }
+
+  /* ---------------- The table ---------------- */
+  const last = shownEvents.slice(-3);
+  const winner = state.phase === 'over' ? state.winner : null;
+  const myScore = winner === 0 ? Math.round(600 * multiplierOf(state.patterns)) : 0;
+
+  return (
+    <MiniGameShell session={session} onHint={coach || state.mode === 'free' ? onHint : undefined} actions={actions} hudChip={{ label: 'Wall', value: state.wall.length }} victoryDelay={reduced ? 0 : 2400} suppressStuck>
+      <div ref={ref} className="flex h-full flex-col gap-1.5 px-1.5 pb-2 pt-1">
+        {box.width > 0 && (
+          <>
+            {/* Opponents: left, across, right */}
+            <div className="grid grid-cols-3 gap-1">
+              {[3, 2, 1].map((seat) => (
+                <Opponent key={seat} s={state} seat={seat} tile={pondTile} active={state.turn === seat && state.phase !== 'over'} fresh={fresh} />
+              ))}
+            </div>
+
+            {/* Center of the table */}
+            <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-2xl bg-black/5 p-2 ring-1 ring-game-line/60">
+              <div className="absolute left-2 top-1.5 text-[10px] font-bold uppercase tracking-wider text-game-muted">
+                {state.mode === 'coach' ? 'Guided Table' : 'Open Table'} · {state.wall.length} in the wall
+              </div>
+              {state.lastDiscard && state.phase !== 'over' && (
+                <div className="flex items-center gap-2" key={state.lastDiscard.tile}>
+                  <MahjongTile id={state.lastDiscard.tile} w={Math.min(52, rackTile * 1.1)} className="animate-pop-in" style={{ animationDelay: `${Math.max(0, settleMs - STEP_MS)}ms` }} />
+                  <span className="text-xs font-semibold text-game-muted">from {SEAT_NAMES[state.lastDiscard.from]}</span>
+                </div>
+              )}
+              <div className="min-h-[16px] text-center text-[12px] font-semibold">
+                {last.map((e, i) => (
+                  <span key={`${i}-${e.what}-${e.tile ?? ''}`} className="block animate-fade-up" style={{ animationDelay: `${i * STEP_MS}ms` }}>
+                    {narrate(e)}
+                  </span>
+                ))}
+              </div>
+              {winner !== null && (
+                <div className="w-full max-w-[520px] rounded-xl bg-game-surface p-2 text-center ring-2 ring-game-accent animate-pop-in">
+                  {winner === -1 ? (
+                    <div className="font-serif text-lg">The wall ran out: a draw.</div>
+                  ) : (
+                    <>
+                      <div className="font-serif text-lg">{winner === 0 ? 'Mahjong! 🀄' : `${SEAT_NAMES[winner]} went Mahjong`}</div>
+                      {winner === 0 && (
+                        <div className="mt-1 flex flex-wrap justify-center gap-1">
+                          {state.patterns.length ? (
+                            state.patterns.map((p, i) => (
+                              <span key={i} className="rounded-full bg-game-accent/15 px-2 py-0.5 text-[11px] font-bold text-game-accent">
+                                {p.name} +{p.fan}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-[11px] text-game-muted">A plain hand (no pattern): ×1</span>
+                          )}
+                          <span className="rounded-full bg-game-accent px-2 py-0.5 text-[11px] font-bold text-game-onAccent">
+                            ×{multiplierOf(state.patterns)} = {formatNumber(myScore)}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+              {/* Ready tracker (Coach) */}
+              {ready.length > 0 && state.phase !== 'over' && (
+                <div className="flex flex-wrap items-center justify-center gap-1 rounded-xl bg-game-accent/10 px-2 py-1 ring-1 ring-game-accent/50">
+                  <span className="text-[11px] font-bold text-game-accent">Ready! Wins on:</span>
+                  {ready.map((r) => (
+                    <span key={r.kind} className="flex items-center gap-0.5 text-[10px] font-bold tabular-nums">
+                      <MahjongTile id={r.kind * 4} w={18} />×{r.left}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {tip && state.phase !== 'over' && (
+                <button type="button" onClick={() => setTipHidden(true)} className="max-w-[520px] rounded-full bg-game-surface px-3 py-1 text-[11px] font-semibold text-game-muted ring-1 ring-game-line" aria-label={`${tip} Tap to hide tips`}>
+                  💡 {tip} <span className="opacity-60">✕</span>
+                </button>
+              )}
+            </div>
+
+            {/* Your called sets, flowers and discards */}
+            <div className="flex flex-wrap items-center gap-1">
+              {me.melds.map((m, i) => (
+                <span key={i} className="flex gap-px rounded bg-game-accent/10 p-px">
+                  {m.tiles.map((id) => (
+                    <MahjongTile key={id} id={id} w={pondTile * 1.2} />
+                  ))}
+                </span>
+              ))}
+              {me.flowers.map((id) => (
+                <MahjongTile key={id} id={id} w={pondTile * 1.2} />
+              ))}
+              <span className="flex flex-wrap gap-px">
+                {me.discards.map((id) => (
+                  <MahjongTile key={id} id={id} w={pondTile} dim />
+                ))}
+              </span>
+            </div>
+
+            {/* Claim / win pills */}
+            <div className="flex min-h-[44px] flex-wrap items-center justify-center gap-1.5" style={{ animationDelay: `${settleMs}ms` }}>
+              {state.phase === 'claim' &&
+                state.claims.map((c, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => act(claim(state, c), c.kind === 'mahjong' ? 'win' : 'select')}
+                    className={cx('flex h-11 items-center gap-1 rounded-full px-4 font-display text-sm shadow-key animate-pop-in active:translate-y-px', c.kind === 'mahjong' ? 'bg-game-accent2 text-white' : 'bg-game-accent text-game-onAccent')}
+                    style={{ animationDelay: `${settleMs}ms` }}
+                  >
+                    {claimLabel(c)}
+                    {c.kind === 'chow' && (
+                      <span className="flex gap-px">
+                        {[c.with[0], kindOf(state.lastDiscard!.tile), c.with[1]]
+                          .sort((a, b) => a - b)
+                          .map((k, j) => (
+                            <MahjongTile key={j} id={k * 4} w={14} />
+                          ))}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              {state.phase === 'claim' && (
+                <button type="button" onClick={() => act(pass(state), 'tap')} className="h-11 rounded-full bg-game-surface px-4 font-display text-sm ring-1 ring-game-line animate-pop-in active:translate-y-px" style={{ animationDelay: `${settleMs}ms` }}>
+                  PASS
+                </button>
+              )}
+              {canSelfDraw && (
+                <button type="button" onClick={() => act(declareSelfDrawn(state), 'win')} className="h-11 rounded-full bg-game-accent2 px-5 font-display text-sm text-white shadow-key animate-pop-in active:translate-y-px">
+                  MAHJONG!
+                </button>
+              )}
+              {kongs.map((k) => (
+                <button key={k} type="button" onClick={() => act(declareKong(state, k), 'select')} className="flex h-11 items-center gap-1 rounded-full bg-game-accent px-4 font-display text-sm text-game-onAccent shadow-key active:translate-y-px">
+                  KONG <MahjongTile id={k * 4} w={14} />
+                </button>
+              ))}
+              {myTurn && !canSelfDraw && !kongs.length && <span className="text-[11px] font-semibold text-game-muted">Your turn: tap a tile to discard it</span>}
+              {state.phase === 'claim' && <span className="sr-only">You can claim {kindName(kindOf(state.lastDiscard!.tile))}</span>}
+            </div>
+
+            {/* Your rack */}
+            <Rack
+              hand={sortTiles(me.hand.filter((id) => id !== state.drawn))}
+              drawn={state.drawn}
+              tile={rackTile}
+              perRow={perRow}
+              onTile={onTile}
+              disabled={!myTurn || Boolean(session.result)}
+              glow={coach && myTurn ? linked : undefined}
+              dim={coach && myTurn ? loners : undefined}
+              hint={hint}
+              drawnDelay={settleMs}
+            />
+          </>
+        )}
+      </div>
+    </MiniGameShell>
+  );
+}
+
+/** Your tiles, sorted by suit, in one or two rows; the fresh draw sits apart on the right. */
+function Rack({
+  hand,
+  drawn = null,
+  tile,
+  perRow,
+  onTile,
+  disabled,
+  glow,
+  dim,
+  hint = null,
+  drawnDelay = 0,
+}: {
+  hand: number[];
+  drawn?: number | null;
+  tile: number;
+  perRow: number;
+  onTile: (id: number) => void;
+  disabled?: boolean;
+  glow?: Set<number>;
+  dim?: Set<number>;
+  hint?: number | null;
+  drawnDelay?: number;
+}) {
+  const rows: number[][] = [];
+  for (let i = 0; i < hand.length; i += perRow) rows.push(hand.slice(i, i + perRow));
+  const btn = (id: number, extra?: string, delay?: number) => (
+    <button
+      key={id}
+      type="button"
+      onClick={() => !disabled && onTile(id)}
+      disabled={disabled}
+      className={cx('rounded-[18%] transition-transform active:-translate-y-1', extra)}
+      style={delay ? { animationDelay: `${delay}ms` } : undefined}
+      aria-label={kindName(kindOf(id))}
+    >
+      <MahjongTile id={id} w={tile} glow={glow?.has(id) && !dim?.has(id)} dim={dim?.has(id)} hint={hint === id} />
+    </button>
+  );
+  return (
+    <div className="flex items-end justify-center gap-2 rounded-2xl bg-black/10 p-1.5">
+      <div className="flex flex-col items-center gap-1.5">
+        {rows.map((row, r) => (
+          <div key={r} className="flex gap-[3px]">
+            {row.map((id) => btn(id))}
+          </div>
+        ))}
+      </div>
+      {drawn !== null && <div className="flex flex-col items-center gap-0.5">{btn(drawn, 'animate-pop-in', drawnDelay)}<span className="text-[9px] font-bold uppercase text-game-muted">new</span></div>}
+    </div>
+  );
+}

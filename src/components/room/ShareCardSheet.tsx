@@ -9,7 +9,9 @@ import { GameMotif } from '@/components/fallbacks/GameMotif';
 import { useArcadeStore, rankGames, useProgress } from '@/store/useArcadeStore';
 import { formatDuration, formatNumber } from '@/utils/format';
 import { SECRET_TIME_LABEL, usePeek } from '@/components/ui/SecretTime';
-import { ReceiptCard, ReceiptRule, copyReceipt, shareText } from './ReceiptCard';
+import { useReceiptShare } from '@/hooks/useReceiptShare';
+import type { ReceiptSpec } from '@/utils/receiptImage';
+import { ReceiptCard, ReceiptRule, copyReceipt } from './ReceiptCard';
 
 export function ShareCardSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const stats = useArcadeStore((s) => s.stats);
@@ -30,6 +32,32 @@ export function ShareCardSheet({ open, onClose }: { open: boolean; onClose: () =
     `💡 ${progress.hintFreeWins} no-hint wins · ${totalHints} hints used`,
     `🔥 ${days.streak}-day streak (best ${days.best})`,
   ].join('\n');
+  const spec: ReceiptSpec = {
+    title: 'COUCH ARCADE REPORT',
+    date,
+    lines: [
+      ...(top.length === 0
+        ? [{ kind: 'text' as const, text: 'NO TAPES RENTED YET', size: 19 }]
+        : top.map((id, i) => ({
+            kind: 'item' as const,
+            lead: `${i + 1}.`,
+            title: GAMES_BY_ID[id].title.toUpperCase(),
+            subs: [`${stats[id].timesPlayed} GAMES · HI ${formatNumber(stats[id].highScore)}${stats[id].hintFreeClears > 0 ? ` · ${stats[id].hintFreeClears} NO-HINT` : ''}`],
+            mark: i === 0 ? '♥ FAVE' : undefined,
+            right: '',
+          }))),
+      { kind: 'rule' },
+      { kind: 'pair', left: 'GAMES PLAYED', right: String(progress.totalPlays) },
+      { kind: 'pair', left: 'GAMES WON', right: String(progress.totalWins) },
+      { kind: 'pair', left: 'NO-HINT WINS', right: String(progress.hintFreeWins) },
+      { kind: 'pair', left: 'HINTS USED', right: String(totalHints) },
+      // Time on the couch stays a secret on the shared picture too.
+      { kind: 'pair', left: 'TIME ON COUCH', right: peek ? formatDuration(totalSeconds) : SECRET_TIME_LABEL.toUpperCase() },
+      { kind: 'pair', left: 'DAY STREAK', right: `${days.streak} (BEST ${days.best})` },
+      { kind: 'pair', left: 'NEW HIGH SCORES', right: String(newHighScoreCount) },
+    ],
+  };
+  const { share, ready } = useReceiptShare(spec, open, 'couch-arcade-report.png', text);
 
   return (
     <Sheet
@@ -41,13 +69,13 @@ export function ShareCardSheet({ open, onClose }: { open: boolean; onClose: () =
           <button type="button" onClick={() => copyReceipt(text)} className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-room-ink/10 active:translate-y-px" aria-label="Copy as text">
             <Icon name="copy" />
           </button>
-          <button type="button" onClick={() => shareText(text)} className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-room-accent text-base font-bold text-white shadow-key active:translate-y-px">
-            <Icon name="share" /> Share
+          <button type="button" onClick={share} className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-room-accent text-base font-bold text-white shadow-key active:translate-y-px">
+            <Icon name="share" /> {ready ? 'Share picture' : 'Share'}
           </button>
         </div>
       }
     >
-      <p className="mb-3 text-xs text-room-muted">Screenshot the card, or share it as text.</p>
+      <p className="mb-3 text-xs text-room-muted">Share sends this card as a picture. The copy button grabs it as text.</p>
       <ReceiptCard title="COUCH ARCADE REPORT" date={date}>
         {top.length === 0 ? (
           <div className="py-4 text-center text-[17px]">NO TAPES RENTED YET</div>

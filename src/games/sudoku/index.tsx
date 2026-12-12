@@ -19,13 +19,17 @@ const PREF_KEY = 'strawberry-electric:sudoku:prefs';
 interface Prefs {
   doodles: boolean;
   conflicts: boolean;
+  /** Chill Assist: taps offer the digits that fit first (the pre-v1.7 behavior). Never on a Daily or Triple Feature. */
+  assist: boolean;
 }
+
+const DEFAULT_PREFS: Prefs = { doodles: false, conflicts: true, assist: false };
 
 function readPrefs(): Prefs {
   try {
-    return { doodles: false, conflicts: true, ...(JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') as Partial<Prefs>) };
+    return { ...DEFAULT_PREFS, ...(JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') as Partial<Prefs>) };
   } catch {
-    return { doodles: false, conflicts: true };
+    return DEFAULT_PREFS;
   }
 }
 
@@ -78,6 +82,9 @@ export default function PocketSudoku() {
   };
 
   const geo = geometry(state.n);
+  // Daily Tapes and Triple Features are the same puzzle for everyone, so Assist sits those out.
+  const assistLocked = session.daily || Boolean(session.circuit);
+  const assist = prefs.assist && !assistLocked;
   const clash = useMemo(() => (prefs.conflicts || !classic ? conflicts(state) : new Set<number>()), [state, prefs.conflicts, classic]);
   const padH = classic ? 64 : 34;
   const G = Math.floor(Math.max(200, Math.min(board.width - 20, board.height - padH - 24)));
@@ -101,13 +108,13 @@ export default function PocketSudoku() {
       setSelected(i === selected ? null : i);
       return;
     }
-    // Chill 6×6: one tap cycles through the digits that fit.
+    // Chill 6×6: each tap steps 1 → 6 → blank (Assist: digits that fit first).
     if (state.givens[i]) {
       setSelected(i === selected ? null : i);
       return;
     }
     setSelected(i);
-    if (commit(cycleCell(state, i), i)) feedback('select');
+    if (commit(cycleCell(state, i, assist), i)) feedback('select');
   };
 
   const enter = (d: number) => {
@@ -160,7 +167,23 @@ export default function PocketSudoku() {
               { id: 'notes', label: notesMode ? 'Notes on' : 'Notes', icon: 'pencil', onClick: () => setNotesMode((m) => !m), active: notesMode },
               { id: 'erase', label: 'Erase', icon: 'eraser', onClick: erase, disabled: selected === null },
             ]
-          : [{ id: 'doodles', label: prefs.doodles ? 'Patterns' : '1–6', icon: 'sparkle', onClick: () => updatePrefs({ doodles: !prefs.doodles }), active: prefs.doodles }]
+          : [
+              { id: 'doodles', label: prefs.doodles ? 'Patterns' : '1–6', icon: 'sparkle', onClick: () => updatePrefs({ doodles: !prefs.doodles }), active: prefs.doodles },
+              {
+                id: 'assist',
+                label: assistLocked ? 'Assist off' : prefs.assist ? 'Assist on' : 'Assist',
+                icon: 'bulb',
+                onClick: () => {
+                  if (assistLocked) {
+                    toast('Assist sits out Daily Tapes and Triple Features', { icon: 'info' });
+                    return;
+                  }
+                  updatePrefs({ assist: !prefs.assist });
+                  toast(prefs.assist ? 'Assist off: taps go 1 → 6' : 'Assist on: digits that fit come first', { icon: 'info' });
+                },
+                active: assist,
+              },
+            ]
       }
       topSlot={
         <div className="flex items-center gap-2">
@@ -209,7 +232,7 @@ export default function PocketSudoku() {
                   const isSel = selected === i;
                   const isClash = clash.has(i) && !given;
                   const same = classic && selValue !== 0 && v === selValue;
-                  const deadEnd = !classic && !v && cellOptions(state, i).length === 0;
+                  const deadEnd = !classic && assist && !v && cellOptions(state, i).length === 0;
                   const borderR = c < state.n - 1 && (c + 1) % geo.bc === 0;
                   const borderB = r < state.n - 1 && (r + 1) % geo.br === 0;
                   const isShake = shake?.i === i;
@@ -279,7 +302,9 @@ export default function PocketSudoku() {
               </div>
             ) : (
               <p className="px-4 text-center font-serif text-sm italic text-game-muted">
-                Tap a square: best fits first, then every {prefs.doodles ? 'doodle' : 'number'}, then blank · it stays until you tap again
+                {assist
+                  ? `Assist: tap a square for the ${prefs.doodles ? 'doodles' : 'numbers'} that fit first, then the rest, then blank`
+                  : `Tap a square to step 1 → 6 → blank · it stays until you tap again`}
               </p>
             )}
           </>

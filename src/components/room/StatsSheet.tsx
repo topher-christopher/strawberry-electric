@@ -2,17 +2,19 @@
  * Stats & Records — the Trophy Shelf. Games ranked Most → Least played with a
  * #1 Favorite crown, personal bests, and a last-5-runs improvement trend.
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { GAMES_BY_ID } from '@/config/gamesRegistry';
 import { GAME_IDS, type GameId } from '@/config/gameIds';
 import { GAME_MODES, WARMUP_RUNS } from '@/config/gameModes';
 import type { ProgressSummary } from '@/config/progress';
+import { seasonDay } from '@/config/seasons';
+import { DAILY_TAPES } from '@/utils/daily';
 import { SecretTimeTile } from '@/components/ui/SecretTime';
 import { Sheet } from '@/components/ui/Sheet';
 import { Icon } from '@/components/ui/Icon';
 import { RunBars } from '@/components/ui/RunBars';
 import { GameMotif } from '@/components/fallbacks/GameMotif';
-import { useArcadeStore, rankGames, improvementTrend, useProgress, type GameStats } from '@/store/useArcadeStore';
+import { useArcadeStore, rankGames, improvementTrend, useProgress, dailyRecords, type GameStats } from '@/store/useArcadeStore';
 import { hintCountLabel, HINT_RULE } from '@/games/hints';
 import { formatMetric, formatNumber, formatTime, relativeTime, cx } from '@/utils/format';
 
@@ -66,6 +68,7 @@ export function StatsSheet({ open, onClose, onPlay, onShare }: Props) {
           <div className="truncate text-[11px] text-room-muted">{HINT_RULE}</div>
         </div>
       </div>
+      <DailyRecordRow />
 
       <div className="mt-2 overflow-hidden rounded-2xl bg-room-ink/5 ring-1 ring-room-line/60">
         <button type="button" onClick={() => setAllOpen((o) => !o)} aria-expanded={allOpen} className="flex w-full items-center gap-2.5 p-2.5 text-left">
@@ -98,6 +101,29 @@ export function StatsSheet({ open, onClose, onPlay, onShare }: Props) {
         ))}
       </ol>
     </Sheet>
+  );
+}
+
+/** Best Daily Tape day of all time (combined score of that day's tapes) and the best single Daily Tape. */
+function DailyRecordRow() {
+  const dailyLog = useArcadeStore((s) => s.dailyLog);
+  const dailyStats = useArcadeStore((s) => s.dailyStats);
+  const rec = useMemo(() => dailyRecords(dailyLog), [dailyLog]);
+  const perfectDays = useMemo(() => Object.values(dailyLog).filter(([played]) => played >= DAILY_TAPES).length, [dailyLog]);
+  return (
+    <div className="mt-2 flex items-center gap-2 rounded-2xl bg-room-ink/5 px-3 py-2 ring-1 ring-room-line/60">
+      <span className="text-lg" aria-hidden="true">🔥</span>
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className="text-[10px] font-bold uppercase tracking-wider text-room-muted">Best Daily Tape day · all time</div>
+        <div className="flex items-baseline gap-1.5">
+          <span className="font-crt text-[24px] leading-none tabular-nums">{rec.bestTotal ? formatNumber(rec.bestTotal) : '—'}</span>
+          {rec.bestTotalDay && <span className="text-[11px] text-room-muted">{seasonDay(rec.bestTotalDay)}</span>}
+        </div>
+        <div className="truncate text-[11px] text-room-muted">
+          Best single tape {rec.bestTape ? `${formatNumber(rec.bestTape)}${rec.bestTapeDay ? ` (${seasonDay(rec.bestTapeDay)})` : ''}` : '—'} · {formatNumber(dailyStats.played)} finished · {perfectDays} perfect {perfectDays === 1 ? 'day' : 'days'}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -282,7 +308,7 @@ function AllGames({ stats, progress, bestStreak }: { stats: Record<GameId, GameS
         <Mini label="Best day streak" value={`${bestStreak}d`} />
         <Mini label="Tapes played" value={`${progress.gamesPlayed}/${GAME_IDS.length}`} />
         <Mini label="Daily Tapes" value={formatNumber(progress.dailyPlayed)} />
-        <Mini label={`${GAME_IDS.length}/${GAME_IDS.length} days`} value={formatNumber(progress.sweeps)} />
+        <Mini label={`${DAILY_TAPES}/${DAILY_TAPES} Daily days`} value={formatNumber(progress.sweeps)} />
         <Mini label="Best daily total" value={formatNumber(Math.max(0, ...progress.dailyTotals))} />
         <Mini label="Best daily tape" value={formatNumber(Math.max(0, ...progress.dailyBests))} />
         <Mini label="Modes won" value={`${progress.modesWon}/${Object.values(GAME_MODES).reduce((n, m) => n + m.length, 0)}`} />

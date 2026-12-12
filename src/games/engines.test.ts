@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Rng, dailySeedCode, isValidSeedCode, normalizeSeedCode, randomSeedCode, rngFromCode } from '@/utils/seededRandom';
 import { applyPour, isSolved, smartPour, solve, generateSortDeal } from './shared/sortCore';
-import { spiderEngine, moveRun, dealRow, runStart } from './spider-solitaire/engine';
+import { spiderEngine, moveRun, dealRow, runStart, usefulMoves } from './spider-solitaire/engine';
 import { tripeaksEngine, SLOTS, playableSlots, isExposed, bestPlay, type TriPeaksState } from './tripeaks/engine';
 import { zenEngine, isFree, pickTile, TILE_TYPES } from './zen-tile-match/engine';
 import { arrowEngine, freePieces, tapCell as tapArrowCell, remaining, pathClear, type ArrowState } from './arrow-tap-away/engine';
@@ -27,14 +27,23 @@ import { GAME_MODES, WARMUP_RUNS, modeKeyFor } from '@/config/gameModes';
 import { GAME_IDS, type GameId } from '@/config/gameIds';
 import { LETTERS, letterDate } from '@/config/letters';
 import { artManifest, WIDE_TOPPER_IDS } from '@/config/artManifest';
-import { arcade, circuitTotal, defaultDecor, emptyStats, selectProgress } from '@/store/useArcadeStore';
-import { tapeJamEngine, boardFromString, boardToString, slideTape, solve as solveTapeJam } from './tape-jam/engine';
-import { LIBRARY as TAPE_JAM_LIBRARY } from './tape-jam/library';
-import { butterEngine, analyze as analyzeButter, levelToCode, move as butterMove, parseLevel, selectPat as butterSelectPat, solveFrom as solveButter, startPose as butterStart, step as butterStep, transformLevel } from './butter-melt/engine';
+import { arcade, circuitTotal, dailyRecords, defaultDecor, emptyModeStats, emptyStats, selectProgress, toV6, toV7, type GameStats } from '@/store/useArcadeStore';
+import { MOVIES, SHELVES, dealTitles, labelLines, moviesOn } from './shared/movies';
+import { FLOWERS, bloomAge, emptyGarden, orchidStage, orchidThirsty, tendGarden, waterOrchid as waterTheOrchid, type GardenState } from '@/config/garden';
+import { plantsShown, shelfPlantShown } from '@/config/decorCatalog';
+import { mahjongEngine, claim as mjClaim, claimsFor as mjClaimsFor, declareSelfDrawn as mjSelfDrawn, discard as mjDiscard, drillCorrect, myDiscards as mjBest, pass as mjPass, type MahjongState } from './mahjong/engine';
+import { countsOf as mjCounts, isComplete as mjComplete, kindOf as mjKind, patternsOf, shanten as mjShanten, shantenSlow as mjShantenSlow } from './mahjong/tiles';
+import { tapeReturnEngine, boardFromString, boardToString, slideTape, solve as solveTapeReturn } from './tape-return/engine';
+import { LIBRARY as TAPE_RETURN_LIBRARY } from './tape-return/library';
+import { butterEngine, FALL_COST, attempt as butterAttempt, analyze as analyzeButter, levelToCode, move as butterMove, parseLevel, selectPat as butterSelectPat, solveFrom as solveButter, startPose as butterStart, step as butterStep, transformLevel } from './butter-melt/engine';
 import { LIBRARY as BUTTER_LIBRARY } from './butter-melt/library';
-import { nextTrainEngine, SHIFT_GOAL } from './next-train/engine';
+import { nextTrainEngine } from './next-train/engine';
 import { dispatch as rushDispatch, rushHint, rushWon, type RushState } from './next-train/rush';
-import { clockOut, tickFlow, type FlowState } from './next-train/flow';
+import { canStillReach, clockOut, createFlow, layoutFor, LATE_SHARE, SHIFT_GOALS, tickFlow, toggleSwitch, WRONG_LIMIT, type FlowState } from './track-operator/flow';
+import { trackOperatorEngine } from './track-operator/engine';
+import { popThem2Engine, tap as p2Tap, hoardMultiplier, popPoints as p2Points, tilesToGo as p2Left, RESERVE as P2_RESERVE, WAVE_FLOOR, type P2State, type P2Tile } from './pop-them-2/engine';
+import { tapeJamEngine, closure as ndClosure, decodeRoom, encodeRoom, exitPath as ndExitPath, parOf, relocate as ndRelocate, sendHome as ndSendHome, solve as ndSolve, transformRoom, tapeJamHint, type TapeJamState } from './tape-jam/engine';
+import { LIBRARY as TAPE_JAM_LIBRARY } from './tape-jam/library';
 import { CIRCUIT_TAPES, circuitFromSeed, parseCircuitCode } from '@/config/circuits';
 import { SHELF_SIZE, shelfPages } from '@/config/shelf';
 
@@ -112,6 +121,24 @@ describe('Spider Solitaire', () => {
     const d = dealRow(s)!;
     expect(d.stock.length).toBe(40);
     d.cols.forEach((c, i) => expect(c.length).toBe(s.cols[i].length + 1));
+  });
+
+  it('is never "stuck" while splitting a run would finish K→A (the v1.6 false "no moves")', () => {
+    let id = 0;
+    const card = (rank: number, faceUp = true) => ({ id: id++, rank, suit: 'S' as const, faceUp });
+    const cols: ReturnType<typeof card>[][] = Array.from({ length: 10 }, () => []);
+    // K…5 in one column; 7 6 5 4 3 2 A in another: the 4-3-2-A tail finishes the run.
+    cols[0] = [card(9, false), ...[13, 12, 11, 10, 9, 8, 7, 6, 5].map((r) => card(r))];
+    cols[1] = [card(2, false), ...[7, 6, 5, 4, 3, 2, 1].map((r) => card(r))];
+    for (let c = 2; c < 10; c++) cols[c] = [card(c % 2 ? 3 : 11, false), card(c % 2 ? 11 : 3)];
+    const s = { cols, stock: [], done: [], score: 500 };
+    expect(spiderEngine.isStuck!(s)).toBe(false);
+    const best = usefulMoves(s)[0];
+    expect(best).toMatchObject({ from: 1, index: 4, to: 0 });
+    expect(moveRun(s, best)!.done).toHaveLength(1);
+    // Pure shuffles still don't count: two equal runs, no empty column, nothing to reveal.
+    const flat: ReturnType<typeof card>[][] = Array.from({ length: 10 }, (_, c) => [card(c % 2 ? 3 : 11, false), card(c % 2 ? 11 : 3)]);
+    expect(spiderEngine.isStuck!({ cols: flat, stock: [], done: [], score: 500 })).toBe(true);
   });
 });
 
@@ -335,23 +362,31 @@ describe('Pocket Sudoku', () => {
     }
   });
 
-  it('chill tap cycles every digit (fits first) then blank, and the value stays put', () => {
+  it('chill tap cycles 1→6 then blank by default (no answer on the first tap), and the value stays put', () => {
     const s = sudokuEngine.create(rngFromCode('MEOW', 'sudoku'), { mode: '6x6', difficulty: 'easy' });
     const empty = s.values.findIndex((v) => v === 0);
-    const order = cycleOrder(s, empty);
-    expect([...order].sort()).toEqual([1, 2, 3, 4, 5, 6]);
-    const once = cycleCell(s, empty)!;
-    expect(once.values[empty]).toBe(order[0]);
-    expect(conflicts(once).has(empty)).toBe(false); // first tap = a digit that fits
-    let cur = once;
-    const seen = [cur.values[empty]];
-    for (let k = 0; k < 6; k++) {
+    expect(cycleOrder(s, empty)).toEqual([1, 2, 3, 4, 5, 6]);
+    let cur = s;
+    const seen: number[] = [];
+    for (let k = 0; k < 7; k++) {
       cur = cycleCell(cur, empty)!;
       seen.push(cur.values[empty]);
     }
-    expect(seen).toEqual([...order, 0]); // 6 digits, then blank
-    expect(cycleCell(cur, empty)!.values[empty]).toBe(order[0]); // and around again
+    expect(seen).toEqual([1, 2, 3, 4, 5, 6, 0]); // 6 digits, then blank
+    expect(cycleCell(cur, empty)!.values[empty]).toBe(1); // and around again
     expect(cycleCell(s, s.givens.indexOf(true))).toBeNull(); // givens never change
+    // 6×6 clue counts dropped in v1.7.
+    expect(s.givens.filter(Boolean).length).toBe(17);
+  });
+
+  it('chill Assist still puts the digits that fit first', () => {
+    const s = sudokuEngine.create(rngFromCode('MEOW', 'sudoku'), { mode: '6x6', difficulty: 'easy' });
+    const empty = s.values.findIndex((v) => v === 0);
+    const order = cycleOrder(s, empty, true);
+    expect([...order].sort()).toEqual([1, 2, 3, 4, 5, 6]);
+    const once = cycleCell(s, empty, true)!;
+    expect(once.values[empty]).toBe(order[0]);
+    expect(conflicts(once).has(empty)).toBe(false); // first tap = a digit that fits
   });
 });
 
@@ -434,8 +469,8 @@ describe('Share codes & Daily modes', () => {
     expect(decodeOptions(sudokuEngine, 'ZZ')).toBeNull();
   });
 
-  it('channels are unique 03–14 and daily modes are deterministic per date', () => {
-    expect(GAMES.map((g) => g.channel)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  it('channels are unique 03–18 and daily modes are deterministic per date', () => {
+    expect(GAMES.map((g) => g.channel)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
     const day = new Date(2026, 10, 27);
     for (const g of GAMES) {
       expect(dailyModeFor(g.id, day)).toBe(dailyModeFor(g.id, new Date(2026, 10, 27, 22)));
@@ -1080,38 +1115,76 @@ describe('v1.2 saves', () => {
 /* v1.6: new tapes, Triple Feature, the 9-tape Daily, shelf pages      */
 /* ------------------------------------------------------------------ */
 
-describe('Tape Jam', () => {
+describe('v1.7 saves', () => {
+  it('move Next Train Flow stats over to Track Operator, keeping Rush where it was', () => {
+    const nt: GameStats = {
+      ...emptyStats(),
+      timesPlayed: 50,
+      finishedRuns: 45,
+      timesCleared: 30,
+      highScore: 5200,
+      modes: { 'rush-medium': { ...emptyModeStats(), runs: 25, wins: 20, best: 1900 }, flow: { ...emptyModeStats(), runs: 20, wins: 10, best: 5200 } },
+      bestMetrics: { 'most-trains': { label: 'Most Trains', value: 64, better: 'higher', format: 'int', at: 1 }, 'best-time-rush-medium': { label: 'Fastest', value: 70, better: 'lower', format: 'time', at: 1 } },
+      feats: { bigShift: 3, noUndoWin: 9 },
+    };
+    const out = toV6({ stats: { 'next-train': nt } as never });
+    const to = out.stats!['track-operator'];
+    const rush = out.stats!['next-train'];
+    expect(to.modes.endless).toMatchObject({ runs: 20, wins: 10, best: 5200 });
+    expect(to.bestMetrics['most-trains'].value).toBe(64);
+    expect(to.feats.bigShift).toBe(3);
+    expect(to).toMatchObject({ timesPlayed: 20, finishedRuns: 20, timesCleared: 10, highScore: 5200 });
+    expect(rush.modes.flow).toBeUndefined();
+    expect(rush.bestMetrics['most-trains']).toBeUndefined();
+    expect(rush.bestMetrics['best-time-rush-medium']).toBeDefined();
+    expect(rush.feats).toEqual({ noUndoWin: 9 });
+    expect(rush).toMatchObject({ timesPlayed: 30, finishedRuns: 25, timesCleared: 20, highScore: 1900 });
+    // Nothing to move: untouched.
+    const plain = { stats: { 'next-train': { ...emptyStats(), timesPlayed: 3 } } as never };
+    expect(toV6(plain)).toBe(plain);
+  });
+
+  it('read the all-time best Daily day (and can leave today out)', () => {
+    const log = { '2026-12-01': [9, 18000, 4000], '2026-12-05': [5, 9000, 6100], '2026-12-11': [3, 21000, 3000] } as Record<string, [number, number, number]>;
+    expect(dailyRecords(log)).toEqual({ bestTotal: 21000, bestTotalDay: '2026-12-11', bestTape: 6100, bestTapeDay: '2026-12-05' });
+    expect(dailyRecords(log, '2026-12-11')).toMatchObject({ bestTotal: 18000, bestTotalDay: '2026-12-01' });
+    expect(dailyRecords({})).toEqual({ bestTotal: 0, bestTotalDay: null, bestTape: 0, bestTapeDay: null });
+  });
+});
+
+describe('Tape Return', () => {
   it('every library board decodes, is solvable, and deals with an exact par', () => {
     for (const d of ['easy', 'medium', 'hard'] as const) {
-      expect(TAPE_JAM_LIBRARY[d].length).toBeGreaterThanOrEqual(100);
-      for (const code of TAPE_JAM_LIBRARY[d]) {
+      expect(TAPE_RETURN_LIBRARY[d].length).toBeGreaterThanOrEqual(300);
+      expect(new Set(TAPE_RETURN_LIBRARY[d]).size).toBe(TAPE_RETURN_LIBRARY[d].length);
+      for (const code of TAPE_RETURN_LIBRARY[d]) {
         const tapes = boardFromString(code);
         expect(boardToString(tapes)).toBe(code);
         expect(tapes.filter((t) => t.hero)).toHaveLength(1);
-        expect(solveTapeJam(tapes)?.moves ?? 0).toBeGreaterThan(0);
+        expect(solveTapeReturn(tapes)?.moves ?? 0).toBeGreaterThan(0);
       }
     }
     for (let seed = 1; seed <= 12; seed++) {
-      const s = tapeJamEngine.create(new Rng(seed), { difficulty: 'hard' });
-      expect(solveTapeJam(s.tapes)?.moves).toBe(s.par);
+      const s = tapeReturnEngine.create(new Rng(seed), { difficulty: 'hard' });
+      expect(solveTapeReturn(s.tapes)?.moves).toBe(s.par);
       expect(s.par).toBeGreaterThanOrEqual(19);
       // Same seed, same board.
-      expect(tapeJamEngine.create(new Rng(seed), { difficulty: 'hard' })).toEqual(s);
+      expect(tapeReturnEngine.create(new Rng(seed), { difficulty: 'hard' })).toEqual(s);
     }
   });
 
   it('slides tapes along their track and wins at par for a perfect run', () => {
-    let s = tapeJamEngine.create(new Rng(7), { difficulty: 'easy' });
+    let s = tapeReturnEngine.create(new Rng(7), { difficulty: 'easy' });
     const par = s.par;
     for (let i = 0; i < par; i++) {
-      const first = solveTapeJam(s.tapes)!.first!;
+      const first = solveTapeReturn(s.tapes)!.first!;
       const next = slideTape(s, first.id, first.delta);
       expect(next).not.toBeNull();
       s = next!;
     }
-    expect(tapeJamEngine.status(s)).toBe('won');
-    expect(tapeJamEngine.finalize(s, { seconds: 30, moves: par, options: { difficulty: 'easy' }, cleared: true }).flags).toEqual(['par']);
-    expect(tapeJamEngine.finalize(s, { seconds: 30, moves: par + 3, options: { difficulty: 'easy' }, cleared: true }).flags).toEqual([]);
+    expect(tapeReturnEngine.status(s)).toBe('won');
+    expect(tapeReturnEngine.finalize(s, { seconds: 30, moves: par, options: { difficulty: 'easy' }, cleared: true }).flags).toEqual(['par']);
+    expect(tapeReturnEngine.finalize(s, { seconds: 30, moves: par + 3, options: { difficulty: 'easy' }, cleared: true }).flags).toEqual([]);
   });
 });
 
@@ -1163,7 +1236,29 @@ describe('Butter Melt', () => {
       s = butterMove(s, first.dir)!;
     }
     expect(butterEngine.status(s)).toBe('won');
-    expect(butterEngine.finalize(s, { seconds: 60, moves: a.par, options: { difficulty: 'medium' }, cleared: true }).flags).toEqual(['par']);
+    expect(butterEngine.finalize(s, { seconds: 60, moves: a.par, options: { difficulty: 'medium' }, cleared: true }).flags).toEqual(['par', 'no-fall']);
+  });
+
+  it('falls off the edge or through a saltine, pops back, and costs points', () => {
+    const l = parseLevel('#%#G|0');
+    const base = { level: l, pose: butterStart(l), visited: [0], par: 2, difficulty: 'easy' as const, won: false, falls: 0 };
+    // West of the start is off the board: a fall, the stick stays put.
+    const off = butterAttempt(base, 'w')!;
+    expect(off.kind).toBe('fell');
+    expect(off.kind === 'fell' && off.why).toBe('edge');
+    expect(off.next.pose).toEqual(base.pose);
+    expect(off.next.falls).toBe(1);
+    // Lying across the saltine is fine; standing up on it cracks it.
+    const lying = butterMove(base, 'e')!;
+    expect(lying.pose.block).toMatchObject({ kind: 'stick', o: 'x', c: 1 });
+    const onCracker = { ...lying, pose: { block: { kind: 'stick' as const, r: 0, c: 2, o: 'x' as const }, toggled: 0 } };
+    expect(butterAttempt(onCracker, 'w')).toMatchObject({ kind: 'fell', why: 'cracker' });
+    expect(butterMove(base, 'w')).toBeNull(); // the safe-move helper refuses it
+    // Each fall comes off the finish.
+    const won = { ...butterMove(lying, 'e')!, falls: 2 };
+    expect(won.won).toBe(true);
+    const clean = butterEngine.finalize({ ...won, falls: 0 }, { seconds: 60, moves: 4, options: { difficulty: 'easy' }, cleared: true }).score;
+    expect(butterEngine.finalize(won, { seconds: 60, moves: 4, options: { difficulty: 'easy' }, cleared: true }).score).toBe(clean - 2 * FALL_COST);
   });
 });
 
@@ -1171,7 +1266,7 @@ describe('Next Train', () => {
   it('Rush Hour yards are always clearable by following the hints', () => {
     for (const d of ['easy', 'medium', 'hard'] as const) {
       for (let seed = 1; seed <= 15; seed++) {
-        let s = nextTrainEngine.create(new Rng(seed), { mode: 'rush', difficulty: d, station: 'metro-center' }) as RushState;
+        let s = nextTrainEngine.create(new Rng(seed), { difficulty: d }) as RushState;
         for (let steps = 0; !rushWon(s); steps++) {
           expect(steps).toBeLessThan(40);
           const id = rushHint(s);
@@ -1185,19 +1280,450 @@ describe('Next Train', () => {
       }
     }
   });
+});
 
-  it('Flow: off-peak trains never collide, and a shift is only a win after 25 trains', () => {
+describe('Track Operator', () => {
+  it('off-peak trains never collide, the sim is deterministic, and Endless is only a win after 25 trains', () => {
     for (const station of ['metro-center', 'rosslyn'] as const) {
-      let s = nextTrainEngine.create(new Rng(4), { mode: 'flow', difficulty: 'medium', station }) as FlowState;
-      // Leave the switches alone all off-peak: wrong platforms, but never a collision.
+      let s = trackOperatorEngine.create(new Rng(4), { shift: 'endless', station });
+      // Leave the switches alone all off-peak: wrong platforms, but never a collision (and no limit in Endless).
       for (let i = 0; i < 30 * 39; i++) s = tickFlow(s, 1 / 30).next;
       expect(s.over).toBe(false);
       expect(s.delivered + s.wrong).toBeGreaterThan(0);
-      // Deterministic: the same shift ticks the same way.
       const again = tickFlow(s, 0.5).next;
       expect(tickFlow(s, 0.5).next).toEqual(again);
-      expect(nextTrainEngine.status(clockOut(s))).toBe('lost');
-      expect(nextTrainEngine.status(clockOut({ ...s, delivered: SHIFT_GOAL }))).toBe('won');
+      expect(trackOperatorEngine.status(clockOut(s))).toBe('lost');
+      expect(trackOperatorEngine.status(clockOut({ ...s, delivered: SHIFT_GOALS.endless }))).toBe('won');
+    }
+  });
+
+  it('a train sent the wrong way at the first crossover can still reach every platform (late)', () => {
+    const L = layoutFor('metro-center');
+    // After the first crossover a train is on A1 or B1: both still reach all four platforms.
+    for (const seg of ['A1', 'B1']) for (const platform of [0, 1, 2, 3]) expect(canStillReach(L, seg, platform)).toBe(true);
+    // Once past the recovery crossover, only its own side's platforms remain.
+    expect(canStillReach(L, 'A3', 2)).toBe(false);
+    expect(L.segs.Ax.slow && L.segs.Bx.slow).toBe(true);
+    expect(LATE_SHARE).toBeLessThan(1);
+  });
+
+  it('routes a Blue train through the slow recovery crossover and scores it late', () => {
+    // Force a Blue train out of tunnel A (the Red/Orange side) and route it across the recovery crossover.
+    let s: FlowState = { ...createFlow(new Rng(9), 'metro-center', 'short'), next: { at: 0, portal: 'A', line: 2 } };
+    s = toggleSwitch(s, 'RA'); // recovery crossover: A side → B side (SB's default leads to P3, Blue)
+    let served = false;
+    for (let i = 0; i < 30 * 30 && !served; i++) {
+      const r = tickFlow(s, 1 / 30);
+      s = r.next;
+      // Only the first train matters here.
+      if (r.events.served.length) {
+        expect(r.events.served[0]).toMatchObject({ line: 2, ok: true, late: true });
+        served = true;
+      }
+      if (s.trains.length > 1) s = { ...s, trains: s.trains.filter((t) => t.id === 1) };
+    }
+    expect(served).toBe(true);
+    expect(s.late).toBe(1);
+    expect(s.wrong).toBe(0);
+  });
+
+  it(`ends a Short or Full shift after ${WRONG_LIMIT} wrong platforms, and wins at the goal`, () => {
+    let s = trackOperatorEngine.create(new Rng(4), { shift: 'short', station: 'metro-center' });
+    for (let i = 0; i < 30 * 600 && !s.over; i++) s = tickFlow(s, 1 / 30).next;
+    expect(s.over).toBe(true);
+    expect(s.endReason).toBe('strikes');
+    expect(s.wrong).toBe(WRONG_LIMIT);
+    expect(trackOperatorEngine.status(s)).toBe('lost');
+    expect(trackOperatorEngine.status({ ...s, endReason: 'goal' })).toBe('won');
+    // Endless never ends on wrong platforms.
+    expect(trackOperatorEngine.finalize({ ...s, endReason: 'goal', wrong: 0 }, { seconds: 300, moves: 30, options: { shift: 'short', station: 'metro-center' }, cleared: true }).flags).toEqual(['perfect-shift']);
+  });
+});
+
+/** Pop Them! 2 test sheet: rows top → bottom; 0–3 patterns, b blank, H/V zappers, B bomb, L bolt (pattern 0), . empty. */
+function p2Sheet(rows: string[], features: P2State['features'] = 'both', mode: P2State['mode'] = 'classic'): P2State {
+  const height = rows.length;
+  const width = rows[0].length;
+  let id = 0;
+  const cols: P2Tile[][] = Array.from({ length: width }, (_, c) => {
+    const col: P2Tile[] = [];
+    for (let r = height - 1; r >= 0; r--) {
+      const ch = rows[r][c];
+      if (ch === '.') continue;
+      const fx = ({ H: 'zap-h', V: 'zap-v', B: 'bomb', L: 'bolt' } as const)[ch as 'H'];
+      col.push({ id: id++, kind: ch === 'b' ? -1 : fx ? 0 : Number(ch), ...(fx ? { fx } : {}) });
+    }
+    return col;
+  });
+  return { width, height, cols, score: 0, biggest: 0, boosters: 0, bestChain: 0, kinds: 4, palette: [0, 1, 2, 3], mode, features, wave: 1, reserve: 0, seed: 7, nextId: id };
+}
+
+describe('Pop Them! 2', () => {
+  it('deals an 8×10 sheet with 5–7 blank stickers (Chameleon), the same for the same seed, never dead', () => {
+    for (const code of SEEDS) {
+      const s = popThem2Engine.create(rngFromCode(code, 'p2'), { mode: 'classic', features: 'both' });
+      expect(s.cols.map((c) => c.length)).toEqual(Array(8).fill(10));
+      const blanks = s.cols.flat().filter((t) => t.kind < 0).length;
+      expect(blanks).toBeGreaterThanOrEqual(5);
+      expect(blanks).toBeLessThanOrEqual(7);
+      expect(new Set(s.palette).size).toBe(4);
+      expect(popThem2Engine.status(s)).toBe('playing');
+      expect(popThem2Engine.create(rngFromCode(code, 'p2'), { mode: 'classic', features: 'both' })).toEqual(s);
+      const plain = popThem2Engine.create(rngFromCode(code, 'p2'), { mode: 'classic', features: 'boosters' });
+      expect(plain.cols.flat().some((t) => t.kind < 0)).toBe(false);
+    }
+  });
+
+  it('scores hoards with the 2× / 4× / 8× / 12× MEGA multiplier', () => {
+    expect([5, 6, 8, 9, 12, 13, 17, 18, 30].map(hoardMultiplier)).toEqual([1, 2, 2, 4, 4, 8, 8, 12, 12]);
+    for (let n = 2; n < 40; n++) expect(p2Points(n + 1)).toBeGreaterThan(p2Points(n));
+  });
+
+  it('leaves a Zapper, a Bomb or a Bolt where a big group was tapped', () => {
+    const zap = p2Tap(p2Sheet(['3333', '1111', '1111']), 0, 0)!;
+    expect(zap.group).toBe(8);
+    expect(zap.spawned?.fx).toBe('zap-h');
+    const bomb = p2Tap(p2Sheet(['2222', '1111', '1111', '1123']), 0, 0)!;
+    expect(bomb.spawned?.fx).toBe('bomb');
+    const bolt = p2Tap(p2Sheet(['1111', '1111', '1111', '1112']), 0, 0)!;
+    expect(bolt.spawned).toMatchObject({ fx: 'bolt' });
+    // Boosters only on 6+, and never in Chameleon-only.
+    expect(p2Tap(p2Sheet(['3333', '1123']), 0, 0)!.spawned).toBeNull();
+    expect(p2Tap(p2Sheet(['3333', '1111', '1111'], 'chameleon'), 0, 0)!.spawned).toBeNull();
+  });
+
+  it('sets off boosters, with chain reactions', () => {
+    // A bomb next to a row zapper: tapping the bomb sets the zapper off too.
+    const s = p2Sheet(['0123', '1230', 'BH12', '2301']);
+    const res = p2Tap(s, 0, 1)!;
+    expect(res.kind).toBe('blast');
+    expect(res.blasts.map((b) => b.fx)).toEqual(['bomb', 'zap-h']);
+    expect(res.next.boosters).toBe(2);
+    expect(res.next.bestChain).toBe(2);
+    // The bolt clears every sticker of its pattern, anywhere.
+    const bolt = p2Tap(p2Sheet(['0101', '1L01', '2020']), 1, 1)!;
+    expect(bolt.cleared.filter((c) => c.tile.kind === 0 && !c.tile.fx)).toHaveLength(5);
+    expect(bolt.next.cols.flat().some((t) => t.kind === 0)).toBe(false);
+  });
+
+  it('turns a blank sticker touching a popped group into that pattern (Chameleon)', () => {
+    const s = p2Sheet(['b23', '112', '330']);
+    const res = p2Tap(s, 0, 1)!; // the 1-1 pair under the blank
+    expect(res.transformed).toHaveLength(1);
+    expect(res.next.cols.flat().find((t) => t.id === res.transformed[0])!.kind).toBe(1);
+  });
+
+  it('drops waves onto what was saved, up to three in a 3-Wave Cascade, and ends cleanly', () => {
+    const s = popThem2Engine.create(rngFromCode('MEOW', 'p2w'), { mode: 'waves', features: 'both' });
+    let cur = s;
+    let waves = 1;
+    for (let k = 0; k < 3000 && popThem2Engine.status(cur) === 'playing'; k++) {
+      // Greedy: biggest group, else any booster.
+      let pick: [number, number] | null = null;
+      let size = 0;
+      cur.cols.forEach((col, c) =>
+        col.forEach((_t, r) => {
+          const res = p2Tap(cur, c, r);
+          if (res && res.cleared.length > size) {
+            size = res.cleared.length;
+            pick = [c, r];
+          }
+        }),
+      );
+      expect(pick).not.toBeNull();
+      const res = p2Tap(cur, pick![0], pick![1])!;
+      if (res.wave) {
+        // A wave only comes once the last one's reserve is spent.
+        expect(cur.reserve).toBe(0);
+        waves = res.wave.number;
+        expect(res.next.reserve).toBe(P2_RESERVE.waves);
+        // Every column is topped back up to full height, on top of what was saved.
+        expect(res.next.cols.every((col) => col.length === 10)).toBe(true);
+      }
+      cur = res.next;
+    }
+    expect(waves).toBe(3);
+    expect(popThem2Engine.status(cur)).not.toBe('playing');
+    expect(p2Left(cur) <= 5 ? 'won' : 'lost').toBe(popThem2Engine.status(cur));
+    expect(WAVE_FLOOR).toBe(20);
+  });
+});
+
+describe('Pop Them! 2 refills', () => {
+  it('tops the sheet back up from the top until the reserve runs out, deterministically', () => {
+    const s = popThem2Engine.create(rngFromCode('ABCD', 'p2r'), { mode: 'classic', features: 'both' });
+    expect(s.reserve).toBe(P2_RESERVE.classic);
+    expect(p2Left(s)).toBe(80 + P2_RESERVE.classic);
+    let cur = s;
+    let taps = 0;
+    while (popThem2Engine.status(cur) === 'playing' && taps < 3000) {
+      let pick: [number, number] | null = null;
+      outer: for (let c = 0; c < cur.width; c++)
+        for (let r = 0; r < cur.cols[c].length; r++)
+          if (p2Tap(cur, c, r)) {
+            pick = [c, r];
+            break outer;
+          }
+      const res = p2Tap(cur, pick![0], pick![1])!;
+      // While stickers are waiting, every column stays full.
+      if (res.next.reserve > 0) expect(res.next.cols.every((col) => col.length === 10)).toBe(true);
+      expect(p2Tap(cur, pick![0], pick![1])!.next).toEqual(res.next);
+      cur = res.next;
+      taps++;
+    }
+    expect(cur.reserve).toBe(0);
+    expect(taps).toBeGreaterThan(60); // a game is many times longer than one sheet
+  });
+});
+
+describe('Tape Jam', () => {
+  it('every library room decodes, round-trips, and has the exact par it was stored with', () => {
+    const relocations = { easy: [0, 1], medium: [1, 2], hard: [2, 3] } as const;
+    for (const d of ['easy', 'medium', 'hard'] as const) {
+      expect(TAPE_JAM_LIBRARY[d].length).toBeGreaterThanOrEqual(100);
+      TAPE_JAM_LIBRARY[d].forEach((code, i) => {
+        const { room, par } = decodeRoom(code);
+        expect(encodeRoom(room, par)).toBe(code);
+        const rel = par - room.pieces.length;
+        expect(rel).toBeGreaterThanOrEqual(relocations[d][0]);
+        expect(rel).toBeLessThanOrEqual(relocations[d][1]);
+        // Spot-check the proof (the generator already searched every room).
+        if (i % 15 === 0) {
+          expect(parOf(room, 3), `${d} #${i}`).toBe(par);
+          for (let t = 1; t < 8; t += 3) expect(parOf(transformRoom(room, t), 3)).toBe(par);
+        }
+      });
+    }
+  });
+
+  it('turns, mirrors and recolors a room without changing it', () => {
+    const { room } = decodeRoom(TAPE_JAM_LIBRARY.medium[0]);
+    const back = transformRoom(transformRoom(transformRoom(transformRoom(room, 1), 1), 1), 1);
+    expect(back).toEqual(room);
+    expect(transformRoom(transformRoom(room, 4), 4)).toEqual(room);
+    const s = tapeJamEngine.create(new Rng(5), { difficulty: 'hard' });
+    expect(tapeJamEngine.create(new Rng(5), { difficulty: 'hard' })).toEqual(s);
+    expect(s.total).toBe(s.pieces.length);
+  });
+
+  it('can be finished in exactly par by following the hints, and never gets stuck', () => {
+    for (const d of ['easy', 'medium', 'hard'] as const) {
+      for (let seed = 1; seed <= 4; seed++) {
+        let s: TapeJamState = tapeJamEngine.create(new Rng(seed), { difficulty: d });
+        let moves = 0;
+        while (s.pieces.length) {
+          const h = tapeJamHint(s);
+          expect(h, `${d} seed ${seed}`).not.toBeNull();
+          s = h!.kind === 'exit' ? ndSendHome(s, h!.id)!.next : ndRelocate(s, h!.id, h!.anchor)!;
+          moves++;
+          expect(moves).toBeLessThan(40);
+        }
+        expect(tapeJamEngine.status(s)).toBe('won');
+        expect(moves).toBe(tapeJamEngine.create(new Rng(seed), { difficulty: d }).par);
+        expect(tapeJamEngine.finalize(s, { seconds: 60, moves, options: { difficulty: d }, cleared: true }).flags).toEqual(['par']);
+      }
+    }
+  });
+
+  it('only lets a tape out through a slot of its color that is wide enough', () => {
+    // 4×3 room. A 2-wide horizontal tape against a 1-wide west slot can't fit; turned end-on it can.
+    const { room } = decodeRoom('4x3;;10210;w110,n021;3');
+    expect(ndExitPath(room, 0)).not.toBeNull(); // the west slot is 1 tall: a 1-high tape goes in end first
+    const tall = decodeRoom('4x3;;01120;w110;2').room; // 1×2 vertical tape, 1-tall west slot: never fits
+    expect(ndExitPath(tall, 0)).toBeNull();
+    const wrongColor = decodeRoom('4x3;;10211;w110;2').room;
+    expect(ndExitPath(wrongColor, 0)).toBeNull();
+    expect(ndClosure(room).room.pieces).toHaveLength(0);
+    expect(ndSolve(room)?.relocations).toBe(0);
+  });
+});
+
+describe('Video store stock (v1.8)', () => {
+  it('has titles on every shelf, short labels, and deals without repeats while it can', () => {
+    for (let s = 0; s < SHELVES.length; s++) expect(moviesOn(s).length).toBeGreaterThanOrEqual(5);
+    for (const m of MOVIES) {
+      expect(labelLines(m.label.toUpperCase()).length).toBeLessThanOrEqual(2);
+      expect(m.label.length).toBeLessThanOrEqual(30);
+    }
+    const r = new Rng(3);
+    const titles = dealTitles([1, 1, 1, 1], (n) => r.int(0, n - 1));
+    expect(new Set(titles).size).toBe(4);
+    titles.forEach((t) => expect(MOVIES[t].shelf).toBe(1));
+    expect(MOVIES.some((m) => m.title.includes('Twilight'))).toBe(true);
+    expect(MOVIES.some((m) => m.title === 'Hamilton')).toBe(true);
+  });
+
+  it('puts a movie on every rental in Tape Return and every tape in Tape Jam', () => {
+    const tr = tapeReturnEngine.create(new Rng(4), { difficulty: 'medium' });
+    tr.tapes.filter((t) => !t.hero).forEach((t) => expect(MOVIES[t.title!].shelf).toBe(t.label));
+    expect(tr.tapes.find((t) => t.hero)!.title).toBeUndefined();
+    const tj = tapeJamEngine.create(new Rng(4), { difficulty: 'medium' });
+    tj.pieces.forEach((p) => expect(MOVIES[p.title!].shelf).toBe(p.color));
+  });
+});
+
+describe('v1.8 saves: the tape games swap names', () => {
+  it('moves the old Tape Jam to Tape Return everywhere, and Night Drop into Tape Jam', () => {
+    const old = { ...emptyStats(), timesPlayed: 40, highScore: 2400 };
+    const nd = { ...emptyStats(), timesPlayed: 3 };
+    const out = toV7({
+      stats: { 'tape-jam': old, 'night-drop': nd } as never,
+      dailyScores: { '2026-12-10': { 'tape-jam': { score: 900, newRecord: false, cleared: true, mode: 'Late Fee', at: 1 } } } as never,
+      dailyCleared: { '2026-12-10': ['tape-jam'] } as never,
+      dayLog: { '2026-12-10': { plays: 3, wins: 2, games: ['tape-jam', 'sudoku'] } } as never,
+      seenHowTo: ['tape-jam', 'night-drop'] as never,
+      selectedGameId: 'tape-jam' as never,
+      lastPlayedGameId: 'night-drop' as never,
+    });
+    expect(out.stats!['tape-return'].timesPlayed).toBe(40);
+    expect(out.stats!['tape-jam'].timesPlayed).toBe(3);
+    expect((out.stats as Record<string, unknown>)['night-drop']).toBeUndefined();
+    expect(out.dailyScores!['2026-12-10']['tape-return']!.score).toBe(900);
+    expect(out.dailyCleared!['2026-12-10']).toEqual(['tape-return']);
+    expect(out.dayLog!['2026-12-10'].games).toEqual(['tape-return', 'sudoku']);
+    expect(out.seenHowTo).toEqual(['tape-return', 'tape-jam']);
+    expect(out.selectedGameId).toBe('tape-return');
+    expect(out.lastPlayedGameId).toBe('tape-jam');
+  });
+});
+
+describe('Garden (v1.8)', () => {
+  const DAY = 86_400_000;
+  const t0 = Date.UTC(2026, 11, 1);
+  const tend = (g: GardenState, plays: number, now: number, vaseShown = true, orchidShown = false) => tendGarden(g, { plays, now, vaseOwned: true, vaseShown, orchidShown });
+
+  it('earns a stem from games played while the vase is empty, then the achievement resets', () => {
+    let g = tend(emptyGarden(), 100, t0).garden; // starts counting now
+    expect(g.banked).toBe(0);
+    const first = FLOWERS[0];
+    const r = tend(g, 100 + first.goal, t0 + DAY);
+    g = r.garden;
+    expect(r.events.map((e) => e.kind)).toEqual(['earned', 'placed']);
+    expect(g.vase?.flower).toBe(first.id);
+    expect(g.banked).toBe(0);
+    expect(g.earned[first.id]).toBe(1);
+    expect(g.next).toBe(1);
+    // While it blooms, games don't count toward the next stem.
+    g = tend(g, 100 + first.goal + 500, t0 + 2 * DAY).garden;
+    expect(g.banked).toBe(0);
+    // It wilts after its vase life, leaving an empty vase; then games count again.
+    const wilt = tend(g, 100 + first.goal + 500, t0 + DAY + first.lifeDays * DAY + 1);
+    expect(wilt.events).toEqual([{ kind: 'wilted', flower: first.id }]);
+    expect(wilt.garden.vase).toBeNull();
+    const again = tend(wilt.garden, 100 + first.goal + 560, t0 + 20 * DAY).garden;
+    expect(again.banked).toBe(60);
+  });
+
+  it('waits for the vase to come out before a stem starts wilting', () => {
+    const g = { ...emptyGarden(), mark: 0, banked: 9999 };
+    const earned = tend(g, 0, t0, false).garden;
+    expect(earned.stem).toBe(FLOWERS[0].id);
+    expect(earned.vase).toBeNull();
+    const placed = tend(earned, 0, t0 + 5 * DAY, true).garden;
+    expect(placed.vase).toEqual({ flower: FLOWERS[0].id, at: t0 + 5 * DAY });
+    expect(bloomAge(placed.vase, t0 + 5 * DAY)).toBe(0);
+  });
+
+  it('grows the orchid only while it is out and watered, and never kills it', () => {
+    let g = tend(emptyGarden(), 0, t0, false, true).garden;
+    expect(orchidThirsty(g.orchid, t0)).toBe(true);
+    g = waterTheOrchid(g, t0);
+    g = tend(g, 0, t0 + 2 * DAY, false, true).garden;
+    expect(g.orchid.growth).toBeCloseTo(2, 5);
+    // Dry after 3 days: growth stops at 3 even a week later.
+    g = tend(g, 0, t0 + 9 * DAY, false, true).garden;
+    expect(g.orchid.growth).toBeCloseTo(3, 5);
+    expect(orchidThirsty(g.orchid, t0 + 9 * DAY)).toBe(true);
+    // Put away, time doesn't count at all.
+    g = waterTheOrchid(g, t0 + 9 * DAY);
+    g = tend(g, 0, t0 + 9 * DAY, false, false).garden;
+    g = tend(g, 0, t0 + 11 * DAY, false, true).garden;
+    expect(g.orchid.growth).toBeCloseTo(3, 5);
+    expect(orchidStage(0).blooms).toBe(0);
+    expect(orchidStage(60).blooms).toBe(7);
+  });
+
+  it('puts the chosen plant on the shelf unless it is already up on the TV', () => {
+    fresh();
+    for (let i = 0; i < 5000; i++) arcade().registerPlay('sudoku');
+    const p = selectProgress({ ...arcade(), days: { ...arcade().days, total: 400 }, stats: { ...arcade().stats, sudoku: { ...arcade().stats.sudoku, timesCleared: 5000, finishedRuns: 5000 } } }, new Date(2026, 6, 1));
+    const decor = { ...defaultDecor(), hanger: 'hang-plant-shelf' as const, shelfPlant: 'orchid' as const, topper: 'topper-orchid' as const };
+    // Orchid is on the TV, so the shelf shows the vase (if it's owned).
+    expect(shelfPlantShown(decor, p)).toBe('vase');
+    expect(plantsShown(decor, p)).toEqual({ vase: true, orchid: true });
+    expect(shelfPlantShown({ ...decor, topper: null }, p)).toBe('orchid');
+    arcade().resetAllStats();
+  });
+});
+
+describe('Pocket Mahjong', () => {
+  it('the fast shanten matches the plain search', () => {
+    const r = new Rng(21);
+    for (let i = 0; i < 600; i++) {
+      const ids = r.shuffle(Array.from({ length: 136 }, (_, k) => k)).slice(0, i % 2 ? 14 : 13);
+      const c = mjCounts(ids);
+      expect(mjShanten(c.slice(), 0)).toBe(mjShantenSlow(c.slice(), 0));
+    }
+    // 123 456 789 dots, EEE, and a pair of 5 bamboo: complete.
+    const kinds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 27, 27, 27, 13, 13];
+    expect(mjComplete(mjCounts(kinds.map((k, i) => k * 4 + (i % 2))), 0)).toBe(true);
+  });
+
+  it('deals 13 each (+1 for you), keeps all 140 tiles, and every hand finishes', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      let s: MahjongState = mahjongEngine.create(new Rng(seed), { mode: 'coach' });
+      const total = s.wall.length + s.players.reduce((n, p) => n + p.hand.length + p.flowers.length, 0);
+      expect(total).toBe(140);
+      expect(s.players[0].hand.length).toBe(14);
+      expect(s.players.slice(1).every((p) => p.hand.length === 13)).toBe(true);
+      for (let guard = 0; s.phase !== 'over'; guard++) {
+        expect(guard).toBeLessThan(400);
+        if (s.phase === 'claim') {
+          const win = s.claims.find((c) => c.kind === 'mahjong');
+          s = (win ? mjClaim(s, win) : mjPass(s))!;
+          continue;
+        }
+        const me = s.players[0];
+        if (mjComplete(mjCounts(me.hand), me.melds.length)) {
+          s = mjSelfDrawn(s)!;
+          continue;
+        }
+        const best = mjBest(s)[0];
+        s = mjDiscard(s, me.hand.find((id) => mjKind(id) === best.kind)!)!;
+      }
+      expect(['won', 'lost']).toContain(mahjongEngine.status(s));
+      // Same seed, same table.
+      expect(mahjongEngine.create(new Rng(seed), { mode: 'coach' })).toEqual(mahjongEngine.create(new Rng(seed), { mode: 'coach' }));
+    }
+  });
+
+  it('offers chow only from the player on your left, and pong/kong from anyone', () => {
+    const s = mahjongEngine.create(new Rng(2), { mode: 'free' });
+    const hand = [0, 4, 8 + 4, 13 * 4, 13 * 4 + 1].concat([20 * 4, 21 * 4, 22 * 4, 23 * 4, 24 * 4, 30 * 4, 31 * 4, 32 * 4]);
+    const table = { ...s, players: s.players.map((p, i) => (i === 0 ? { ...p, hand } : p)) };
+    const fromLeft = mjClaimsFor(table, 0, 2 * 4 + 2, 3); // 3 dots from Penny (left): 1-2-3 run
+    expect(fromLeft.some((c) => c.kind === 'chow')).toBe(true);
+    expect(mjClaimsFor(table, 0, 2 * 4 + 2, 1).some((c) => c.kind === 'chow')).toBe(false);
+    expect(mjClaimsFor(table, 0, 13 * 4 + 2, 2).map((c) => c.kind)).toContain('pong');
+  });
+
+  it('scores patterns: a full flush of pongs beats a plain hand', () => {
+    const flush = [0, 0, 0, 2, 2, 2, 4, 4, 4, 6, 6, 6, 8, 8].map((k, i) => k * 4 + (i % 3));
+    const names = patternsOf(flush, [], 0, true).map((p) => p.id);
+    expect(names).toEqual(expect.arrayContaining(['all-pongs', 'full-flush', 'self-drawn', 'concealed']));
+    const plain = [0, 1, 2, 12, 13, 14, 20, 21, 22, 27, 27, 27, 30, 30].map((k, i) => k * 4 + (i % 3));
+    expect(patternsOf(plain, [{ kind: 'pong', tiles: [], from: 1 }], 0, false).map((p) => p.id)).toEqual([]);
+  });
+
+  it('drills have one best discard, and picking it counts as right', () => {
+    const s = mahjongEngine.create(new Rng(9), { mode: 'drills' });
+    expect(s.drills.length).toBe(8);
+    for (let seed = 1; seed <= 20; seed++) for (const d of mahjongEngine.create(new Rng(seed), { mode: 'drills' }).drills) expect(mjComplete(mjCounts(d.hand), 0)).toBe(false);
+    for (const d of s.drills) {
+      expect(d.hand).toHaveLength(14);
+      expect(drillCorrect(d, d.best)).toBe(true);
+      const worse = d.options.find((o) => o.shanten !== d.options[0].shanten || o.ukeire !== d.options[0].ukeire)!;
+      expect(drillCorrect(d, worse.kind)).toBe(false);
     }
   });
 });
@@ -1211,6 +1737,7 @@ describe('Triple Feature', () => {
     for (const leg of a.legs) {
       expect(GAMES.find((g) => g.id === leg.id)!.dailyModes).toContain(leg.mode);
       expect(['endless', 'flow']).not.toContain(modeKeyFor(leg.id, leg.mode.options));
+      expect(leg.mode.options.shift).not.toBe('endless');
     }
     expect(circuitFromSeed('ZZ22').legs.map((l) => l.id)).not.toEqual(a.legs.map((l) => l.id));
     expect(parseCircuitCode('TF-K9P2')).toBe('K9P2');

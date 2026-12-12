@@ -10,6 +10,9 @@ import { Icon } from '@/components/ui/Icon';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
 import { CountdownCheer, STILL_TOPPERS, TopperEffect } from './TopperEffects';
+import { LiveOrchid, LivePete, LiveVase } from './LivePlants';
+import { PlantShelf } from '@/components/fallbacks/HangersV18';
+import type { ShelfPlant } from '@/config/decorCatalog';
 
 interface SlotProps {
   decorating: boolean;
@@ -80,9 +83,12 @@ export function CansTopperView({ flavors }: { flavors: AlaniId[] }) {
   );
 }
 
-/** Any topper's artwork, honouring the chosen can flavors and lamp color. */
-export function TopperView({ id, flavors, lava, badge = true }: { id: TopperId; flavors: AlaniId[]; lava: LavaId; badge?: boolean }) {
+/** Any topper's artwork, honouring the chosen can flavors and lamp color. The living ones get the tap count (`play`). */
+export function TopperView({ id, flavors, lava, badge = true, play = 0, live = true }: { id: TopperId; flavors: AlaniId[]; lava: LavaId; badge?: boolean; play?: number; live?: boolean }) {
   if (id === 'topper-cans') return <CansTopperView flavors={flavors.length ? flavors : ['alani-pink-slush']} />;
+  if (live && id === 'topper-vase') return <LiveVase play={play} />;
+  if (live && id === 'topper-orchid') return <LiveOrchid play={play} />;
+  if (live && id === 'topper-pete') return <LivePete play={play} />;
   const art = id === 'topper-2' ? artManifest.lava[lava] : artManifest.room.toppers[id];
   return <ArtSlot key={art.id} art={art} fallback={<TopperArt id={id} lava={lava} />} fit="contain" className="h-full w-full" badge={badge} badgePosition="tr" />;
 }
@@ -116,7 +122,7 @@ export function TvTopper({ id, size, width = size, flavors, lava, decorating, ac
     >
       {id ? (
         <div key={hops ? play : 'still'} className={cx('h-full w-full', play > 0 && hops && 'topper-hop')}>
-          <TopperView id={id} flavors={flavors} lava={lava} />
+          <TopperView id={id} flavors={flavors} lava={lava} play={play} live={!decorating} />
         </div>
       ) : (
         <div className="grid h-full w-full place-items-center rounded-xl border-2 border-dashed border-room-ink/40 bg-room-panel/35 text-[10px] font-bold uppercase text-room-ink/70">
@@ -148,7 +154,7 @@ function useRandomFlicker(enabled: boolean): [number, () => void] {
 }
 
 /** The centre spot on the wall, above the TV. */
-export function WallHanger({ id, size, lit, decorating, active, label, onTap }: SlotProps & { id: HangerId | null; size: number; lit: boolean }) {
+export function WallHanger({ id, size, lit, decorating, active, label, onTap, plant = null }: SlotProps & { id: HangerId | null; size: number; lit: boolean; plant?: ShelfPlant | null }) {
   const [play, setPlay] = useState(0);
   const neon = Boolean(id) && NEON_HANGERS.includes(id!);
   const [flicker, flickerNow] = useRandomFlicker(neon);
@@ -173,7 +179,17 @@ export function WallHanger({ id, size, lit, decorating, active, label, onTap }: 
     >
       {id ? (
         <div key={flicker} className={cx('h-full w-full', neon && flicker > 0 && 'neon-flicker', neon && !lit && 'saturate-[0.9]')}>
-          {id === 'hang-xmas-countdown-26' ? (
+          {id === 'hang-plant-shelf' ? (
+            // The shelf holds the live vase or orchid (a tap waters the orchid).
+            <div className="relative h-full w-full">
+              <PlantShelf />
+              <div className="absolute" style={{ left: '22%', width: '56%', bottom: '17%', height: '78%' }}>
+                {plant === 'vase' && <LiveVase play={play} />}
+                {plant === 'orchid' && <LiveOrchid play={play} />}
+                {!plant && <span className="absolute bottom-0 left-1/2 -translate-x-1/2 text-[10px] font-bold text-room-ink/60">{decorating ? 'empty' : ''}</span>}
+              </div>
+            </div>
+          ) : id === 'hang-xmas-countdown-26' ? (
             // Its number is live, so it is always drawn in code.
             <HangerArt id={id} play={play} />
           ) : (

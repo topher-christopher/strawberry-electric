@@ -22,10 +22,31 @@ export const CHAIN_STREAK = 8;
 export const BIG_POP = 15;
 export const BENTO_CLEARS = 25;
 export const BENTO_COMBO = 4;
-/** Trains delivered in one Next Train Flow shift that make it a "big shift". */
+/** Trains delivered in one Track Operator Endless shift that make it a "big shift". */
 export const BIG_SHIFT = 60;
+/** Pop Them! 2: a single pop this big (boosters and chain blasts included) is a "mega pop". */
+export const MEGA_POP = 25;
+/** Pop Them! 2: boosters set off in one run that make it a "booster party". */
+export const BOOSTER_PARTY = 6;
 
-export type FeatId = 'noUndoWin' | 'quickWin' | 'chain' | 'bigPop' | 'bentoClears' | 'bentoCombo' | 'noBump' | 'cleanSolve' | 'pureWin' | 'parSolve' | 'bigShift';
+export type FeatId =
+  | 'noUndoWin'
+  | 'quickWin'
+  | 'chain'
+  | 'bigPop'
+  | 'bentoClears'
+  | 'bentoCombo'
+  | 'noBump'
+  | 'cleanSolve'
+  | 'pureWin'
+  | 'parSolve'
+  | 'bigShift'
+  | 'perfectShift'
+  | 'megaPop'
+  | 'boosterParty'
+  | 'noFall'
+  | 'mjPattern'
+  | 'drillAce';
 
 export function featsFor(id: GameId, r: RunFacts): FeatId[] {
   const metric = (key: string) => r.metrics[key] ?? 0;
@@ -39,9 +60,16 @@ export function featsFor(id: GameId, r: RunFacts): FeatId[] {
     ['bentoCombo', id === 'bento-blocks' && metric('best-combo') >= BENTO_COMBO],
     ['noBump', id === 'arrow-tap-away' && r.cleared && r.flags.includes('no-bump')],
     ['cleanSolve', id === 'sudoku' && r.cleared && r.flags.includes('clean')],
-    // Tape Jam / Butter Melt: solved in the fewest possible moves.
-    ['parSolve', (id === 'tape-jam' || id === 'butter-melt') && r.cleared && r.flags.includes('par')],
-    ['bigShift', id === 'next-train' && metric('most-trains') >= BIG_SHIFT],
+    // Tape Return / Butter Melt / Tape Jam: solved in the fewest possible moves.
+    ['parSolve', (id === 'tape-return' || id === 'butter-melt' || id === 'tape-jam') && r.cleared && r.flags.includes('par')],
+    ['noFall', id === 'butter-melt' && r.cleared && r.flags.includes('no-fall')],
+    ['bigShift', id === 'track-operator' && metric('most-trains') >= BIG_SHIFT],
+    ['perfectShift', id === 'track-operator' && r.cleared && r.flags.includes('perfect-shift')],
+    ['megaPop', id === 'pop-them-2' && metric('biggest-pop') >= MEGA_POP],
+    ['boosterParty', id === 'pop-them-2' && metric('most-boosters') >= BOOSTER_PARTY],
+    // Pocket Mahjong: a win with a named pattern (All Chows, All Pongs, a Flush, a Dragon Pong), and a perfect drill set.
+    ['mjPattern', id === 'mahjong' && r.cleared && r.flags.some((f) => ['all-chows', 'all-pongs', 'half-flush', 'full-flush', 'dragon-pong'].includes(f))],
+    ['drillAce', id === 'mahjong' && r.flags.includes('drill-ace')],
   ];
   return checks.filter(([, hit]) => hit).map(([feat]) => feat);
 }

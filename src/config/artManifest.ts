@@ -100,6 +100,19 @@ export const POSTER_IDS = [
   'poster-bb-goofy',
   'poster-sb-patrick',
   'poster-slaughterhouse',
+  // v1.8
+  'poster-flipturn',
+  'poster-arcy-drive',
+  'poster-djo',
+  'poster-hippo-campus',
+  'poster-dingo',
+  'poster-xray-elbow',
+  'poster-xray-ankle',
+  'poster-christmas-carol',
+  'poster-astoria-fishermen',
+  'poster-astoria-sealions',
+  'poster-luray',
+  'poster-zenon',
 ] as const;
 export type PosterId = (typeof POSTER_IDS)[number];
 
@@ -161,6 +174,18 @@ const POSTER_LABELS: Record<PosterId, string> = {
   'poster-bb-goofy': "Wall poster — Goofy Goober's",
   'poster-sb-patrick': 'Wall poster — Patrick, "Oh boy, 3 AM!"',
   'poster-slaughterhouse': 'Wall poster — Slaughterhouse-Five',
+  'poster-flipturn': 'Concert poster — flipturn',
+  'poster-arcy-drive': 'Concert poster — Arcy Drive',
+  'poster-djo': 'Concert poster — Djo',
+  'poster-hippo-campus': 'Concert poster — Hippo Campus',
+  'poster-dingo': 'Wall poster — "Dingo! Yellow-Dog Dingo!" (Kipling)',
+  'poster-xray-elbow': 'Wall poster — X-ray of an elbow',
+  'poster-xray-ankle': 'Wall poster — X-ray of an ankle',
+  'poster-christmas-carol': "Wall poster — A Christmas Carol at Ford's Theatre",
+  'poster-astoria-fishermen': 'Wall poster — Astoria Fighting Fishermen (Oregon)',
+  'poster-astoria-sealions': 'Wall poster — sea lions on the docks in Astoria, Oregon',
+  'poster-luray': 'Wall poster — Luray Caverns, Virginia',
+  'poster-zenon': 'Wall poster — Zenon: Girl of the 21st Century',
 };
 
 /** The Alani Nu flavors on the TV-top can topper (pick one, two or all three). */
@@ -197,6 +222,10 @@ export const TOPPER_IDS = [
   'topper-banana',
   'topper-snowglobe-26',
   'topper-snowglobe-village-26',
+  // v1.8: living decor (the vase holds earned flowers; the orchid grows when watered) and Pete
+  'topper-vase',
+  'topper-orchid',
+  'topper-pete',
 ] as const;
 export type TopperId = (typeof TOPPER_IDS)[number];
 
@@ -235,6 +264,19 @@ const TOPPER_LABELS: Record<TopperArtId, string> = {
   'topper-banana': 'TV topper — smiling banana peel with eyes',
   'topper-snowglobe-26': "TV topper — Christmas '26 snow globe (little cabin and pines inside)",
   'topper-snowglobe-village-26': "WIDE TV topper (2:1, spans both TV spots) — Christmas '26 Snow Globe Winter Village: a scatter of globes of different sizes",
+  'topper-vase': 'TV topper — the empty glass vase (flowers are drawn into it from their own slots)',
+  'topper-orchid': 'TV topper — orchid in a pot, full bloom (the live one grows from leaves to blooms)',
+  'topper-pete': 'TV topper — Pete, a small penguin',
+};
+
+/** Vase flowers (1:1, transparent; drawn standing in the vase, wilting is added in code). */
+export const FLOWER_ART_IDS = ['paperwhites', 'red-rose', 'christmas-rose', 'amaryllis', 'winter-bouquet'] as const;
+const FLOWER_LABELS: Record<(typeof FLOWER_ART_IDS)[number], string> = {
+  paperwhites: 'Vase flower — paperwhites (white winter narcissus)',
+  'red-rose': 'Vase flower — a long-stem red rose',
+  'christmas-rose': 'Vase flower — Christmas rose (hellebore)',
+  amaryllis: 'Vase flower — red amaryllis',
+  'winter-bouquet': 'Vase flower — winter bouquet: pine, pinecones, berries, white roses',
 };
 
 /** Lava lamp colors (all unlock together). */
@@ -259,11 +301,32 @@ export const WALLPAPER_IDS = [
 ] as const;
 export type WallpaperId = (typeof WALLPAPER_IDS)[number];
 
-export const HANGER_IDS = ['hang-clock', 'hang-berry-neon', 'hang-hoop', 'hang-record', 'hang-wahh-neon', 'hang-vetter', 'hang-cheese-neon', 'hang-disco', 'hang-newyear', 'hang-xmas-countdown-26'] as const;
+export const HANGER_IDS = [
+  'hang-clock',
+  'hang-berry-neon',
+  'hang-hoop',
+  'hang-record',
+  'hang-wahh-neon',
+  'hang-vetter',
+  'hang-cheese-neon',
+  'hang-disco',
+  'hang-newyear',
+  'hang-xmas-countdown-26',
+  // v1.8
+  'hang-stitch-so-it-goes',
+  'hang-stitch-jan-4',
+  'hang-krusty-window',
+  'hang-shot-glasses',
+  'hang-plant-shelf',
+] as const;
 export type HangerId = (typeof HANGER_IDS)[number];
 
-/** `hang-xmas-countdown-26` has no art slot: its number is live (days until Christmas), so it is always drawn in code. */
-export type HangerArtId = Exclude<HangerId, 'hang-xmas-countdown-26'>;
+/**
+ * Drawn in code, no art slot: the Christmas countdown (its number is live) and
+ * the plant shelf (it holds the live vase or orchid).
+ */
+export type HangerArtId = Exclude<HangerId, 'hang-xmas-countdown-26' | 'hang-plant-shelf'>;
+export const LIVE_HANGERS: readonly HangerId[] = ['hang-xmas-countdown-26', 'hang-plant-shelf'];
 
 const HANGER_LABELS: Record<HangerArtId, string> = {
   'hang-clock': 'Wall hanger — clock',
@@ -275,6 +338,10 @@ const HANGER_LABELS: Record<HangerArtId, string> = {
   'hang-cheese-neon': 'Wall hanger — neon cheese',
   'hang-disco': 'Wall hanger — spinning disco ball',
   'hang-newyear': 'Wall hanger — neon 2027 sign',
+  'hang-stitch-so-it-goes': 'Wall hanger — cheesy cross-stitch hoop: "so it goes"',
+  'hang-stitch-jan-4': 'Wall hanger — cheesy cross-stitch hoop: "January 4th, 2025"',
+  'hang-krusty-window': 'Wall hanger — the porthole window into the Krusty Krab kitchen',
+  'hang-shot-glasses': 'Wall hanger (wide) — a little shelf of shot glasses',
 };
 
 /** Photos clipped to the photo strings (instant-film frames, 4:5). */
@@ -315,8 +382,12 @@ const wallpapers = Object.fromEntries(
   WALLPAPER_IDS.map((id) => [id, art('Room · Wallpapers', `room.wallpapers.${id}`, `${ROOM}/wallpapers/${id}.png`, '3:4', `Wallpaper — ${id.slice(3).replace(/-/g, ' ')}`)]),
 ) as Record<WallpaperId, ArtEntry>;
 
+const flowers = Object.fromEntries(
+  FLOWER_ART_IDS.map((id) => [id, art('Room · Vase Flowers', `room.toppers.flower-${id}`, `${ROOM}/toppers/flower-${id}.png`, '1:1', FLOWER_LABELS[id])]),
+) as Record<(typeof FLOWER_ART_IDS)[number], ArtEntry>;
+
 const hangers = Object.fromEntries(
-  HANGER_IDS.filter((id): id is HangerArtId => id !== 'hang-xmas-countdown-26').map((id) => [id, art('Room · Wall Hangers', `room.hangers.${id}`, `${ROOM}/hangers/${id}.png`, '1:1', HANGER_LABELS[id])]),
+  HANGER_IDS.filter((id): id is HangerArtId => !LIVE_HANGERS.includes(id)).map((id) => [id, art('Room · Wall Hangers', `room.hangers.${id}`, `${ROOM}/hangers/${id}.png`, '1:1', HANGER_LABELS[id])]),
 ) as Record<HangerArtId, ArtEntry>;
 
 /* ------------------------------------------------------------------ */
@@ -387,10 +458,10 @@ export const gameArt = {
     boardFrame: art('Pocket Sudoku', 'games.sudoku.board-frame', `${G}/sudoku/board-frame.png`, '1:1', 'Board frame / watermark'),
     doodles: numbered('sudoku', 'Pocket Sudoku', 'doodle', 6, '1:1', '6×6 doodle stamp'),
   },
-  'tape-jam': {
-    ...shelf('tape-jam', 'Tape Jam'),
-    heroLabel: art('Tape Jam', 'games.tape-jam.hero-label', `${G}/tape-jam/hero-label.png`, '2:1', 'Strawberry Electric tape label'),
-    tapeLabels: numbered('tape-jam', 'Tape Jam', 'label', 6, '2:1', 'Rental tape label'),
+  'tape-return': {
+    ...shelf('tape-return', 'Tape Return'),
+    heroLabel: art('Tape Return', 'games.tape-return.hero-label', `${G}/tape-return/hero-label.png`, '2:1', 'Strawberry Electric tape label'),
+    tapeLabels: numbered('tape-return', 'Tape Return', 'label', 6, '2:1', 'Rental tape label'),
   },
   'next-train': {
     ...shelf('next-train', 'Next Train'),
@@ -400,10 +471,30 @@ export const gameArt = {
     ...shelf('butter-melt', 'Butter Melt'),
     meltDoodle: art('Butter Melt', 'games.butter-melt.melt-doodle', `${G}/butter-melt/melt-doodle.png`, '4:3', 'Win card art (butter in the skillet)'),
   },
+  'pop-them-2': {
+    ...shelf('pop-them-2', 'Pop Them! 2'),
+    stamps: numbered('pop-them-2', 'Pop Them! 2', 'p2-stamp', 5, '1:1', 'Glossy doodle sticker'),
+  },
+  'track-operator': {
+    ...shelf('track-operator', 'Track Operator'),
+    stationSign: art('Track Operator', 'games.track-operator.station-sign', `${G}/track-operator/station-sign.png`, '4:1', 'Station name sign'),
+  },
+  mahjong: {
+    ...shelf('mahjong', 'Pocket Mahjong'),
+    tileBack: art('Pocket Mahjong', 'games.mahjong.tile-back', `${G}/mahjong/tile-back.png`, '3:4', 'Face-down wall tile pattern'),
+    bamboo1: art('Pocket Mahjong', 'games.mahjong.bamboo-1', `${G}/mahjong/bamboo-1.png`, '1:1', '1 of Bamboo (traditionally a bird): your own character doodle'),
+    dragonRed: art('Pocket Mahjong', 'games.mahjong.dragon-red', `${G}/mahjong/dragon-red.png`, '1:1', 'Red Dragon: a Strawberry Electric bolt stamp'),
+    flowerTile: art('Pocket Mahjong', 'games.mahjong.flower-tile', `${G}/mahjong/flower-tile.png`, '1:1', 'Flower bonus tile (each one adds to the score multiplier)'),
+  },
+  'tape-jam': {
+    ...shelf('tape-jam', 'Tape Jam'),
+    genres: numbered('tape-jam', 'Tape Jam', 'genre', 6, '1:1', 'Genre sticker'),
+    dropBox: art('Tape Jam', 'games.tape-jam.drop-box', `${G}/tape-jam/drop-box.png`, '4:3', 'Win card art (the night drop box)'),
+  },
 };
 
 export const artManifest = {
-  room: { posters, cans, toppers, lavaExtras, stringPhotos, wahPhotos, wallpapers, hangers },
+  room: { posters, cans, toppers, lavaExtras, stringPhotos, wahPhotos, wallpapers, hangers, flowers },
   lava,
   games: gameArt,
   shared: sharedArt,

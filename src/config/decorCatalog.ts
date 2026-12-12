@@ -56,6 +56,8 @@ export interface DecorState {
   /** Alani Nu cans shown on the can topper. */
   alaniFlavors: AlaniId[];
   lavaColor: LavaId;
+  /** What stands on the Plant Shelf hanger (v1.8). */
+  shelfPlant: ShelfPlant;
 }
 
 export type PosterSlot = 'posterLeft' | 'posterRight' | 'posterLeft2' | 'posterRight2';
@@ -91,6 +93,7 @@ export function defaultDecor(): DecorState {
     hanger: 'hang-clock',
     alaniFlavors: [...ALANI_IDS],
     lavaColor: 'pink',
+    shelfPlant: 'orchid',
   };
 }
 
@@ -158,6 +161,18 @@ export const POSTERS = items<PosterId>(POSTER_IDS, {
   'poster-bb-goofy': "Goofy Goober's",
   'poster-sb-patrick': 'Oh Boy, 3 AM',
   'poster-slaughterhouse': 'Slaughterhouse-Five',
+  'poster-flipturn': 'flipturn',
+  'poster-arcy-drive': 'Arcy Drive',
+  'poster-djo': 'Djo',
+  'poster-hippo-campus': 'Hippo Campus',
+  'poster-dingo': 'Yellow-Dog Dingo',
+  'poster-xray-elbow': 'Elbow',
+  'poster-xray-ankle': 'Ankle',
+  'poster-christmas-carol': "A Christmas Carol at Ford's",
+  'poster-astoria-fishermen': 'Fighting Fishermen',
+  'poster-astoria-sealions': 'Sea Lion Docks',
+  'poster-luray': 'Luray Caverns',
+  'poster-zenon': 'Zenon: Girl of the 21st Century',
 });
 
 export interface PosterFamily {
@@ -183,6 +198,10 @@ const FAMILY_GROUPS: PosterFamily[] = [
   { id: 'jurassic', name: 'Jurassic Park', variants: ['poster-jurassic-park', 'poster-jurassic-amber'] },
   { id: 'spongebob', name: 'SpongeBob', variants: ['poster-sb-flowers', 'poster-sb-balloon', 'poster-sb-imagination', 'poster-bb-employee', 'poster-bb-pineapple', 'poster-sb-patrick'] },
   { id: 'bikini-bottom', name: 'Bikini Bottom', variants: ['poster-sb-frycook', 'poster-sb-jellyfish', 'poster-bb-weenie', 'poster-bb-spitoon', 'poster-bb-goofy'] },
+  // v1.8: Red Rocks joins the new concert posters.
+  { id: 'concerts', name: 'Concerts', variants: ['poster-red-rocks', 'poster-flipturn', 'poster-arcy-drive', 'poster-djo', 'poster-hippo-campus'] },
+  { id: 'x-rays', name: 'X-Rays', variants: ['poster-xray-elbow', 'poster-xray-ankle'] },
+  { id: 'astoria', name: 'Astoria', variants: ['poster-astoria-fishermen', 'poster-astoria-sealions'] },
 ];
 
 /** Every family in shelf order; a poster with no relatives is a family of one. */
@@ -224,7 +243,15 @@ export const TOPPERS = items<TopperId>(TOPPER_IDS, {
   'topper-banana': 'Banana Peel',
   'topper-snowglobe-26': "Snow Globe '26",
   'topper-snowglobe-village-26': "Snow Globe Winter Village '26",
+  'topper-vase': 'Vase & Flowers',
+  'topper-orchid': 'Orchid',
+  'topper-pete': 'Pete the Penguin',
 });
+
+/** Living decor: the vase (earned flowers) and the orchid (grows when watered). */
+export const PLANT_TOPPERS: readonly TopperId[] = ['topper-vase', 'topper-orchid'];
+export type ShelfPlant = 'vase' | 'orchid';
+export const PLANT_OF: Record<ShelfPlant, TopperId> = { vase: 'topper-vase', orchid: 'topper-orchid' };
 
 export const ALANI_FLAVORS: (DecorItem<AlaniId> & { body: string; band: string; flavor: string })[] = [
   { id: 'alani-witches-brew', name: "Witch's Brew", flavor: "WITCH'S BREW", body: '#4fc238', band: '#e2ffd6' },
@@ -277,6 +304,11 @@ export const HANGERS = items<HangerId>(HANGER_IDS, {
   'hang-disco': 'Disco Ball',
   'hang-newyear': 'Neon 2027',
   'hang-xmas-countdown-26': "Christmas Countdown '26",
+  'hang-stitch-so-it-goes': 'Cross-Stitch: So It Goes',
+  'hang-stitch-jan-4': 'Cross-Stitch: January 4th',
+  'hang-krusty-window': 'Krusty Krab Kitchen Window',
+  'hang-shot-glasses': 'Shot Glass Shelf',
+  'hang-plant-shelf': 'Plant Shelf',
 });
 
 export type DecorId = PosterId | TopperId | AlaniId | Exclude<WallStringId, 'none'> | WallpaperId | HangerId;
@@ -391,6 +423,25 @@ export function visibleDecor(decor: DecorState, p: ProgressSummary): DecorState 
   if (!decor.hanger || !open('hanger') || !isOwned(decor.hanger, p)) out.hanger = null;
   out.alaniFlavors = shownFlavors(decor, p);
   return out;
+}
+
+/**
+ * The plant on the Plant Shelf: the chosen one, unless it's already up on the
+ * TV (each plant is one object), then the other one if it's owned; else none.
+ */
+export function shelfPlantShown(shown: DecorState, p: ProgressSummary): ShelfPlant | null {
+  if (shown.hanger !== 'hang-plant-shelf') return null;
+  const onTv = (plant: ShelfPlant) => shown.topper === PLANT_OF[plant] || shown.topper2 === PLANT_OF[plant];
+  const usable = (plant: ShelfPlant) => isOwned(PLANT_OF[plant], p) && !onTv(plant);
+  const other: ShelfPlant = shown.shelfPlant === 'vase' ? 'orchid' : 'vase';
+  return usable(shown.shelfPlant) ? shown.shelfPlant : usable(other) ? other : null;
+}
+
+/** Which living plants are out right now (they only live while they're out). */
+export function plantsShown(shown: DecorState, p: ProgressSummary): { vase: boolean; orchid: boolean } {
+  const shelf = shelfPlantShown(shown, p);
+  const tv = (id: TopperId) => shown.topper === id || shown.topper2 === id;
+  return { vase: tv('topper-vase') || shelf === 'vase', orchid: tv('topper-orchid') || shelf === 'orchid' };
 }
 
 /* ------------------------------------------------------------------ */

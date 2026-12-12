@@ -60,7 +60,7 @@ export const GAME_MODES: Record<GameId, GameModeDef[]> = {
     { key: '9x9-medium', label: '9×9 Medium', target: 2100 },
     { key: '9x9-hard', label: '9×9 Hard', target: 3100 },
   ],
-  'tape-jam': [
+  'tape-return': [
     { key: 'easy', label: 'Easy', target: 1300 },
     { key: 'medium', label: 'Medium', target: 1800 },
     { key: 'hard', label: 'Hard', target: 2400 },
@@ -69,12 +69,31 @@ export const GAME_MODES: Record<GameId, GameModeDef[]> = {
     { key: 'rush-easy', label: 'Rush Easy', target: 1100 },
     { key: 'rush-medium', label: 'Rush Medium', target: 1600 },
     { key: 'rush-hard', label: 'Rush Hard', target: 2200 },
-    { key: 'flow', label: 'Flow', target: 3000 },
   ],
   'butter-melt': [
     { key: 'easy', label: 'Easy', target: 1200 },
     { key: 'medium', label: 'Medium', target: 1700 },
     { key: 'hard', label: 'Hard', target: 2300 },
+  ],
+  'pop-them-2': [
+    { key: 'classic', label: 'Classic Clear', target: 4000 },
+    { key: 'waves', label: '3-Wave Cascade', target: 12000 },
+  ],
+  // Next Train's old 'flow' mode carries over as Endless (see the v6 store migration).
+  'track-operator': [
+    { key: 'short', label: 'Short Shift', target: 3500 },
+    { key: 'full', label: 'Full Shift', target: 8000 },
+    { key: 'endless', label: 'Endless', target: 3000 },
+  ],
+  mahjong: [
+    { key: 'coach', label: 'Guided Table', target: 1200 },
+    { key: 'drills', label: 'Strategy Drills', target: 1050 },
+    { key: 'free', label: 'Open Table', target: 1500 },
+  ],
+  'tape-jam': [
+    { key: 'easy', label: 'Easy', target: 1300 },
+    { key: 'medium', label: 'Medium', target: 1900 },
+    { key: 'hard', label: 'Hard', target: 2600 },
   ],
 };
 
@@ -86,11 +105,18 @@ export function modeKeyFor(id: GameId, options: Record<string, string>): string 
     case 'drink-sort':
     case 'zen-tile-match':
       return options.difficulty ?? 'easy';
-    case 'tape-jam':
+    case 'tape-return':
     case 'butter-melt':
+    case 'tape-jam':
       return options.difficulty ?? 'medium';
     case 'next-train':
-      return options.mode === 'flow' ? 'flow' : `rush-${options.difficulty ?? 'medium'}`;
+      return `rush-${options.difficulty ?? 'medium'}`;
+    case 'track-operator':
+      return options.shift === 'full' || options.shift === 'endless' ? options.shift : 'short';
+    case 'mahjong':
+      return options.mode === 'drills' || options.mode === 'free' ? options.mode : 'coach';
+    case 'pop-them-2':
+      return options.mode === 'waves' ? 'waves' : 'classic';
     case 'arrow-tap-away':
       return options.size ?? 'medium';
     case 'bento-blocks':

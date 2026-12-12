@@ -131,7 +131,7 @@ export function GameMotif({ id, size = 40, className }: { id: GameId; size?: num
           <text x="36.6" y="15.5" textAnchor="middle" fontSize="9" fontFamily="Georgia, serif" fill={t.accent2}>1</text>
         </svg>
       );
-    case 'tape-jam':
+    case 'tape-return':
       return (
         <svg viewBox="0 0 48 48" style={s} className={className}>
           <rect x="4" y="4" width="40" height="40" rx="5" fill="#141734" stroke="#363c70" strokeWidth="1.5" />
@@ -161,6 +161,86 @@ export function GameMotif({ id, size = 40, className }: { id: GameId; size?: num
           <path d="M15 24l-3-2.6v5.2z" fill="#2a2826" />
           <circle cx="40" cy="40" r="3.4" fill="#919d9d" />
           <circle cx="32" cy="40" r="3.4" fill="#ed8b00" />
+        </svg>
+      );
+    case 'pop-them-2':
+      return (
+        <svg viewBox="0 0 48 48" style={s} className={className}>
+          <defs>
+            <linearGradient id="gm-holo" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#ffd6ec" />
+              <stop offset="0.45" stopColor="#d9ceff" />
+              <stop offset="0.75" stopColor="#c4f5ee" />
+              <stop offset="1" stopColor="#ffe9b8" />
+            </linearGradient>
+          </defs>
+          <rect x="4" y="4" width="40" height="40" rx="6" fill="#2a2238" />
+          {[
+            [7, 7, '#ff4fa3'],
+            [25, 7, '#7c5cff'],
+            [7, 25, '#22b8a6'],
+            [25, 25, '#ffb020'],
+          ].map(([x, y, c], i) => (
+            <g key={i}>
+              <rect x={x as number} y={y as number} width="16" height="16" rx="4" fill={c as string} />
+              <rect x={x as number} y={y as number} width="16" height="16" rx="4" fill="url(#gm-holo)" opacity="0.35" />
+              <path d={`M${(x as number) + 3} ${(y as number) + 5} q4 -3 9 -1`} stroke="#fff" strokeOpacity="0.7" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+            </g>
+          ))}
+          <path d="M26 15l-6 9h4l-2 8 7-10h-4l2-7z" fill="#fff" stroke="#2a2238" strokeWidth="1.2" strokeLinejoin="round" />
+          <text x="37" y="44" textAnchor="middle" fontSize="11" fontWeight="900" fill="#ffd1ec" fontFamily="Bungee, Impact, sans-serif">2</text>
+        </svg>
+      );
+    case 'track-operator':
+      return (
+        <svg viewBox="0 0 48 48" style={s} className={className}>
+          <rect x="2" y="2" width="44" height="44" rx="6" fill="#3f4a3a" />
+          <path d="M14 2v14l20 14v16M34 2v14L14 30v16" stroke="#77736b" strokeWidth="7" fill="none" />
+          <path d="M14 2v14l20 14v16M34 2v14L14 30v16" stroke="#c9cdd1" strokeWidth="3" fill="none" />
+          <path d="M14 2v14l20 14v16M34 2v14L14 30v16" stroke="#77736b" strokeWidth="1.2" fill="none" />
+          <rect x="30" y="34" width="8" height="12" rx="2.5" fill="#dde1e5" stroke="#4f555b" />
+          <rect x="33" y="34" width="2" height="12" fill="#009cde" />
+          <circle cx="14" cy="16" r="5" fill="#fffaf0" stroke="#4a4d52" strokeWidth="1.5" />
+          <path d="M11.5 16h4.5m-2-2 2 2-2 2" stroke="#2a2826" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+          <rect x="38" y="4" width="7" height="13" rx="2" fill="#1e2023" />
+          <circle cx="41.5" cy="8" r="2" fill="#ff3b3b" />
+          <circle cx="41.5" cy="13" r="2" fill="#3ee07a" opacity="0.35" />
+        </svg>
+      );
+    case 'tape-jam':
+      return (
+        <svg viewBox="0 0 48 48" style={s} className={className}>
+          <rect x="3" y="3" width="42" height="42" rx="5" fill="#1d1830" stroke="#2d2645" strokeWidth="1.5" />
+          <rect x="1" y="12" width="3.5" height="10" rx="1" fill="#ff3d6e" />
+          <rect x="43.5" y="26" width="3.5" height="14" rx="1" fill="#38d6c4" />
+          <rect x="18" y="1" width="12" height="3.5" rx="1" fill="#ffd23f" />
+          <rect x="8" y="13" width="18" height="8" rx="2" fill="#2a2a30" />
+          <rect x="11" y="14.5" width="12" height="5" rx="1" fill="#ff3d6e" />
+          <rect x="30" y="22" width="8" height="18" rx="2" fill="#2a2a30" />
+          <rect x="31.5" y="25" width="5" height="12" rx="1" fill="#38d6c4" />
+          <rect x="10" y="27" width="14" height="14" rx="2" fill="#2a2a30" />
+          <rect x="12" y="29" width="10" height="10" rx="1" fill="#ffd23f" />
+          <path d="M20 8h8M24 6v4" stroke="#ffd23f" strokeWidth="1.4" strokeLinecap="round" />
+          <circle cx="39" cy="10" r="3" fill="#f6f0ff" />
+          <circle cx="40.2" cy="9" r="2.6" fill="#1d1830" />
+        </svg>
+      );
+    case 'mahjong':
+      return (
+        <svg viewBox="0 0 48 48" style={s} className={className}>
+          {[
+            [4, 12, -10, '#2e7d5b'],
+            [17, 8, 0, '#c4302b'],
+            [30, 12, 10, '#1f6fb5'],
+          ].map(([x, y, r, c], i) => (
+            <g key={i} transform={`rotate(${r} ${(x as number) + 7} ${(y as number) + 12})`}>
+              <rect x={x as number} y={(y as number) + 3} width="14" height="20" rx="2.6" fill="#1d5a40" />
+              <rect x={x as number} y={y as number} width="14" height="20" rx="2.6" fill="#fbf6e6" stroke="#d6c393" strokeWidth="0.8" />
+              {i === 0 && [6, 10, 14].map((yy) => <rect key={yy} x={(x as number) + 5.5} y={(y as number) + yy - 2} width="3" height="5" rx="1.2" fill={c as string} />)}
+              {i === 1 && <text x={(x as number) + 7} y={(y as number) + 15} textAnchor="middle" fontSize="11" fontWeight="700" fill={c as string} fontFamily="'Songti SC', serif">中</text>}
+              {i === 2 && [7, 13].map((yy) => <circle key={yy} cx={(x as number) + 7} cy={(y as number) + yy} r="2.6" fill="none" stroke={c as string} strokeWidth="1.6" />)}
+            </g>
+          ))}
         </svg>
       );
     case 'butter-melt':

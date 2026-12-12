@@ -144,8 +144,9 @@ function fillSolution(rng: Rng, geo: Geo): number[] {
   return v;
 }
 
+// v1.7: Chill 6×6 gives fewer clues (was 20 / 16 / 13) now that taps no longer suggest answers.
 const CLUES: Record<SudokuMode, Record<SudokuDifficulty, number>> = {
-  '6x6': { easy: 20, medium: 16, hard: 13 },
+  '6x6': { easy: 17, medium: 14, hard: 11 },
   '9x9': { easy: 40, medium: 32, hard: 26 },
 };
 
@@ -209,26 +210,27 @@ export function eraseCell(state: SudokuState, i: number): SudokuState | null {
 }
 
 /**
- * Chill-mode tap order for a cell: digits that currently fit first (smart
- * one-tap), then every remaining digit, so each tap reliably shows a new value
- * and all of 1–n are reachable. Peers only — the cell's own value never
+ * Chill-mode tap order for a cell. Plain (the default since v1.7): 1 → n, so
+ * the player does the thinking. With Assist on: digits that currently fit
+ * first, then every remaining digit (v1.0–1.6 always did this, which made the
+ * first tap the answer far too often). Peers only — the cell's own value never
  * changes the order, so repeated taps walk one stable cycle.
  */
-export function cycleOrder(state: SudokuState, i: number): number[] {
+export function cycleOrder(state: SudokuState, i: number, assist = false): number[] {
+  const all = Array.from({ length: state.n }, (_, k) => k + 1);
+  if (!assist) return all;
   const fits = maskDigits(candidateMask(state.values, geometry(state.n), i), state.n);
-  const rest: number[] = [];
-  for (let d = 1; d <= state.n; d++) if (!fits.includes(d)) rest.push(d);
-  return [...fits, ...rest];
+  return [...fits, ...all.filter((d) => !fits.includes(d))];
 }
 
 /**
- * Chill-mode one-tap: blank → best fit → … → every other digit → blank.
+ * Chill-mode one-tap: blank → 1 → 2 → … → n → blank (Assist: best fits first).
  * (v1.0 only cycled digits that fit, so a cell with a single fit flipped
  * between that digit and blank — it looked like it flashed and vanished.)
  */
-export function cycleCell(state: SudokuState, i: number): SudokuState | null {
+export function cycleCell(state: SudokuState, i: number, assist = false): SudokuState | null {
   if (state.givens[i]) return null;
-  const order = cycleOrder(state, i);
+  const order = cycleOrder(state, i, assist);
   const pos = order.indexOf(state.values[i]);
   const next = pos === -1 ? order[0] : pos + 1 < order.length ? order[pos + 1] : 0;
   return setValue(state, i, next);

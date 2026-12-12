@@ -8,11 +8,12 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
 import {
+  attempt,
   blockCells,
   bridgeGroup,
   bridgeUp,
   butterEngine,
-  move,
+  FALL_COST,
   selectPat,
   solveFrom,
   switchGroup,
@@ -20,6 +21,8 @@ import {
   tileKind,
   type ButterState,
   type Dir,
+  type FallGhost,
+  type FallKind,
   type Move,
   type Pats,
   type Stick,
@@ -236,6 +239,51 @@ function ButterBlock({ block, w }: { block: Stick | Pats; w: number }) {
   );
 }
 
+/** The butter tipping off the board (or down through a cracked saltine). */
+function FallingButter({ ghost, why, dir, n }: { ghost: FallGhost; why: FallKind; dir: Dir; n: number }) {
+  const [vx] = DIR_VEC[dir];
+  const style = {
+    ['--fx' as string]: `${vx * 0.9}px`,
+    ['--fr' as string]: `${vx * 14}deg`,
+    transformBox: 'fill-box',
+    transformOrigin: 'center',
+    animation: `butter-fall 0.72s cubic-bezier(0.45, 0, 0.85, 0.55) forwards`,
+  } as CSSProperties;
+  const crumbs =
+    why === 'cracker' && ghost.kind === 'stick'
+      ? Array.from({ length: 9 }, (_, i) => {
+          const [x, y] = P(ghost.c + 0.5, ghost.r + 0.5);
+          const a = (i / 9) * Math.PI * 2;
+          return (
+            <rect
+              key={i}
+              x={x - 0.05}
+              y={y - 0.04}
+              width={0.1}
+              height={0.08}
+              rx={0.02}
+              fill={i % 2 ? '#e2c287' : '#f2d9a2'}
+              style={{ ['--cx' as string]: `${Math.cos(a) * 0.55}px`, ['--cy' as string]: `${Math.sin(a) * 0.3 + 0.5}px`, animation: 'butter-crumb 0.6s ease-out forwards' } as CSSProperties}
+            />
+          );
+        })
+      : null;
+  return (
+    <g key={n} pointerEvents="none">
+      {crumbs}
+      <g style={style}>
+        {ghost.kind === 'stick' ? (
+          <ButterBlock block={ghost} w={1} />
+        ) : (
+          <ButterBox x0={ghost.c + 0.12} y0={ghost.r + 0.12} x1={ghost.c + 0.88} y1={ghost.r + 0.88} h={0.7} marks="none" />
+        )}
+      </g>
+    </g>
+  );
+}
+
+const FALL_WORDS: Record<FallKind, string> = { edge: 'Off the edge!', cracker: 'Crack! Through the saltine', bridge: 'The bridge dropped away!' };
+
 /* ------------------------------------------------------------------ */
 /* Game                                                                */
 /* ------------------------------------------------------------------ */
@@ -251,10 +299,20 @@ export default function ButterMelt() {
   const [hop, setHop] = useState<{ n: number; fx: number; fy: number } | null>(null);
   const [wobble, setWobble] = useState<{ n: number; dir: Dir } | null>(null);
   const [hint, setHint] = useState<Move | null>(null);
+  const [fall, setFall] = useState<{ n: number; ghost: FallGhost; why: FallKind; dir: Dir } | null>(null);
+  /** Bumps when the butter pops back after a fall (cleared once its little drop-in has played). */
+  const [respawn, setRespawn] = useState(0);
+  const [respawning, setRespawning] = useState(false);
+  const fallTimer = useRef<number | undefined>(undefined);
   const swipe = useRef<{ x: number; y: number } | null>(null);
+  const falls = state.falls ?? 0;
 
   useEffect(() => setHint(null), [state]);
-  useEffect(() => setHop(null), [session.dealKey]);
+  useEffect(() => {
+    setHop(null);
+    setFall(null);
+  }, [session.dealKey]);
+  useEffect(() => () => window.clearTimeout(fallTimer.current), []);
 
   const cells = blockCells(level, pose.block);
   const standingZ = pose.block.kind === 'stick' ? (pose.block.o === 'up' ? 1 : 0.5) : 0.35;
@@ -286,13 +344,32 @@ export default function ButterMelt() {
   const scale = Math.min(availW / view.w, availH / view.h, 70);
 
   const doMove = (dir: Dir) => {
-    if (session.result || state.won) return;
-    const next = move(state, dir);
-    if (!next) {
+    if (session.result || state.won || fall) return;
+    const res = attempt(state, dir);
+    if (!res) {
       setWobble((wb) => ({ n: (wb?.n ?? 0) + 1, dir }));
       feedback('invalid');
       return;
     }
+    if (res.kind === 'fell') {
+      // Splat: the butter tips off, then pops back where it was (one move, points off).
+      feedback('invalid');
+      session.apply(res.next);
+      if (reduced) {
+        setRespawn((r) => r + 1);
+        return;
+      }
+      setFall({ n: falls + 1, ghost: res.ghost, why: res.why, dir });
+      window.clearTimeout(fallTimer.current);
+      fallTimer.current = window.setTimeout(() => {
+        setFall(null);
+        setRespawn((r) => r + 1);
+        setRespawning(true);
+        fallTimer.current = window.setTimeout(() => setRespawning(false), 380);
+      }, 760);
+      return;
+    }
+    const next = res.next;
     const before = centroid(cells, level.w, standingZ);
     const nextCells = blockCells(level, next.pose.block);
     const nb = next.pose.block;
@@ -393,7 +470,18 @@ export default function ButterMelt() {
     >
       <div ref={boardRef} className="flex h-full flex-col items-center justify-between gap-2 px-2 pb-3 pt-1">
         <div className="flex w-full max-w-md items-center justify-center gap-2 text-xs font-semibold text-game-muted">
-          <span className="truncate">{pats ? 'Two pats! Push them back together.' : 'Stand it up on the skillet.'}</span>
+          {fall ? (
+            <span key={fall.n} className="truncate font-bold text-game-accent2 animate-pop-in">
+              {FALL_WORDS[fall.why]} −{FALL_COST}
+            </span>
+          ) : (
+            <span className="truncate">{pats ? 'Two pats! Push them back together.' : 'Stand it up on the skillet.'}</span>
+          )}
+          {falls > 0 && (
+            <span className="shrink-0 rounded-full bg-game-accent2/15 px-2 py-0.5 text-[11px] font-bold text-game-accent2 ring-1 ring-game-accent2/40" aria-label={`${falls} falls, minus ${falls * FALL_COST} points`}>
+              🧈 {falls} fall{falls === 1 ? '' : 's'} · −{falls * FALL_COST}
+            </span>
+          )}
         </div>
         <div className="flex min-h-0 flex-1 items-center justify-center" onPointerDown={onPointerDown} onPointerUp={onPointerUp} style={{ touchAction: 'none' }}>
           {board.width > 0 && (
@@ -414,11 +502,23 @@ export default function ButterMelt() {
                 style={wobble && !reduced ? ({ ['--wx' as string]: `${wob[0] * 0.08}px`, ['--wy' as string]: `${wob[1] * 0.05}px`, animation: 'butter-wobble 0.26s ease-out' } as CSSProperties) : undefined}
               >
                 <g key={`h${hop?.n ?? 0}`} style={hopStyle}>
-                  <g style={state.won ? { animation: 'butter-sink 0.7s ease-in 0.12s forwards' } : undefined}>
+                  <g
+                    key={`r${respawn}`}
+                    style={
+                      state.won
+                        ? { animation: 'butter-sink 0.7s ease-in 0.12s forwards' }
+                        : fall
+                          ? { opacity: 0 }
+                          : respawning
+                            ? { animation: 'butter-respawn 0.34s ease-out' }
+                            : undefined
+                    }
+                  >
                     <ButterBlock block={pose.block} w={level.w} />
                   </g>
                 </g>
               </g>
+              {fall && <FallingButter ghost={fall.ghost} why={fall.why} dir={fall.dir} n={fall.n} />}
               {/* tap a pat to pick it */}
               {pats &&
                 [pats.a, pats.b].map((cell, k) => {
@@ -459,7 +559,7 @@ export default function ButterMelt() {
             </svg>
           )}
         </div>
-        <IsoPad onMove={doMove} hint={hint?.dir ?? null} size={padSize} disabled={Boolean(session.result) || state.won} />
+        <IsoPad onMove={doMove} hint={hint?.dir ?? null} size={padSize} disabled={Boolean(session.result) || state.won || Boolean(fall)} />
       </div>
     </MiniGameShell>
   );

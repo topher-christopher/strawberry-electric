@@ -1,333 +1,372 @@
 /**
- * Tape Jam — a sliding-block puzzle on a 6×6 return bin. Rental tapes (2 or 3
- * cells long) slide only along their own length; the glowing Strawberry
- * Electric tape sits in the exit row and has to reach the return slot on the
- * right edge.
+ * Tape Jam (CH 17) — after hours at the video store: slide every tape into
+ * the return slot of its own genre color.
  *
- * Boards come from a library built offline by `scripts/gen-tape-jam.ts` (a
- * long hill-climbing search no phone should have to run). Every library board
- * is the hardest position of a space the solver has mapped completely, so it
- * is always solvable and its par (the fewest possible moves) is exact. At deal
- * time the seed picks a board, re-rolls the rental labels and picks one of the
- * equally hardest starting positions in its space, then re-proves the par.
- * One move = one tape sliding any distance.
+ * Unlike Tape Return, tapes aren't stuck to a track: drag one any direction (it
+ * can turn corners) through empty floor. It can't pass other tapes or shelf
+ * posts, and it never rotates. A tape leaves through a slot of its color that
+ * is at least as wide as the side it faces the slot with: a long tape goes in
+ * end first, a box set needs a double slot. One move = one drag (or one tap,
+ * which drives a tape to its slot when the way is clear).
+ *
+ * Boards come from a library built offline by `scripts/gen-tape-jam.ts`:
+ * each is built backwards from an empty room (so it is always solvable) and
+ * its par is exact: every tape's exit plus the fewest "move it out of the
+ * way" drags, proven by the search below. Exits never hurt (they only make
+ * room), so a run can never get stuck. At deal time the seed picks a board,
+ * one of its 8 rotations/mirrors (4 on a non-square room) and shuffles which
+ * genre wears which color.
  */
 import type { GameEngine } from '@/games/types';
 import { timeBonus } from '@/games/types';
 import type { Rng } from '@/utils/seededRandom';
 import { LIBRARY } from './library';
+import { dealTitles } from '@/games/shared/movies';
 
-export const SIZE = 6;
-/** The row the Strawberry Electric tape leaves by (0 = top). */
-export const EXIT_ROW = 2;
+export type Side = 'n' | 'e' | 's' | 'w';
 
-export interface Tape {
+export interface Piece {
   id: number;
-  /** Horizontal tapes slide left/right, vertical ones up/down. */
-  dir: 'h' | 'v';
+  r: number;
+  c: number;
+  w: number;
+  h: number;
+  /** Shelf / genre (0–5): which slots it fits. */
+  color: number;
+  /** The movie or show on its label (index into `MOVIES`; cosmetic, added at deal time). */
+  title?: number;
+}
+
+export interface Slot {
+  side: Side;
+  /** First row (e/w) or column (n/s) it spans. */
+  at: number;
   len: number;
-  row: number;
-  col: number;
-  /** Which rental label it wears (cosmetic). */
-  label: number;
-  hero?: boolean;
+  color: number;
+}
+
+export interface Room {
+  W: number;
+  H: number;
+  /** Shelf posts: cells nothing can enter. */
+  walls: number[];
+  pieces: Piece[];
+  slots: Slot[];
 }
 
 export type TapeJamOptions = { difficulty: 'easy' | 'medium' | 'hard' };
 
-export interface TapeJamState {
-  tapes: Tape[];
+export interface TapeJamState extends Room {
   difficulty: TapeJamOptions['difficulty'];
   /** Fewest possible moves from the deal. */
   par: number;
-  /** The hero tape has slid out of the return slot. */
-  out: boolean;
+  /** Tapes dealt / returned so far. */
+  total: number;
+  returned: number;
 }
 
-/** The hero is home when its right end touches the right edge. */
-export const HERO_GOAL_COL = SIZE - 2;
+export const GENRES = 6;
 
 /* ------------------------------------------------------------------ */
 /* Board helpers                                                       */
 /* ------------------------------------------------------------------ */
 
-export function cellsOf(t: Pick<Tape, 'dir' | 'len' | 'row' | 'col'>): [number, number][] {
-  return Array.from({ length: t.len }, (_, i) => (t.dir === 'h' ? [t.row, t.col + i] : [t.row + i, t.col]) as [number, number]);
-}
-
-function occupancy(tapes: Tape[], skip?: number): boolean[] {
-  const grid = new Array<boolean>(SIZE * SIZE).fill(false);
-  for (const t of tapes) {
-    if (t.id === skip) continue;
-    for (const [r, c] of cellsOf(t)) grid[r * SIZE + c] = true;
-  }
-  return grid;
-}
-
-/** How far a tape can slide: [furthest back (≤ 0), furthest forward (≥ 0)] in cells. */
-export function slideRange(tapes: Tape[], id: number): [number, number] {
-  const t = tapes.find((x) => x.id === id);
-  if (!t) return [0, 0];
-  const grid = occupancy(tapes, id);
-  const free = (r: number, c: number) => r >= 0 && c >= 0 && r < SIZE && c < SIZE && !grid[r * SIZE + c];
-  let back = 0;
-  let fwd = 0;
-  if (t.dir === 'h') {
-    while (free(t.row, t.col + back - 1)) back--;
-    while (free(t.row, t.col + t.len + fwd)) fwd++;
-  } else {
-    while (free(t.row + back - 1, t.col)) back--;
-    while (free(t.row + t.len + fwd, t.col)) fwd++;
-  }
-  return [back, fwd];
-}
-
-/** Slide a tape by `delta` cells (clamped to what's free). Returns null when it can't move. */
-export function slideTape(state: TapeJamState, id: number, delta: number): TapeJamState | null {
-  if (state.out || delta === 0) return null;
-  const [back, fwd] = slideRange(state.tapes, id);
-  const d = Math.max(back, Math.min(fwd, delta));
-  if (d === 0) return null;
-  const tapes = state.tapes.map((t) => (t.id !== id ? t : t.dir === 'h' ? { ...t, col: t.col + d } : { ...t, row: t.row + d }));
-  const hero = tapes.find((t) => t.hero)!;
-  return { ...state, tapes, out: hero.col === HERO_GOAL_COL };
-}
-
-/* ------------------------------------------------------------------ */
-/* Solver                                                              */
-/* ------------------------------------------------------------------ */
-
-/*
- * A position is just each tape's one moving coordinate (0–4), packed into a
- * single number in base 5 so the searches can use plain numeric keys. The
- * tapes' fixed lanes come from the `Tape[]` the search was started with.
- */
-const BASE5 = Array.from({ length: 16 }, (_, i) => 5 ** i);
-
-interface Lanes {
-  n: number;
-  dir: Uint8Array; // 1 = horizontal
-  len: Uint8Array;
-  lane: Uint8Array; // the fixed row (horizontal) or column (vertical)
-  hero: number;
-}
-
-function lanesOf(tapes: Tape[]): Lanes {
-  const n = tapes.length;
-  const l: Lanes = { n, dir: new Uint8Array(n), len: new Uint8Array(n), lane: new Uint8Array(n), hero: tapes.findIndex((t) => t.hero) };
-  tapes.forEach((t, i) => {
-    l.dir[i] = t.dir === 'h' ? 1 : 0;
-    l.len[i] = t.len;
-    l.lane[i] = t.dir === 'h' ? t.row : t.col;
+/** Cell → piece index (−1 empty, −2 shelf post), leaving out `skip`. */
+export function occupancy(room: Room, skip = -1): Int16Array {
+  const g = new Int16Array(room.W * room.H).fill(-1);
+  for (const w of room.walls) g[w] = -2;
+  room.pieces.forEach((p, i) => {
+    if (i === skip) return;
+    for (let y = p.r; y < p.r + p.h; y++) for (let x = p.c; x < p.c + p.w; x++) g[y * room.W + x] = i;
   });
-  return l;
+  return g;
 }
 
-function encode(tapes: Tape[]): number {
-  return tapes.reduce((code, t, i) => code + (t.dir === 'h' ? t.col : t.row) * BASE5[i], 0);
+function fits(room: Room, g: Int16Array, p: Pick<Piece, 'w' | 'h'>, r: number, c: number): boolean {
+  if (r < 0 || c < 0 || r + p.h > room.H || c + p.w > room.W) return false;
+  for (let y = r; y < r + p.h; y++) for (let x = c; x < c + p.w; x++) if (g[y * room.W + x] !== -1) return false;
+  return true;
 }
 
-function decodeInto(code: number, n: number, pos: Uint8Array): void {
-  for (let i = 0; i < n; i++) {
-    pos[i] = code % 5;
-    code = (code - pos[i]) / 5;
-  }
+/** The slot a piece at (r, c) would leave through, or −1. */
+export function exitSlot(room: Room, p: Pick<Piece, 'w' | 'h' | 'color'>, r: number, c: number): number {
+  return room.slots.findIndex((s) => {
+    if (s.color !== p.color) return false;
+    if (s.side === 'n') return r === 0 && c >= s.at && c + p.w <= s.at + s.len;
+    if (s.side === 's') return r + p.h === room.H && c >= s.at && c + p.w <= s.at + s.len;
+    if (s.side === 'w') return c === 0 && r >= s.at && r + p.h <= s.at + s.len;
+    return c + p.w === room.W && r >= s.at && r + p.h <= s.at + s.len;
+  });
 }
 
-function fromCode(tapes: Tape[], code: number): Tape[] {
-  const pos = new Uint8Array(tapes.length);
-  decodeInto(code, tapes.length, pos);
-  return tapes.map((t, i) => (t.dir === 'h' ? { ...t, col: pos[i] } : { ...t, row: pos[i] }));
-}
+const DIRS: [number, number][] = [
+  [-1, 0],
+  [0, 1],
+  [1, 0],
+  [0, -1],
+];
 
-const POS = new Uint8Array(16);
-const GRID = new Int8Array(SIZE * SIZE);
-
-/**
- * Calls `visit(nextCode, tapeIndex, delta)` for every position one move away.
- * Allocation-free (shared scratch buffers), which keeps generation quick.
- */
-function eachNeighbour(l: Lanes, code: number, visit: (next: number, idx: number, delta: number) => void): void {
-  decodeInto(code, l.n, POS);
-  GRID.fill(-1);
-  for (let i = 0; i < l.n; i++) {
-    for (let k = 0; k < l.len[i]; k++) GRID[l.dir[i] ? l.lane[i] * SIZE + POS[i] + k : (POS[i] + k) * SIZE + l.lane[i]] = i;
-  }
-  for (let i = 0; i < l.n; i++) {
-    const h = l.dir[i];
-    const lane = l.lane[i];
-    const p = POS[i];
-    const step = BASE5[i];
-    for (let k = p - 1; k >= 0 && GRID[h ? lane * SIZE + k : k * SIZE + lane] === -1; k--) visit(code + (k - p) * step, i, k - p);
-    for (let k = p + l.len[i]; k < SIZE && GRID[h ? lane * SIZE + k : k * SIZE + lane] === -1; k++) {
-      const d = k - l.len[i] + 1 - p;
-      visit(code + d * step, i, d);
+/** Every spot piece `i` can slide to (anchor = r * W + c), with the step it came from (for paths). */
+export function reachable(room: Room, i: number): Map<number, number> {
+  const p = room.pieces[i];
+  const g = occupancy(room, i);
+  const start = p.r * room.W + p.c;
+  const prev = new Map<number, number>([[start, -1]]);
+  const queue = [start];
+  for (let q = 0; q < queue.length; q++) {
+    const a = queue[q];
+    const r = Math.floor(a / room.W);
+    const c = a % room.W;
+    for (const [dr, dc] of DIRS) {
+      const nr = r + dr;
+      const nc = c + dc;
+      const na = nr * room.W + nc;
+      if (nc < 0 || nc >= room.W || prev.has(na) || !fits(room, g, p, nr, nc)) continue;
+      prev.set(na, a);
+      queue.push(na);
     }
   }
+  return prev;
 }
 
-const heroOut = (l: Lanes, code: number) => Math.floor(code / BASE5[l.hero]) % 5 === HERO_GOAL_COL;
+/** The way out for piece `i`: the spots it passes through to its slot, or null. */
+export function exitPath(room: Room, i: number): { path: number[]; slot: number } | null {
+  const p = room.pieces[i];
+  const prev = reachable(room, i);
+  let best: number | null = null;
+  let bestSlot = -1;
+  let bestLen = Infinity;
+  for (const a of prev.keys()) {
+    const s = exitSlot(room, p, Math.floor(a / room.W), a % room.W);
+    if (s < 0) continue;
+    let len = 0;
+    for (let x = a; x !== -1; x = prev.get(x)!) len++;
+    if (len < bestLen) {
+      best = a;
+      bestSlot = s;
+      bestLen = len;
+    }
+  }
+  if (best === null) return null;
+  const path: number[] = [];
+  for (let x = best; x !== -1; x = prev.get(x)!) path.unshift(x);
+  return { path, slot: bestSlot };
+}
 
-/** Fewest moves to free the hero from here, and the first move of one such solution. */
-export function solve(tapes: Tape[], limit = 80000): { moves: number; first: { id: number; delta: number } | null } | null {
-  const l = lanesOf(tapes);
-  const start = encode(tapes);
-  if (heroOut(l, start)) return { moves: 0, first: null };
-  // For each position: the first move of the shortest path that reached it.
-  const firstOf = new Map<number, number>([[start, -1]]);
-  const moves: { id: number; delta: number }[] = [];
-  let frontier = [start];
-  for (let depth = 1; frontier.length && firstOf.size < limit; depth++) {
-    const next: number[] = [];
-    let found: number | null = null;
-    for (const code of frontier) {
-      const inherited = firstOf.get(code)!;
-      eachNeighbour(l, code, (n, idx, delta) => {
-        if (found !== null || firstOf.has(n)) return;
-        let first = inherited;
-        if (first < 0) {
-          first = moves.length;
-          moves.push({ id: tapes[idx].id, delta });
+export function withoutPiece<T extends Room>(room: T, i: number): T {
+  return { ...room, pieces: room.pieces.filter((_, k) => k !== i) };
+}
+
+export function movePiece<T extends Room>(room: T, i: number, anchor: number): T {
+  const r = Math.floor(anchor / room.W);
+  const c = anchor % room.W;
+  return { ...room, pieces: room.pieces.map((p, k) => (k === i ? { ...p, r, c } : p)) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Search                                                              */
+/* ------------------------------------------------------------------ */
+
+function keyOf(room: Room): string {
+  return room.pieces
+    .map((p) => `${p.r * room.W + p.c}.${p.w}${p.h}${p.color}`)
+    .sort()
+    .join('|');
+}
+
+/** Send home every tape that can go (exits only ever make room, so order doesn't matter). */
+export function closure<T extends Room>(room: T): { room: T; exits: number } {
+  let cur = room;
+  let exits = 0;
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (let i = 0; i < cur.pieces.length; i++) {
+      if (exitPath(cur, i)) {
+        cur = withoutPiece(cur, i);
+        exits++;
+        changed = true;
+        i--;
+      }
+    }
+  }
+  return { room: cur, exits };
+}
+
+export type NDMove = { kind: 'exit'; id: number } | { kind: 'move'; id: number; anchor: number };
+
+/**
+ * Fewest "out of the way" drags needed to clear the room (exits come free in
+ * between), and the first move of such a plan. Null past `maxDepth` / `cap`.
+ */
+export function solve(room: Room, maxDepth = 4, cap = 60000): { relocations: number; first: NDMove | null } | null {
+  const exitable = room.pieces.findIndex((_, i) => exitPath(room, i));
+  if (exitable >= 0) {
+    const rest = solve(withoutPiece(room, exitable), maxDepth, cap);
+    return rest ? { relocations: rest.relocations, first: { kind: 'exit', id: room.pieces[exitable].id } } : null;
+  }
+  if (!room.pieces.length) return { relocations: 0, first: null };
+  type Node = { room: Room; first: NDMove | null };
+  let frontier: Node[] = [{ room, first: null }];
+  const seen = new Set([keyOf(room)]);
+  for (let depth = 1; depth <= maxDepth && frontier.length; depth++) {
+    const next: Node[] = [];
+    for (const node of frontier) {
+      for (let i = 0; i < node.room.pieces.length; i++) {
+        const p = node.room.pieces[i];
+        for (const a of reachable(node.room, i).keys()) {
+          if (a === p.r * node.room.W + p.c) continue;
+          const moved = movePiece(node.room, i, a);
+          const done = closure(moved).room;
+          const first = node.first ?? { kind: 'move' as const, id: p.id, anchor: a };
+          if (!done.pieces.length) return { relocations: depth, first };
+          const k = keyOf(done);
+          if (seen.has(k)) continue;
+          seen.add(k);
+          if (seen.size > cap) return null;
+          next.push({ room: done, first });
         }
-        if (heroOut(l, n)) found = first;
-        firstOf.set(n, first);
-        next.push(n);
-      });
-      if (found !== null) return { moves: depth, first: moves[found] };
+      }
     }
     frontier = next;
   }
   return null;
 }
 
-/**
- * Map the whole space reachable from `tapes` and measure every position's
- * distance (in moves) to the nearest solved one (-1: no way out). Null when
- * the space is bigger than `cap` or holds no solved position.
- */
-export function mapSpace(tapes: Tape[], cap: number): { codes: number[]; dist: Int16Array } | null {
-  const l = lanesOf(tapes);
-  const start = encode(tapes);
-  const index = new Map<number, number>([[start, 0]]);
-  const codes: number[] = [start];
-  const edgeStart: number[] = [];
-  const edges: number[] = [];
-  for (let i = 0; i < codes.length; i++) {
-    if (codes.length > cap) return null;
-    edgeStart.push(edges.length);
-    eachNeighbour(l, codes[i], (n) => {
-      let j = index.get(n);
-      if (j === undefined) {
-        j = codes.length;
-        index.set(n, j);
-        codes.push(n);
-      }
-      edges.push(j);
-    });
-  }
-  edgeStart.push(edges.length);
-  // Moves are reversible, so a BFS out from every solved position gives each
-  // position's distance to the nearest solution.
-  const dist = new Int16Array(codes.length).fill(-1);
-  let frontier: number[] = [];
-  codes.forEach((c, i) => {
-    if (heroOut(l, c)) {
-      dist[i] = 0;
-      frontier.push(i);
-    }
-  });
-  if (!frontier.length) return null;
-  while (frontier.length) {
-    const next: number[] = [];
-    for (const i of frontier) {
-      for (let e = edgeStart[i]; e < edgeStart[i + 1]; e++) {
-        const j = edges[e];
-        if (dist[j] < 0) {
-          dist[j] = dist[i] + 1;
-          next.push(j);
-        }
-      }
-    }
-    frontier = next;
-  }
-  return { codes, dist };
-}
-
-/** The furthest position from solved in `tapes`' space (used by the library generator). */
-export function hardestInSpace(tapes: Tape[], cap: number): { tapes: Tape[]; dist: number; size: number } | null {
-  const space = mapSpace(tapes, cap);
-  if (!space) return null;
-  let best = 0;
-  for (let i = 1; i < space.codes.length; i++) if (space.dist[i] > space.dist[best]) best = i;
-  return { tapes: fromCode(tapes, space.codes[best]), dist: space.dist[best], size: space.codes.length };
+/** Par: one move per tape plus the fewest relocations. */
+export function parOf(room: Room, maxDepth = 4, cap = 60000): number | null {
+  const s = solve(room, maxDepth, cap);
+  return s ? room.pieces.length + s.relocations : null;
 }
 
 /* ------------------------------------------------------------------ */
-/* Library boards                                                      */
+/* Library codec + symmetry                                            */
 /* ------------------------------------------------------------------ */
 
-export const LABELS = 6;
+const B36 = (n: number) => n.toString(36);
 
 /**
- * Boards are stored as 36 characters, row by row: `.` empty, `A` the
- * Strawberry Electric tape, `B`… the rentals.
+ * `WxH;walls;pieces;slots;par` — walls as base-36 cell numbers, pieces as
+ * `r c w h color` and slots as `side at len color`, one base-36 digit each.
  */
-export function boardToString(tapes: Tape[]): string {
-  const cells = new Array<string>(SIZE * SIZE).fill('.');
-  let letter = 66; // 'B'
-  for (const t of tapes) {
-    const ch = t.hero ? 'A' : String.fromCharCode(letter++);
-    for (const [r, c] of cellsOf(t)) cells[r * SIZE + c] = ch;
-  }
-  return cells.join('');
+export function encodeRoom(room: Room, par: number): string {
+  const walls = room.walls.map(B36).join(',');
+  const pieces = room.pieces.map((p) => [p.r, p.c, p.w, p.h, p.color].map(B36).join('')).join(',');
+  const slots = room.slots.map((s) => `${s.side}${B36(s.at)}${B36(s.len)}${B36(s.color)}`).join(',');
+  return `${room.W}x${room.H};${walls};${pieces};${slots};${par}`;
 }
 
-export function boardFromString(board: string): Tape[] {
-  const groups = new Map<string, number[]>();
-  [...board].forEach((ch, i) => {
-    if (ch !== '.') groups.set(ch, [...(groups.get(ch) ?? []), i]);
-  });
-  const tapes: Tape[] = [];
-  [...groups.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .forEach(([ch, cells]) => {
-      const row = Math.floor(cells[0] / SIZE);
-      const col = cells[0] % SIZE;
-      const dir = Math.floor(cells[1] / SIZE) === row ? 'h' : 'v';
-      tapes.push({ id: tapes.length, dir, len: cells.length, row, col, label: 0, ...(ch === 'A' ? { hero: true } : {}) });
-    });
-  return tapes;
+export function decodeRoom(code: string): { room: Room; par: number } {
+  const [dims, walls, pieces, slots, par] = code.split(';');
+  const [W, H] = dims.split('x').map(Number);
+  const n = (ch: string) => parseInt(ch, 36);
+  return {
+    room: {
+      W,
+      H,
+      walls: walls ? walls.split(',').map((w) => parseInt(w, 36)) : [],
+      pieces: pieces.split(',').map((p, id) => ({ id, r: n(p[0]), c: n(p[1]), w: n(p[2]), h: n(p[3]), color: n(p[4]) })),
+      slots: slots.split(',').map((s) => ({ side: s[0] as Side, at: n(s[1]), len: n(s[2]), color: n(s[3]) })),
+    },
+    par: Number(par),
+  };
 }
 
-/** Big enough for every library space (the generator never keeps a bigger one). */
-export const SPACE_CAP = 6000;
+const SIDE_TURN: Record<Side, Side> = { n: 'e', e: 's', s: 'w', w: 'n' };
+const SIDE_MIRROR: Record<Side, Side> = { n: 'n', s: 's', e: 'w', w: 'e' };
 
-/**
- * Deal a board: a library pick, fresh labels, and a seeded choice among the
- * positions in its space exactly as far from solved as the stored one.
- */
-export function deal(rng: Rng, difficulty: TapeJamOptions['difficulty']): { tapes: Tape[]; par: number } {
-  const picked = boardFromString(rng.pick(LIBRARY[difficulty])).map((t) => ({ ...t, label: t.hero ? 0 : rng.int(0, LABELS - 1) }));
-  const space = mapSpace(picked, SPACE_CAP);
-  if (!space) return { tapes: picked, par: solve(picked)?.moves ?? 1 };
-  const par = space.dist[0]; // index 0 is the stored position itself
-  const twins = space.codes.filter((_, i) => space.dist[i] === par);
-  return { tapes: fromCode(picked, rng.pick(twins)), par };
+/** Quarter turn clockwise. */
+function turn(room: Room): Room {
+  const { W, H } = room;
+  // (r, c) → (c, H - 1 - r); the new room is H wide, W tall.
+  return {
+    W: H,
+    H: W,
+    walls: room.walls.map((cell) => {
+      const r = Math.floor(cell / W);
+      const c = cell % W;
+      return c * H + (H - 1 - r);
+    }),
+    pieces: room.pieces.map((p) => ({ ...p, r: p.c, c: H - p.r - p.h, w: p.h, h: p.w })),
+    slots: room.slots.map((s) => {
+      const side = SIDE_TURN[s.side];
+      // n/s slots ran along columns (now rows, same order); e/w ran along rows (now columns, reversed).
+      const at = s.side === 'n' || s.side === 's' ? s.at : H - s.at - s.len;
+      return { ...s, side, at };
+    }),
+  };
+}
+
+function mirror(room: Room): Room {
+  const { W } = room;
+  return {
+    ...room,
+    walls: room.walls.map((cell) => Math.floor(cell / W) * W + (W - 1 - (cell % W))),
+    pieces: room.pieces.map((p) => ({ ...p, c: W - p.c - p.w })),
+    slots: room.slots.map((s) => ({ ...s, side: SIDE_MIRROR[s.side], at: s.side === 'n' || s.side === 's' ? W - s.at - s.len : s.at })),
+  };
+}
+
+/** One of the 8 rotations/mirrors (0 = as stored). */
+export function transformRoom(room: Room, t: number): Room {
+  let out = t >= 4 ? mirror(room) : room;
+  for (let i = 0; i < t % 4; i++) out = turn(out);
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
 /* Engine                                                              */
 /* ------------------------------------------------------------------ */
 
-const BASE = { easy: 500, medium: 700, hard: 900 } as const;
-const PAR_POINTS = 45;
+export function deal(rng: Rng, difficulty: TapeJamOptions['difficulty']): { room: Room; par: number } {
+  const { room, par } = decodeRoom(rng.pick(LIBRARY[difficulty]));
+  // Square rooms take all 8 symmetries; others only the four that keep them upright.
+  const t = room.W === room.H ? rng.int(0, 7) : rng.pick([0, 2, 4, 6]);
+  const turned = transformRoom(room, t);
+  const colors = rng.shuffle(Array.from({ length: GENRES }, (_, i) => i));
+  const pieces = turned.pieces.map((p) => ({ ...p, color: colors[p.color] }));
+  const titles = dealTitles(pieces.map((p) => p.color), (n) => rng.int(0, n - 1));
+  return {
+    room: { ...turned, pieces: pieces.map((p, i) => ({ ...p, title: titles[i] })), slots: turned.slots.map((s) => ({ ...s, color: colors[s.color] })) },
+    par,
+  };
+}
+
+/** Drag result: the tape's new spot (and whether it went home). */
+export function relocate(state: TapeJamState, id: number, anchor: number): TapeJamState | null {
+  const i = state.pieces.findIndex((p) => p.id === id);
+  if (i < 0) return null;
+  const p = state.pieces[i];
+  if (p.r * state.W + p.c === anchor || !reachable(state, i).has(anchor)) return null;
+  const moved = movePiece(state, i, anchor);
+  // Landing against its own slot sends it home.
+  if (exitSlot(moved, p, Math.floor(anchor / state.W), anchor % state.W) >= 0) return { ...withoutPiece(moved, i), returned: state.returned + 1 };
+  return moved;
+}
+
+/** Tap: drive the tape home if its way out is clear. */
+export function sendHome(state: TapeJamState, id: number): { next: TapeJamState; path: number[]; slot: number } | null {
+  const i = state.pieces.findIndex((p) => p.id === id);
+  if (i < 0) return null;
+  const way = exitPath(state, i);
+  if (!way) return null;
+  return { next: { ...withoutPiece(state, i), returned: state.returned + 1 }, path: way.path, slot: way.slot };
+}
+
+/** Hint: the first move of a best plan (an exit when one is open). */
+export function tapeJamHint(state: TapeJamState): NDMove | null {
+  return solve(state, 3, 25000)?.first ?? null;
+}
+
+const BASE = { easy: 450, medium: 650, hard: 850 } as const;
+const PAR_POINTS = 40;
 const PERFECT = 500;
 const OVER_PAR = 45;
 const LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
 
 export const tapeJamEngine: GameEngine<TapeJamState, TapeJamOptions> = {
   id: 'tape-jam',
-  saveVersion: 1,
+  // v2 (v1.8): tapes carry movie titles.
+  saveVersion: 2,
   defaultOptions: { difficulty: 'medium' },
   optionDefs: [
     {
@@ -341,16 +380,16 @@ export const tapeJamEngine: GameEngine<TapeJamState, TapeJamOptions> = {
     },
   ],
   create(rng, { difficulty }) {
-    const { tapes, par } = deal(rng, difficulty);
-    return { tapes, difficulty, par, out: false };
+    const { room, par } = deal(rng, difficulty);
+    return { ...room, difficulty, par, total: room.pieces.length, returned: 0 };
   },
-  status: (s) => (s.out ? 'won' : 'playing'),
-  score: (s) => (s.out ? BASE[s.difficulty] + s.par * PAR_POINTS : 0),
+  status: (s) => (s.pieces.length === 0 ? 'won' : 'playing'),
+  score: (s) => s.returned * 25,
   finalize(s, { seconds, moves, cleared }) {
-    if (!cleared) return { score: 0, metrics: [] };
+    if (!cleared) return { score: s.returned * 25, metrics: [] };
     const over = Math.max(0, moves - s.par);
     const efficiency = over === 0 ? PERFECT : Math.max(0, PERFECT - 100 - over * OVER_PAR);
-    const score = BASE[s.difficulty] + s.par * PAR_POINTS + efficiency + timeBonus(seconds, 40 + s.par * 12, 300);
+    const score = BASE[s.difficulty] + s.par * PAR_POINTS + efficiency + timeBonus(seconds, 30 + s.par * 8, 300);
     return {
       score,
       metrics: [{ key: `fewest-moves-${s.difficulty}`, label: `Fewest Moves (${LABEL[s.difficulty]})`, value: moves, better: 'lower', format: 'int' }],

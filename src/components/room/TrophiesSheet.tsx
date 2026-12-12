@@ -6,6 +6,7 @@
  *  - Spots: the nine room spots, in the order they tend to open.
  * Long-term records live in Stats & Records.
  */
+import { FlowerShopCard } from './GardenCard';
 import { useEffect, useState, type ReactNode } from 'react';
 import { GAMES } from '@/config/gamesRegistry';
 import { allCollectibles, isOwned, isSlotOpen, type DecorKind, type ProgressSummary } from '@/config/decorCatalog';
@@ -103,6 +104,8 @@ export function TrophiesSheet({ open, onClose, progress }: { open: boolean; onCl
               {rows(nearest)}
             </>
           )}
+          <Heading>Flower Shop · earn them again and again</Heading>
+          <FlowerShopCard owned={isOwned('topper-vase', progress)} />
           <Heading>All milestones</Heading>
           <ul className="space-y-1.5">
             {DECOR_GROUPS.map((g) => fold(g, GROUP_TITLES[g], TROPHIES.filter((m) => m.group === g)))}

@@ -16,6 +16,7 @@ import { GAME_MODES, WARMUP_RUNS } from '@/config/gameModes';
 import { BINGE_GAMES, LATE_NIGHT_ENDS, REGULAR_PLAYS, type GameProgress, type ProgressSummary, type SeasonProgress } from '@/config/progress';
 import { dayKey } from '@/utils/seededRandom';
 import { DAILY_TAPES } from '@/utils/daily';
+import { cleanGarden, emptyGarden, tendGarden as tend, waterOrchid as water, type GardenEvent, type GardenState, type TendInput } from '@/config/garden';
 
 export type { DecorState } from '@/config/decorCatalog';
 export { defaultDecor } from '@/config/decorCatalog';
@@ -235,6 +236,8 @@ interface ArcadeData {
   /** The Triple Feature being played, if any (v1.6). */
   circuit: ActiveCircuit | null;
   circuitRecord: CircuitRecord;
+  /** Living decor: vase flowers, the orchid, Pete (v1.8; see `config/garden.ts`). */
+  garden: GardenState;
 }
 
 interface ArcadeActions {
@@ -258,6 +261,10 @@ interface ArcadeActions {
   /** Close a finished Triple Feature with who won (null = just put it away). */
   settleCircuit: (outcome: CircuitOutcome | null) => void;
   quitCircuit: () => void;
+  /** Move the garden forward (wilting, earning and placing stems, orchid growth). Returns what happened. */
+  tendGarden: (input: Omit<TendInput, 'plays' | 'now'> & { now?: number }) => GardenEvent[];
+  waterOrchid: () => void;
+  setPeteDown: (down: boolean) => void;
   resetAllStats: () => void;
   importData: (raw: unknown) => boolean;
 }
@@ -277,8 +284,13 @@ const CIRCUIT_LEGS = 3;
  * v4 (v1.3): per-mode stats + warm-up averages, days played, daily log, wallpaper / wall hanger / topper
  *            variants, retired posters, "Clear" wording → "Win", feats, day log.
  * v5 (v1.6): Triple Feature (active circuit + head-to-head record); three new tapes (stats fill in by default).
+ * v6 (v1.7): Next Train's Flow mode became its own tape, Track Operator: its Flow stats move over (see `toV6`).
+ *            Pop Them! 2 and Night Drop start fresh.
+ * v7 (v1.8): the v1.6 "Tape Jam" is now Tape Return (`tape-return`) and the v1.7 "Night Drop" took the
+ *            Tape Jam name and id (`tape-jam`); everything keyed by game id is renamed (see `toV7`).
+ *            Garden (vase flowers, orchid) state added.
  */
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 7;
 const DAYS_KEPT = 14;
 export const ARCADE_STORAGE_KEY = 'strawberry-electric:arcade';
 
@@ -330,6 +342,7 @@ function cleanDecor(p: Partial<DecorState> | undefined): DecorState {
     hanger: pick(HANGER_IDS, p.hanger, base.hanger),
     alaniFlavors: Array.isArray(p.alaniFlavors) ? ALANI_IDS.filter((f) => p.alaniFlavors!.includes(f)) : base.alaniFlavors,
     lavaColor: pick(LAVA_IDS, p.lavaColor, base.lavaColor) ?? base.lavaColor,
+    shelfPlant: p.shelfPlant === 'vase' || p.shelfPlant === 'orchid' ? p.shelfPlant : base.shelfPlant,
   };
 }
 
@@ -361,6 +374,7 @@ function defaultData(): ArcadeData {
     lastPlayedGameId: null,
     circuit: null,
     circuitRecord: emptyCircuitRecord(),
+    garden: emptyGarden(),
   };
 }
 
@@ -429,6 +443,7 @@ function hydrate(persisted: Partial<ArcadeData> | undefined): ArcadeData {
     lastPlayedGameId: validId(persisted.lastPlayedGameId),
     circuit: cleanCircuit(persisted.circuit),
     circuitRecord: { ...emptyCircuitRecord(), ...(persisted.circuitRecord ?? {}), history: [...(persisted.circuitRecord?.history ?? [])] },
+    garden: cleanGarden(persisted.garden),
   };
 }
 
@@ -494,12 +509,111 @@ function toV4(p: Partial<ArcadeData>): Partial<ArcadeData> {
   return out;
 }
 
+/** Personal bests that belonged to Next Train's Flow mode. */
+const FLOW_METRICS = ['most-trains', 'best-streak'];
+
+/**
+ * v5 → v6: Next Train's Flow mode is now Track Operator. Its mode record
+ * (renamed Endless), Flow personal bests, big-shift feats, finished runs and
+ * wins move over; the high score goes with whichever mode set it.
+ */
+export function toV6(p: Partial<ArcadeData>): Partial<ArcadeData> {
+  const stats = { ...(p.stats ?? {}) } as Partial<Record<GameId, GameStats>>;
+  const nt = stats['next-train'];
+  if (!nt) return p;
+  const flow = nt.modes?.flow;
+  const flowMetrics = Object.fromEntries(Object.entries(nt.bestMetrics ?? {}).filter(([k]) => FLOW_METRICS.includes(k)));
+  if (!flow && !Object.keys(flowMetrics).length && !nt.feats?.bigShift) return p;
+  const to: GameStats = { ...emptyStats(), ...(stats['track-operator'] ?? {}) };
+  const rushBest = Math.max(0, ...Object.entries(nt.modes ?? {}).filter(([k]) => k !== 'flow').map(([, m]) => m.best ?? 0));
+  const runs = flow?.runs ?? 0;
+  const won = flow?.wins ?? 0;
+  to.modes = { ...to.modes, ...(flow ? { endless: { ...emptyModeStats(), ...flow } } : {}) };
+  to.bestMetrics = { ...to.bestMetrics, ...flowMetrics };
+  to.feats = { ...to.feats, ...(nt.feats?.bigShift ? { bigShift: nt.feats.bigShift } : {}) };
+  to.timesPlayed += runs;
+  to.finishedRuns += runs;
+  to.timesCleared += won;
+  to.highScore = Math.max(to.highScore, flow?.best ?? 0);
+  const { flow: _flow, ...rushModes } = nt.modes ?? {};
+  const { bigShift: _big, ...feats } = nt.feats ?? {};
+  stats['next-train'] = {
+    ...nt,
+    modes: rushModes,
+    feats,
+    bestMetrics: Object.fromEntries(Object.entries(nt.bestMetrics ?? {}).filter(([k]) => !FLOW_METRICS.includes(k))),
+    timesPlayed: Math.max(0, nt.timesPlayed - runs),
+    finishedRuns: Math.max(0, (nt.finishedRuns ?? 0) - runs),
+    timesCleared: Math.max(0, nt.timesCleared - won),
+    // Keep a Rush high score; a Flow one went with the Flow mode.
+    highScore: flow && (flow.best ?? 0) >= nt.highScore ? rushBest : nt.highScore,
+  };
+  stats['track-operator'] = to;
+  return { ...p, stats: stats as Record<GameId, GameStats> };
+}
+
+/** Game ids renamed in v1.8 (applied in order: the old Tape Jam moves out before Night Drop moves in). */
+export const RENAMED_GAMES: [from: string, to: GameId][] = [
+  ['tape-jam', 'tape-return'],
+  ['night-drop', 'tape-jam'],
+];
+
+/** Rename one game id everywhere it is stored (stats, Daily scores and logs, how-tos, last played). */
+function renameGame(p: Partial<ArcadeData>, from: string, to: GameId): Partial<ArcadeData> {
+  const swap = <T>(rec: Record<string, T> | undefined): Record<string, T> | undefined => {
+    if (!rec || !(from in rec)) return rec;
+    const { [from]: moved, ...rest } = rec;
+    return { ...rest, [to]: moved };
+  };
+  const swapId = (id: unknown) => (id === from ? to : id);
+  const out: Partial<ArcadeData> = { ...p };
+  if (p.stats) out.stats = swap(p.stats as Record<string, GameStats>) as Record<GameId, GameStats>;
+  if (p.dailyScores) out.dailyScores = Object.fromEntries(Object.entries(p.dailyScores).map(([day, e]) => [day, swap(e as Record<string, DailyEntry>) ?? {}])) as ArcadeData['dailyScores'];
+  if (p.dailyCleared) out.dailyCleared = Object.fromEntries(Object.entries(p.dailyCleared).map(([day, ids]) => [day, (ids ?? []).map(swapId)])) as ArcadeData['dailyCleared'];
+  if (p.dayLog) out.dayLog = Object.fromEntries(Object.entries(p.dayLog).map(([day, d]) => [day, d ? { ...d, games: (d.games ?? []).map(swapId) } : d])) as ArcadeData['dayLog'];
+  if (p.seenHowTo) out.seenHowTo = p.seenHowTo.map(swapId) as GameId[];
+  out.selectedGameId = swapId(p.selectedGameId) as GameId | null;
+  out.lastPlayedGameId = swapId(p.lastPlayedGameId) as GameId | null;
+  return out;
+}
+
+/** v6 → v7: the tape games swap names. In-progress boards move with them. */
+export function toV7(p: Partial<ArcadeData>): Partial<ArcadeData> {
+  let out = p;
+  for (const [from, to] of RENAMED_GAMES) {
+    out = renameGame(out, from, to);
+    moveSaves(from, to);
+  }
+  return out;
+}
+
+/** Board saves live under their own keys (see `saves.ts`). */
+function moveSaves(from: string, to: string): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const prefix = 'strawberry-electric:save:';
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(`${prefix}${from}`) || (key.length > prefix.length + from.length && key[prefix.length + from.length] !== ':')) continue;
+      const raw = localStorage.getItem(key);
+      localStorage.removeItem(key);
+      if (!raw) continue;
+      const save = JSON.parse(raw) as { gameId?: string; slot?: string };
+      const slot = `${to}${key.slice(prefix.length + from.length)}`;
+      localStorage.setItem(prefix + slot, JSON.stringify({ ...save, gameId: to, slot }));
+    }
+  } catch {
+    /* a board that can't be moved just starts fresh */
+  }
+}
+
 /** Upgrades older saved shapes before `hydrate` fills in defaults. */
 function migrate(persisted: unknown, version: number): Partial<ArcadeData> {
   let p = (persisted && typeof persisted === 'object' ? { ...(persisted as Partial<ArcadeData>) } : {}) as Partial<ArcadeData>;
   // v1 → v2: the cans moved off the console onto a TV topper; show it if no topper was chosen.
   if (version < 2 && p.decor && !p.decor.topper) p.decor = { ...p.decor, topper: 'topper-cans' };
   if (version < 4) p = toV4(p);
+  if (version < 6) p = toV6(p);
+  if (version < 7) p = toV7(p);
   return p;
 }
 
@@ -760,6 +874,18 @@ export const useArcadeStore = create<ArcadeState>()(
 
       quitCircuit: () => set({ circuit: null }),
 
+      tendGarden: ({ now = Date.now(), ...rest }) => {
+        const s = get();
+        const plays = GAME_IDS.reduce((n, id) => n + s.stats[id].timesPlayed, 0);
+        const { garden, events } = tend(s.garden, { ...rest, plays, now });
+        if (JSON.stringify(garden) !== JSON.stringify(s.garden)) set({ garden });
+        return events;
+      },
+
+      waterOrchid: () => set((s) => ({ garden: water(s.garden, Date.now()) })),
+
+      setPeteDown: (down) => set((s) => (s.garden.peteDown === down ? s : { garden: { ...s.garden, peteDown: down } })),
+
       resetAllStats: () =>
         set((s) => {
           const fresh = defaultData();
@@ -803,6 +929,7 @@ export const useArcadeStore = create<ArcadeState>()(
         lastPlayedGameId: s.lastPlayedGameId,
         circuit: s.circuit,
         circuitRecord: s.circuitRecord,
+        garden: s.garden,
       }),
       // Without `migrate`, zustand would drop every older save on a version bump.
       migrate: (persisted, version) => migrate(persisted, version) as ArcadeState,
@@ -946,6 +1073,32 @@ export function rankGames(stats: Record<GameId, GameStats>): GameId[] {
 export function favoriteGame(stats: Record<GameId, GameStats>): GameId | null {
   const top = rankGames(stats)[0];
   return stats[top].timesPlayed > 0 ? top : null;
+}
+
+export interface DailyRecords {
+  /** Best combined Daily score in one day, and the day it was set (null before any Daily). */
+  bestTotal: number;
+  bestTotalDay: string | null;
+  /** Best single Daily Tape score, and its day. */
+  bestTape: number;
+  bestTapeDay: string | null;
+}
+
+/** All-time Daily Tape records, read from the permanent Daily log (`skipDay` leaves one day out, e.g. today). */
+export function dailyRecords(log: Record<string, DailyDay>, skipDay?: string): DailyRecords {
+  const out: DailyRecords = { bestTotal: 0, bestTotalDay: null, bestTape: 0, bestTapeDay: null };
+  for (const [day, [, total, best]] of Object.entries(log)) {
+    if (day === skipDay) continue;
+    if (total > out.bestTotal) {
+      out.bestTotal = total;
+      out.bestTotalDay = day;
+    }
+    if (best > out.bestTape) {
+      out.bestTape = best;
+      out.bestTapeDay = day;
+    }
+  }
+  return out;
 }
 
 /** Positive = improving. Compares the newest run to the average of the 4 before it. */

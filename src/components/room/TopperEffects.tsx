@@ -15,7 +15,7 @@ import { daysUntilChristmas } from '@/config/seasons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 /** Toppers that stay put when tapped (everything else gives a little hop too). */
-export const STILL_TOPPERS: TopperId[] = ['topper-cans', 'topper-camera', 'topper-polaroid', 'topper-2', 'topper-gamecube', 'topper-haystack', 'topper-chrysler', 'topper-pizza', 'topper-monk-cup', 'topper-sardines', 'topper-newyear', 'topper-slaughterhouse', 'topper-snowglobe-village-26'];
+export const STILL_TOPPERS: TopperId[] = ['topper-vase', 'topper-orchid', 'topper-pete', 'topper-cans', 'topper-camera', 'topper-polaroid', 'topper-2', 'topper-gamecube', 'topper-haystack', 'topper-chrysler', 'topper-pizza', 'topper-monk-cup', 'topper-sardines', 'topper-newyear', 'topper-slaughterhouse', 'topper-snowglobe-village-26'];
 
 interface Props {
   id: TopperId;
@@ -86,6 +86,12 @@ export function TopperEffect({ id, anchor }: Props) {
       return <GlobeFlurry />;
     case 'topper-snowglobe-village-26':
       return <VillageFlurry />;
+    // The living toppers react on their own (sway, watering, Pete getting up).
+    case 'topper-vase':
+      return <Sparkles color="#ffd6ec" />;
+    case 'topper-orchid':
+    case 'topper-pete':
+      return null;
   }
 }
 

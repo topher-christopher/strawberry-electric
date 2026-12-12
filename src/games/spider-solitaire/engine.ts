@@ -158,29 +158,49 @@ export function smartMove(state: SpiderState, from: number, index: number): Spid
   return best === undefined ? null : moveRun(state, { from, index, to: best });
 }
 
-/** Moves that make visible progress (used for hints and the stuck check). */
+/**
+ * Moves that make visible progress (used for hints and the stuck check).
+ *
+ * Pure shuffles are left out: moving a run off a card it already sits on
+ * naturally, to an equally good spot, and back again. A split is kept when it
+ * builds a longer same-suit run than the one it leaves (that includes finishing
+ * a K→A run: before v1.7 those were skipped, so the stuck banner could claim
+ * "no moves" with a whole run one move from done).
+ */
 export function usefulMoves(state: SpiderState): (SpiderMove & { value: number })[] {
   const out: (SpiderMove & { value: number })[] = [];
   state.cols.forEach((col, from) => {
     if (col.length === 0) return;
     const start = runStart(col);
+    const srcRun = col.length - start;
     for (let index = start; index < col.length; index++) {
       if (!col[index].faceUp) continue;
+      const card = col[index];
+      const parent = index > 0 ? col[index - 1] : null;
       for (const to of rankDestinations(state, from, index)) {
         const dest = state.cols[to];
-        const reveals = index > 0 && !col[index - 1].faceUp;
-        const sameSuit = dest.length > 0 && dest[dest.length - 1].suit === col[index].suit;
-        const breaksNatural = index > start; // splitting a run is rarely useful
+        const reveals = parent !== null && !parent.faceUp;
+        const sameSuit = dest.length > 0 && dest[dest.length - 1].suit === card.suit;
+        const breaksNatural = index > start;
         const freesColumn = index === 0 && dest.length > 0;
-        // Skip shuffles: run already sits on a same-suit +1 card and this isn't better.
-        const alreadyNatural = index > 0 && col[index - 1].faceUp && col[index - 1].rank === col[index].rank + 1;
-        if (alreadyNatural && !(sameSuit && col[index - 1].suit !== col[index].suit)) continue;
-        if (dest.length === 0 && !reveals && !breaksNatural) continue;
+        // The same-suit run the moved cards join at the destination.
+        const newRun = sameSuit ? dest.length - runStart(dest) + (col.length - index) : 0;
+        const completes = newRun >= 13;
+        const alreadyNatural = parent !== null && parent.faceUp && parent.rank === card.rank + 1;
+        if (alreadyNatural) {
+          // On a same-suit parent (inside a run): only worth it if the new run is longer.
+          // On an other-suit parent: only worth it onto its own suit. Parking it in an
+          // empty column is a last resort (it can open up a longer build), so it stays, ranked last.
+          const better = parent.suit === card.suit ? sameSuit && newRun > srcRun : sameSuit;
+          if (!better && dest.length > 0) continue;
+        }
         let value = 1;
+        if (completes) value += 20;
         if (sameSuit) value += 4;
         if (reveals) value += 3;
         if (freesColumn) value += 2;
         if (breaksNatural && !sameSuit) value -= 2;
+        if (dest.length === 0 && !reveals) value -= 1;
         out.push({ from, index, to, value });
       }
     }

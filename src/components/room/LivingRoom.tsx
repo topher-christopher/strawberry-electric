@@ -17,7 +17,8 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { GAME_IDS, type GameId } from '@/config/gameIds';
-import { POSTER_SLOTS, SLOT_LABELS, allCollectibles, isOwned, isSlotOpen, isWideTopper, previewTopper, visibleDecor, type DecorKind, type DecorSlot, type PosterSlot, type TopperSlot } from '@/config/decorCatalog';
+import { POSTER_SLOTS, SLOT_LABELS, allCollectibles, isOwned, isSlotOpen, isWideTopper, plantsShown, previewTopper, shelfPlantShown, visibleDecor, type DecorKind, type DecorSlot, type PosterSlot, type TopperSlot } from '@/config/decorCatalog';
+import { FLOWER_BY_ID, FLOWERS } from '@/config/garden';
 import { shelfPages } from '@/config/shelf';
 import { CIRCUIT_NAME, CIRCUIT_TAPES, circuitFromSeed } from '@/config/circuits';
 import { getGame } from '@/config/gamesRegistry';
@@ -256,6 +257,38 @@ export function LivingRoom() {
     feedback('select');
     setDecorTab(slot);
   };
+
+  // ── The garden: flowers wilt and new stems arrive; the orchid grows while it's out ──
+  const plantsOut = plantsShown(equipped, progress);
+  const vaseOwned = isOwned('topper-vase', progress);
+  const shelfPlant = shelfPlantShown(shown, progress);
+  useEffect(() => {
+    const tend = () => {
+      const events = useArcadeStore.getState().tendGarden({ vaseOwned, vaseShown: plantsOut.vase, orchidShown: plantsOut.orchid });
+      const earned = events.find((e) => e.kind === 'earned');
+      const placed = events.find((e) => e.kind === 'placed');
+      for (const e of events) {
+        const f = FLOWER_BY_ID[e.flower];
+        if (e.kind === 'wilted') {
+          const g = useArcadeStore.getState().garden;
+          const want = FLOWERS[g.next];
+          toast(`${f.name} wilted away 🥀 The vase is empty: ${Math.max(0, want.goal - g.banked)} more games for your next flower (${want.name}).`, { icon: 'info' });
+        }
+      }
+      if (placed) {
+        const f = FLOWER_BY_ID[placed.flower];
+        toast(`${f.emoji} A fresh ${f.name} is in the vase! It lasts about ${f.lifeDays} days.`, { icon: 'sparkle', tone: 'success', sticky: true, onTap: () => openDecor('topper', 'topper-vase') });
+      } else if (earned) {
+        const f = FLOWER_BY_ID[earned.flower];
+        toast(`${f.emoji} You earned a ${f.name}! Put the vase out to enjoy it.`, { icon: 'sparkle', tone: 'success', sticky: true, onTap: () => openDecor('topper', 'topper-vase') });
+      }
+    };
+    tend();
+    const t = window.setInterval(tend, 60_000);
+    return () => window.clearInterval(t);
+    // Re-tend when what's out (or owned) changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vaseOwned, plantsOut.vase, plantsOut.orchid, progress.totalPlays]);
   const slotProps = (slot: DecorSlot) => ({ decorating, active: decorating && decorTab === slot, label: SLOT_LABELS[slot], onTap: () => pickSlot(slot) });
   /** An open spot takes up room when something is in it, or while decorating. */
   const uses = (slot: DecorSlot, value: unknown) => trying?.slot === slot || (isSlotOpen(slot, progress) && (Boolean(value) || decorating));
@@ -451,7 +484,7 @@ export function LivingRoom() {
               </div>
               {showHanger && (
                 <div className="absolute left-1/2 -translate-x-1/2" style={{ top: hangerTop }}>
-                  <WallHanger id={shown.hanger} size={hangerSize} lit={lighting === 'late-night'} {...slotProps('hanger')} />
+                  <WallHanger id={shown.hanger} size={hangerSize} lit={lighting === 'late-night'} plant={shelfPlant} {...slotProps('hanger')} />
                 </div>
               )}
             </>

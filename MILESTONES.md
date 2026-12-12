@@ -1,14 +1,20 @@
-# Strawberry Electric — unlock checklist (v1.6)
+# Strawberry Electric — unlock checklist (v1.8)
 
 Source of truth: `src/config/milestones.ts`. "Games" = deals started (one move counts). "Wins" = games solved / cleared.
 
-134 trophies · 111 decorations · 9 room spots. Every spot and category can also be left empty.
+160 trophies · 131 decorations · 9 room spots · plus the repeatable Flower Shop. Every spot and category can also be left empty.
 
-## Pacing (v1.5, kept in v1.6)
+## Pacing (v1.5, kept in v1.6 and v1.7)
 
 Everything is a grind except the intro set and the time-limited holiday packs. Sized for a heavy player at roughly 30 games a day. **Kept as in v1.4:** Front Left spot, Pressed Play, Tune In, Snack Break, Warp Zone, Big Brain, Opening Night, Figured It Out, and The Late Show (100 late games). **Pure wins (v1.5.2):** the Clean Sheet family counts wins with no hints *and* no Undo (trophies only; Clean Sheet joins the intro set). TV Top Left opens at 15 games so Tune In's topper has somewhere to go. Everything else needs at least ~2.3× the v1.4 goal, most 5–15×.
 
-**v1.6 (12 tapes):** goals over the collection (Snack Break, Warp Zone, Big Brain, Channel Surfer, Squeaky Clean, Glow Up) ask for **any 9 different tapes**, so the three new tapes never take back something already earned; Mode Hopper stays at **27 modes** (any 27 of the 37). Perfect Day and its family mean all 9 of the day's Daily Tapes. Arrows and Bento keep their trophies, but their decor moved to the new tapes' tricks and records (Tape Jam, Next Train, Butter Melt), and Smooth Operator, Clean Plate Club, Aged Cheddar and Extra Sharp were retired.
+**v1.6 (12 tapes):** goals over the collection (Snack Break, Warp Zone, Big Brain, Channel Surfer, Squeaky Clean, Glow Up) ask for **any 9 different tapes**, so the three new tapes never take back something already earned; Mode Hopper stays at **27 modes** (any 27 of the 37). Perfect Day and its family mean all 9 of the day's Daily Tapes. Arrows and Bento keep their trophies, but their decor moved to the new tapes' tricks and records (Tape Return, Next Train, Butter Melt), and Smooth Operator, Clean Plate Club, Aged Cheddar and Extra Sharp were retired.
+
+**v1.7 (15 tapes):** three new tapes (Pop Them! 2, Track Operator, Tape Jam) bring 16 new trophies, all grinds sized like the rest (fan 250 games, tricks 60–150, masters 40 runs per mode), plus Yard Master (Next Train) and Steady Hands (Butter Melt): 18 new in all. **None of those 18, nor Peak Service, has decor yet:** these 19 are the open hooks for the next decor batch. Next Train's Flow mode moved to Track Operator (as Endless): Peak Service moved with it under the same id, and the v6 store migration carries Flow's runs, wins, bests and feats over. Mode Hopper still asks for 27 modes (now any 27 of 44). Set goals still ask for any 9 tapes.
+
+**v1.8 (16 tapes):** the old Tape Jam is now **Tape Return** and Night Drop took the **Tape Jam** name (the store's v7 migration renames every stat, so nothing is lost). The 19 open trophies from v1.7 now carry the new decor (12 posters, 4 hangers + the Plant Shelf, Pete); Peak Service stays trophy-only. Two new milestones bring the living decor: **Green Thumb** (24 days → the orchid, her first plant) and **Fresh Cut** (650 wins → the vase). Pocket Mahjong adds 6 trophies (trophy-only for now). Mode Hopper still asks for 27 modes (any 27 of 47).
+
+**Flower Shop (repeatable, not a milestone):** once the vase is hers, games played while the vase is *empty* grow the next stem in a rotation (Paperwhites 250 games · Red Rose 350 · Christmas Rose 400 · Amaryllis 500 · Winter Bouquet 750). A stem goes straight into the vase when the vase is out and lasts its real vase life (5 / 7 / 8 / 10 / 12 days), wilting day by day; progress pauses while a flower blooms or waits, and the achievement resets each time it's earned. Goals are ~2× each vase life at ~25 games a day, so the vase is empty more often than not. Stored in `garden` (see `config/garden.ts`); the orchid grows only while it's out and watered (soil stays moist 3 days).
 
 | Tier | Rough time | What lives here |
 | --- | --- | --- |
@@ -89,13 +95,27 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Twilight Saga: Breaking Dawn | Pen, Not Pencil | Solve 60 9×9 puzzles without one wrong number |
 | Sevilla: Cathedral | Grid Genius | Hit the score 40 times in every Sudoku mode: 6×6 Easy 400 · 6×6 Medium 600 · 6×6 Hard 800 · 9×9 Easy 1,300 · 9×9 Medium 2,100 · 9×9 Hard 3,100 |
 | SpongeBob: Imagination | Smarter Every Day | Beat your Sudoku warm-up average 100 times (the average of your first 5 finished games in a mode) |
-| Twilight Saga: Eclipse | Video Store Regular | Play 250 games of Tape Jam |
+| Twilight Saga: Eclipse | Video Store Regular | Play 250 games of Tape Return |
 | SpongeBob: Sky Flowers | Be Kind, Rewind | Free the Strawberry Electric tape in par (the fewest possible moves) 40 times |
 | New York: Brooklyn Bridge | Daily Commuter | Play 250 games of Next Train |
 | Barcelona: Park Güell | Rush Hour Hero | Clear 75 Rush Hour yards |
 | Lisbon: Pastéis de Nata | Mind the Gap | Beat your Next Train warm-up average 100 times (the average of your first 5 finished games in a mode) |
 | Tillamook: Cheddar | Butter Up | Play 250 games of Butter Melt |
 | Tillamook: Ice Cream | Head Chef | Hit the score 40 times in every Butter Melt mode: Easy 1,200 · Medium 1,700 · Hard 2,300 |
+| Concerts: Djo | Sticker Collector | Play 250 games of Pop Them! 2 |
+| Concerts: Arcy Drive | Booster Party | Set off 6+ boosters in one Pop Them! 2 game, 100 times |
+| Concerts: flipturn | Wave Rider | Clear all three waves of a 3-Wave Cascade 75 times |
+| Concerts: Hippo Campus | Holo Hoarder | Hit the score 40 times in every Pop Them! 2 mode |
+| Luray Caverns | Signal Box Regular | Play 250 games of Track Operator |
+| X-Rays: Ankle | No Wrong Turns | Win 60 Short or Full shifts without a wrong platform |
+| X-Rays: Elbow | Double Shift | Win 50 Full shifts (40 trains) |
+| Yellow-Dog Dingo | On Schedule | Beat your Track Operator warm-up average 100 times |
+| Zenon: Girl of the 21st Century | Night Owl | Play 250 games of Tape Jam |
+| A Christmas Carol at Ford's | Perfect Return | Return every tape in par 60 times (Tape Jam) |
+| Astoria: Fighting Fishermen | Yard Master | Clear 60 Hard Rush Hour yards |
+| Astoria: Sea Lion Docks | Steady Hands | Melt 100 boards without the butter falling once |
+
+Concerts now also holds Red Rocks (its own milestone is unchanged).
 
 ## TV toppers
 
@@ -123,6 +143,9 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Sleepy Monk Cup | Head Mixologist | Hit the score 40 times in every Cafe Fizz mode: 4 drinks 650 · 5 drinks 900 · 6 drinks 1,100 |
 | Tin of Sardines | Perfect Ten Page | Score 2,000 in Ten Crush, 150 times |
 | Empty Tillamook Carton | Melt in Your Mouth | Beat your Butter Melt warm-up average 100 times (the average of your first 5 finished games in a mode) |
+| Orchid (living: grows while out and watered) | Green Thumb | Play on 24 different days |
+| Vase & Flowers (living: opens the Flower Shop) | Fresh Cut | Win 650 games |
+| Pete the Penguin (falls over now and then: tap to pick him up) | Rewound & Ready | Beat your Tape Jam warm-up average 100 times |
 
 ## Alani Nu cans
 
@@ -146,6 +169,11 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Christmas Countdown '26 | Counting Down | Play a game this season |
 | Neon 2027 | Big Resolution | Play 25 games this season |
 | Neon Cheese | Knife Skills | Melt 50 Fridge Cold boards (Hard: knives and heavy scales) |
+| Shot Glass Shelf | Mega Mega Pop | Pop 25+ stickers at once in 150 Pop Them! 2 games |
+| Krusty Krab Kitchen Window | Chief Dispatcher | Hit the score 40 times in every Track Operator mode |
+| Cross-Stitch: So It Goes | Overnight Crunch | Clear 75 Hard Tape Jams |
+| Cross-Stitch: January 4th | Store Manager | Hit the score 40 times in every Tape Jam mode |
+| Plant Shelf (holds the vase or the orchid) | Shiny Upgrade | Beat your Pop Them! 2 warm-up average 100 times |
 
 ## Wallpapers
 
@@ -197,6 +225,7 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | The Late Show | Play 100 games between midnight and 4am | Twilight Saga: Twilight |
 | Midnight Snack | Play 250 games between midnight and 4am | SpongeBob: Oh Boy, 3 AM |
 | Flower Power | Play on 75 different days | Sky Flowers |
+| Green Thumb | Play on 24 different days | Orchid |
 | Stick Season | Play on 150 different days | Noah Kahn |
 | Rainbow Road | Play on 180 different days | Mario Kart |
 | Flower Cup | Play 3,000 games | Waluigi Figure |
@@ -220,6 +249,7 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Warp Zone | Win on 9 different tapes | Pixel Mario World |
 | Mushroom Cup | Win 1,000 games | Shy Guy Figure |
 | Tiki Time | Win 400 games | Tiki Bamboo |
+| Fresh Cut | Win 650 games | Vase & Flowers |
 | Hall of Fame | Win 5,000 games | Trophy only |
 
 ### Day streaks
@@ -377,15 +407,15 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Grid Genius | Hit the score 40 times in every Sudoku mode: 6×6 Easy 400 · 6×6 Medium 600 · 6×6 Hard 800 · 9×9 Easy 1,300 · 9×9 Medium 2,100 · 9×9 Hard 3,100 | Sevilla: Cathedral |
 | Smarter Every Day | Beat your Sudoku warm-up average 100 times (the average of your first 5 finished games in a mode) | SpongeBob: Imagination |
 
-### Tape Jam
+### Tape Return
 
 | Milestone | How | Unlocks |
 | --- | --- | --- |
-| Video Store Regular | Play 250 games of Tape Jam | Twilight Saga: Eclipse |
+| Video Store Regular | Play 250 games of Tape Return | Twilight Saga: Eclipse |
 | Be Kind, Rewind | Free the Strawberry Electric tape in par (the fewest possible moves) 40 times | SpongeBob: Sky Flowers |
-| Overnight Return | Clear 50 Hard tape jams | Trophy only |
-| Rental Royalty | Hit the score 40 times in every Tape Jam mode: Easy 1,300 · Medium 1,800 · Hard 2,400 | Trophy only |
-| Fast Forward | Beat your Tape Jam warm-up average 100 times (the average of your first 5 finished games in a mode) | Trophy only |
+| Overnight Return | Clear 50 Hard Tape Returns | Trophy only |
+| Rental Royalty | Hit the score 40 times in every Tape Return mode: Easy 1,300 · Medium 1,800 · Hard 2,400 | Trophy only |
+| Fast Forward | Beat your Tape Return warm-up average 100 times (the average of your first 5 finished games in a mode) | Trophy only |
 
 ### Next Train
 
@@ -393,8 +423,8 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | --- | --- | --- |
 | Daily Commuter | Play 250 games of Next Train | New York: Brooklyn Bridge |
 | Rush Hour Hero | Clear 75 Rush Hour yards | Barcelona: Park Güell |
-| Peak Service | Deliver 60+ trains in one Flow shift, 25 times | Trophy only |
-| Train Operator | Hit the score 40 times in every Next Train mode: Rush Easy 1,100 · Rush Medium 1,600 · Rush Hard 2,200 · Flow 3,000 | Trophy only |
+| Yard Master | Clear 60 Hard Rush Hour yards | Astoria: Fighting Fishermen |
+| Train Operator | Hit the score 40 times in every Next Train mode: Rush Easy 1,100 · Rush Medium 1,600 · Rush Hard 2,200 | Trophy only |
 | Mind the Gap | Beat your Next Train warm-up average 100 times (the average of your first 5 finished games in a mode) | Lisbon: Pastéis de Nata |
 
 ### Butter Melt
@@ -404,8 +434,52 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | Butter Up | Play 250 games of Butter Melt | Tillamook: Cheddar |
 | Hot Skillet | Drop the butter in par (the fewest possible moves) 40 times | Cheddar Wheel |
 | Knife Skills | Melt 50 Fridge Cold boards (Hard: knives and heavy scales) | Neon Cheese |
+| Steady Hands | Melt 100 boards without the butter falling once | Astoria: Sea Lion Docks |
 | Head Chef | Hit the score 40 times in every Butter Melt mode: Easy 1,200 · Medium 1,700 · Hard 2,300 | Tillamook: Ice Cream |
 | Melt in Your Mouth | Beat your Butter Melt warm-up average 100 times (the average of your first 5 finished games in a mode) | Empty Tillamook Carton |
+
+### Pop Them! 2 (v1.7)
+
+| Milestone | How | Unlocks |
+| --- | --- | --- |
+| Sticker Collector | Play 250 games of Pop Them! 2 | Concerts: Djo |
+| Mega Mega Pop | Pop 25+ stickers at once (boosters and chain blasts count) in 150 games | Shot Glass Shelf |
+| Booster Party | Set off 6+ boosters in one game, 100 times | Concerts: Arcy Drive |
+| Wave Rider | Clear all three waves of a 3-Wave Cascade 75 times | Concerts: flipturn |
+| Holo Hoarder | Hit the score 40 times in every Pop Them! 2 mode: Classic Clear 4,000 · 3-Wave Cascade 12,000 | Concerts: Hippo Campus |
+| Shiny Upgrade | Beat your Pop Them! 2 warm-up average 100 times | Plant Shelf |
+
+### Track Operator (v1.7)
+
+| Milestone | How | Unlocks |
+| --- | --- | --- |
+| Signal Box Regular | Play 250 games of Track Operator | Luray Caverns |
+| Peak Service | Deliver 60+ trains in one Endless shift, 25 times (moved from Next Train's Flow) | Trophy only |
+| No Wrong Turns | Win 60 Short or Full shifts without a single wrong platform | X-Rays: Ankle |
+| Double Shift | Win 50 Full shifts (40 trains) | X-Rays: Elbow |
+| Chief Dispatcher | Hit the score 40 times in every Track Operator mode: Short Shift 3,500 · Full Shift 8,000 · Endless 3,000 | Krusty Krab Kitchen Window |
+| On Schedule | Beat your Track Operator warm-up average 100 times | Yellow-Dog Dingo |
+
+### Tape Jam (v1.7; Night Drop until v1.8)
+
+| Milestone | How | Unlocks |
+| --- | --- | --- |
+| Night Owl | Play 250 games of Tape Jam | Zenon: Girl of the 21st Century |
+| Perfect Return | Return every tape in par (the fewest possible moves) 60 times | A Christmas Carol at Ford's |
+| Overnight Crunch | Clear 75 Hard Tape Jams | Cross-Stitch: So It Goes |
+| Store Manager | Hit the score 40 times in every Tape Jam mode: Easy 1,300 · Medium 1,900 · Hard 2,600 | Cross-Stitch: January 4th |
+| Rewound & Ready | Beat your Tape Jam warm-up average 100 times | Pete the Penguin |
+
+### Pocket Mahjong (v1.8)
+
+| Milestone | How | Unlocks |
+| --- | --- | --- |
+| Tea House Regular | Play 250 games of Pocket Mahjong | Trophy only |
+| Pattern Collector | Win 50 hands with a named pattern (All Chows, All Pongs, a Flush or a Dragon Pong) | Trophy only |
+| Teacher's Pet | Get all 8 Strategy Drills right, 30 times | Trophy only |
+| Open Table | Win 75 hands at the Open Table (no coaching) | Trophy only |
+| Grand Master of the Table | Hit the score 40 times in every Pocket Mahjong mode: Guided Table 1,200 · Strategy Drills 1,050 · Open Table 1,500 | Trophy only |
+| Reading the Tiles | Beat your Pocket Mahjong warm-up average 100 times | Trophy only |
 
 ## Poster copies
 

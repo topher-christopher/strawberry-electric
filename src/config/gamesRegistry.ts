@@ -412,7 +412,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
       },
     },
     howTo: [
-      'Chill 6×6: tap a cell to cycle 1–6 (best fits first), then blank. It stays put until you tap again.',
+      'Chill 6×6: tap a cell to step through 1 → 6, then blank. It stays put until you tap again. (Assist puts the numbers that fit first; it sits out Daily Tapes.)',
       'Classic 9×9: pick a cell, then a number. Notes mode pencils in options.',
       'Every row, column and box gets each number exactly once.',
     ],
@@ -425,9 +425,9 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
     ],
     load: () => import('@/games/sudoku'),
   },
-  'tape-jam': {
-    title: 'Tape Jam',
-    shortTitle: 'Tape Jam',
+  'tape-return': {
+    title: 'Tape Return',
+    shortTitle: 'Tape Return',
     spine: { label: '#f6c1cf', ink: '#4a0e22', tab: '#c2185b', tabInk: '#fff0f5', stripe: '#ffd23f' },
     tagline: 'Slide the rentals aside. Get the Strawberry Electric tape out.',
     channel: 12,
@@ -461,13 +461,13 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
       { label: 'Late Fee', options: { difficulty: 'medium' }, weight: 2 },
       { label: 'Overnight Return', options: { difficulty: 'hard' } },
     ],
-    load: () => import('@/games/tape-jam'),
+    load: () => import('@/games/tape-return'),
   },
   'next-train': {
     title: 'Next Train',
     shortTitle: 'Next Train',
     spine: { label: '#dcd6c8', ink: '#2b2622', tab: '#5a4632', tabInk: '#fff8ee', stripe: '#bf0d3e' },
-    tagline: 'Dispatch trains to the platform. Riders board their own line.',
+    tagline: 'Clear the rail yard. Riders board their own line.',
     channel: 13,
     theme: {
       bg: '#e7e3da',
@@ -495,16 +495,15 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
       },
     },
     howTo: [
-      'Rush Hour: tap a train whose way out of the yard is clear (nothing in front of its nose) and it pulls into a free platform berth.',
-      'Riders board from the front of the line, only onto a train of their own color. A full train departs. Four berths full with nobody able to board? Undo.',
-      'Flow: an endless shift at a busy interlocking. Tap switches to send each train to its own platform. Off-peak, trains wait on their own. At PEAK they don\'t: tap a signal red to hold one while another crosses, or they collide.',
+      'Tap a train whose way out of the yard is clear (its nose light is green) and it pulls into a free platform berth.',
+      'Riders board from the front of the line, only onto a train of their own color. A full train departs.',
+      'Four berths full and nobody can board? Undo. Clear the yard and the platform to win. (The real-time switching game is now its own tape: Track Operator, CH 16.)',
     ],
-    metricOrder: ['best-time-rush-hard', 'best-time-rush-medium', 'best-time-rush-easy', 'most-trains', 'best-streak'],
-    // Flow is endless, so it never goes on a Daily Tape or a Triple Feature.
+    metricOrder: ['best-time-rush-hard', 'best-time-rush-medium', 'best-time-rush-easy'],
     dailyModes: [
-      { label: 'Rush Hour · Easy', options: { mode: 'rush', difficulty: 'easy' } },
-      { label: 'Rush Hour · Medium', options: { mode: 'rush', difficulty: 'medium' }, weight: 2 },
-      { label: 'Rush Hour · Hard', options: { mode: 'rush', difficulty: 'hard' } },
+      { label: 'Rush Hour · Easy', options: { difficulty: 'easy' } },
+      { label: 'Rush Hour · Medium', options: { difficulty: 'medium' }, weight: 2 },
+      { label: 'Rush Hour · Hard', options: { difficulty: 'hard' } },
     ],
     load: () => import('@/games/next-train'),
   },
@@ -539,7 +538,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
     howTo: [
       'Swipe (or use the pad) to roll the stick of butter one way. It tips over, rolls along, or stands back up.',
       'Stand it upright on the round hole and it slides down into the hot skillet.',
-      "The board edge stops the stick (it just wobbles), and so do moves onto a cracker while standing: saltines crack under an upright stick. Pats of butter press soft buttons; the heavy scale needs the whole stick standing on it. The knife slices the stick in two: tap Switch to move the other pat, and push the pats together to make a stick again.",
+      'Careful near the edge: rolling off the board drops the butter, and so does standing it up on a saltine (it cracks). It pops back where it was, but every fall costs 75 points. Pats of butter press soft buttons; the heavy scale needs the whole stick standing on it. The knife slices the stick in two: tap Switch to move the other pat, and push the pats together to make a stick again.',
     ],
     metricOrder: ['fewest-moves-hard', 'fewest-moves-medium', 'fewest-moves-easy'],
     dailyModes: [
@@ -548,6 +547,173 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
       { label: 'Straight From the Fridge', options: { difficulty: 'hard' } },
     ],
     load: () => import('@/games/butter-melt'),
+  },
+  'pop-them-2': {
+    title: 'Pop Them! 2',
+    shortTitle: 'Pop Them! 2',
+    spine: { label: 'linear-gradient(100deg, #ffd6ec 0%, #d9ceff 38%, #c4f5ee 68%, #ffe9b8 100%)', ink: '#2a2238', tab: '#2a2238', tabInk: '#ffd1ec', stripe: '#ff4fa3' },
+    tagline: 'Holographic stickers keep dropping in. Hoard a pattern, set off boosters, cascade the waves.',
+    channel: 15,
+    theme: {
+      bg: '#ece7f2',
+      surface: '#f8f5fb',
+      ink: '#2a2238',
+      muted: '#7f7591',
+      accent: '#ff4fa3',
+      accent2: '#22b8a6',
+      line: '#d9d0e6',
+      onAccent: '#ffffff',
+      backdrop: 'radial-gradient(120% 80% at 50% 0%, #f7f3fb 0%, #ece7f2 55%, #e1d9ec 100%)',
+      font: 'display',
+      dark: {
+        bg: '#161320',
+        surface: '#1f1b2c',
+        ink: '#f1ecfa',
+        muted: '#958bab',
+        line: '#2e2840',
+        accent: '#ff6fb5',
+        accent2: '#4fe3d1',
+        onAccent: '#161320',
+        backdrop: 'radial-gradient(120% 80% at 50% 0%, #251f36 0%, #161320 60%, #100d18 100%)',
+      },
+    },
+    howTo: [
+      'Tap a group of 2+ touching matching stickers to pop it, just like Pop Them!. Bigger pops score way more, and a shimmering pill (2× → 12× MEGA) shows what a hoarded group of 6+ is worth before you tap it.',
+      'Boosters: pop 6–8 for a Zapper (↔ clears its row, ↕ its column), 9–12 for a 3×3 Sticker Bomb, 13+ for a Strawberry Electric Bolt that zaps that pattern everywhere. Blasts set off other boosters.',
+      'New stickers keep dropping in from the top until the reserve runs out (↓ shows how many are left), then clear what’s left. Chameleon blank stickers soak up the pattern of any group popped right next to them. 3-Wave Cascade gives each wave its own reserve, then drops the next wave on top of what you saved, so save up for huge end-game chains.',
+    ],
+    metricOrder: ['biggest-pop', 'best-chain', 'fewest-left'],
+    dailyModes: [
+      { label: 'Classic Clear', options: { mode: 'classic', features: 'both' }, weight: 2 },
+      { label: '3-Wave Cascade', options: { mode: 'waves', features: 'both' }, weight: 2 },
+      { label: 'Classic · Boosters only', options: { mode: 'classic', features: 'boosters' } },
+      { label: 'Waves · Chameleon only', options: { mode: 'waves', features: 'chameleon' } },
+    ],
+    load: () => import('@/games/pop-them-2'),
+  },
+  'track-operator': {
+    title: 'Track Operator',
+    shortTitle: 'Track Op',
+    spine: { label: '#2f3b2c', ink: '#f3efe1', tab: '#ffd23f', tabInk: '#2a2826', stripe: '#bf0d3e' },
+    tagline: 'Throw the switches. Every train to its own platform.',
+    channel: 16,
+    theme: {
+      bg: '#1f2a2e',
+      surface: '#2a373b',
+      ink: '#eef2ee',
+      muted: '#9fb0aa',
+      accent: '#3ee07a',
+      accent2: '#ff5a4f',
+      line: '#3a4a4f',
+      onAccent: '#10201a',
+      backdrop: 'radial-gradient(#ffffff08 1px, transparent 1.3px) 0 0 / 12px 12px, linear-gradient(180deg, #24313a 0%, #1a2327 100%)',
+      font: 'sans',
+      dark: {
+        bg: '#111719',
+        surface: '#182024',
+        muted: '#8a9a95',
+        line: '#28343a',
+        backdrop: 'radial-gradient(#ffffff06 1px, transparent 1.3px) 0 0 / 12px 12px, linear-gradient(180deg, #151c20 0%, #0e1315 100%)',
+      },
+    },
+    howTo: [
+      'Trains roll out of the two tunnels. Tap a switch to flip it and send each train to its own line’s platform (the platform’s color and shape match the train’s stripe).',
+      'Missed the first switch? The yellow recovery switches lower down can still cross it over: it crawls across the SLOW crossover and arrives late for half points, but it gets home.',
+      'Off-peak trains wait for each other. At PEAK they don’t: tap a signal red to hold one while another crosses. Short (20 trains) and Full (40) shifts end after 5 wrong platforms or a crash; Endless runs until you clock out.',
+    ],
+    metricOrder: ['fewest-wrong-full', 'fewest-wrong-short', 'most-trains', 'best-streak'],
+    // Endless never goes on a Daily Tape or a Triple Feature.
+    dailyModes: [
+      { label: 'Short Shift · Metro Center', options: { shift: 'short', station: 'metro-center' }, weight: 2 },
+      { label: 'Short Shift · Rosslyn', options: { shift: 'short', station: 'rosslyn' } },
+      { label: 'Full Shift · Metro Center', options: { shift: 'full', station: 'metro-center' } },
+    ],
+    load: () => import('@/games/track-operator'),
+  },
+  mahjong: {
+    title: 'Pocket Mahjong',
+    shortTitle: 'Mahjong',
+    spine: { label: '#f6efd9', ink: '#1f4a3a', tab: '#2e7d5b', tabInk: '#f6efd9', stripe: '#c4302b' },
+    tagline: 'A cozy four-player table. Draw, discard, learn the hands.',
+    channel: 18,
+    theme: {
+      bg: '#e6d6ab',
+      surface: '#f6efd9',
+      ink: '#2d2a1f',
+      muted: '#8a7f62',
+      accent: '#2e7d5b',
+      accent2: '#c4302b',
+      line: '#d6c393',
+      onAccent: '#ffffff',
+      // A woven bamboo mat.
+      backdrop:
+        'repeating-linear-gradient(0deg, #00000010 0 1px, transparent 1px 22px), repeating-linear-gradient(90deg, #d9c48e 0 7px, #e6d5a6 7px 9px, #dcc895 9px 16px, #e9dab0 16px 18px)',
+      font: 'serif',
+      dark: {
+        // Deep velvet, midnight teal.
+        bg: '#0c2629',
+        surface: '#113236',
+        ink: '#eef4ee',
+        muted: '#8fb3ad',
+        line: '#1d474b',
+        accent: '#5fd0a0',
+        accent2: '#ff6a5c',
+        backdrop: 'radial-gradient(120% 90% at 50% 20%, #17484d 0%, #0e2f33 55%, #08191b 100%)',
+      },
+    },
+    howTo: [
+      'Your draw is automatic: each turn is just one tap on the tile you want to throw away. Your rack sorts itself by suit.',
+      'When someone throws a tile you can use, play pauses: Chow (a run like 2-3-4, only from the player on your left), Pong (three alike), Kong (four alike), Mahjong! or Pass. No timers.',
+      'Any 4 sets + 1 pair wins. All Chows, All Pongs, Half / Full Flush, Dragon Pongs and Flowers multiply the score. Coach mode glows the useful tiles and shows what you need when you’re Ready; Drills teach one discard at a time.',
+    ],
+    metricOrder: ['best-hand', 'fewest-turns', 'best-drills'],
+    dailyModes: [
+      { label: 'Guided Table', options: { mode: 'coach' }, weight: 2 },
+      { label: 'Strategy Drills', options: { mode: 'drills' } },
+      { label: 'Open Table', options: { mode: 'free' } },
+    ],
+    load: () => import('@/games/mahjong'),
+  },
+  'tape-jam': {
+    title: 'Tape Jam',
+    shortTitle: 'Tape Jam',
+    spine: { label: '#1d1830', ink: '#ffd23f', tab: '#ff3d6e', tabInk: '#ffffff', stripe: '#38d6c4' },
+    tagline: 'After hours at the video store: slide every tape into its own return slot.',
+    channel: 17,
+    theme: {
+      bg: '#14101f',
+      surface: '#1d1830',
+      ink: '#f6f0ff',
+      muted: '#a399c2',
+      accent: '#ffd23f',
+      accent2: '#ff3d6e',
+      line: '#2d2645',
+      onAccent: '#1d1830',
+      // 90s multiplex carpet.
+      backdrop:
+        'radial-gradient(circle at 25% 25%, #2c2350 0 3px, transparent 3.5px) 0 0 / 28px 28px, radial-gradient(circle at 75% 70%, #3a1f3f 0 2.5px, transparent 3px) 0 0 / 28px 28px, radial-gradient(circle at 70% 20%, #1f3a44 0 1.5px, transparent 2px) 0 0 / 28px 28px, linear-gradient(160deg, #1b1530 0%, #120e1f 100%)',
+      font: 'display',
+      dark: {
+        bg: '#0d0a15',
+        surface: '#15111f',
+        muted: '#8e86ab',
+        line: '#241e36',
+        backdrop:
+          'radial-gradient(circle at 25% 25%, #211a3d 0 3px, transparent 3.5px) 0 0 / 28px 28px, radial-gradient(circle at 75% 70%, #2a1730 0 2.5px, transparent 3px) 0 0 / 28px 28px, linear-gradient(160deg, #130f22 0%, #0b0913 100%)',
+      },
+    },
+    howTo: [
+      'Every tape has to go back through the return slot of its own color. Drag a tape any direction (it can turn corners); it can’t pass through other tapes.',
+      'A tape only fits a slot as wide as its side: a long tape goes in end first, a box set needs a double slot. Tap a tape and it drives itself to its slot if the way is clear.',
+      'Stuck? Move a tape out of the way first. Fewer moves score more, and matching par (the fewest possible) earns a big bonus.',
+    ],
+    metricOrder: ['fewest-moves-hard', 'fewest-moves-medium', 'fewest-moves-easy'],
+    dailyModes: [
+      { label: 'Easy Returns', options: { difficulty: 'easy' } },
+      { label: 'Late Fees', options: { difficulty: 'medium' }, weight: 2 },
+      { label: 'Overnight Crunch', options: { difficulty: 'hard' } },
+    ],
+    load: () => import('@/games/tape-jam'),
   },
 };
 
@@ -563,7 +729,7 @@ export function getGame(id: GameId): GameMeta {
   return GAMES_BY_ID[id];
 }
 
-/** The game on a given VHS channel (03–14), if any. */
+/** The game on a given VHS channel (03–18), if any. */
 export function gameForChannel(channel: number): GameMeta | undefined {
   return GAMES.find((g) => g.channel === channel);
 }
@@ -573,7 +739,7 @@ export function channelLabel(channel: number): string {
   return String(channel).padStart(2, '0');
 }
 
-/** `03–14`: the channels there are tapes on (for error messages). */
+/** `03–18`: the channels there are tapes on (for error messages). */
 export function channelRange(): string {
   const chans = GAMES.map((g) => g.channel);
   return `${channelLabel(Math.min(...chans))}–${channelLabel(Math.max(...chans))}`;
