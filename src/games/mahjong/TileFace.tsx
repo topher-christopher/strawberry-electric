@@ -15,6 +15,7 @@ const art = artManifest.games.mahjong;
 const NUMERALS = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
 const WINDS = ['東', '南', '西', '北'];
 const WIND_INDEX = ['E', 'S', 'W', 'N'];
+const DRAGON_INDEX = ['Rd', 'Gr', 'Wh'];
 
 /** Where the pips sit for 1–9 (in a 30×40 face). */
 const PIPS: [number, number][][] = [
@@ -132,6 +133,7 @@ function cornerIndex(kind: number): string {
   const suit = suitOf(kind);
   if (suit === 'dots' || suit === 'bamboo' || suit === 'characters') return String(rankOf(kind));
   if (suit === 'winds') return WIND_INDEX[kind - 27];
+  if (suit === 'dragons') return DRAGON_INDEX[kind - 31];
   if (suit === 'flowers') return '✿';
   return '';
 }

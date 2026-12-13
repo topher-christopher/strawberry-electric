@@ -8,7 +8,6 @@ import { cx, formatNumber } from '@/utils/format';
 import {
   answerDrill,
   claim,
-  coachTip,
   concealedKongs,
   connected,
   declareKong,
@@ -19,7 +18,6 @@ import {
   DRILLS,
   DRILL_PASS,
   mahjongEngine,
-  myDiscards,
   nextDrill,
   pass,
   readyTiles,
@@ -30,6 +28,8 @@ import {
 } from './engine';
 import { countsOf, isComplete, kindName, kindOf, multiplierOf, sortTiles } from './tiles';
 import { MahjongTile } from './TileFace';
+import { advise, bonusGoals, discardRole, recap, tableReport } from './coach';
+import { CoachCard, LearnSheet, type LearnTab } from './CoachPanel';
 
 const WINDS = ['South', 'West', 'North', 'East'];
 const STEP_MS = 260;
@@ -108,12 +108,12 @@ export default function PocketMahjong() {
   const reduced = useReducedMotion();
   const [ref, box] = useElementSize<HTMLDivElement>();
   const [hint, setHint] = useState<number | null>(null);
-  const [tipHidden, setTipHidden] = useState(false);
+  const [learn, setLearn] = useState<LearnTab | null>(null);
   const coach = state.mode === 'coach';
   const drills = state.mode === 'drills';
 
   useEffect(() => setHint(null), [state]);
-  useEffect(() => setTipHidden(false), [session.dealKey]);
+  useEffect(() => setLearn(null), [session.dealKey]);
 
   const me = state.players[0];
   const myTurn = state.phase === 'discard' && state.turn === 0;
@@ -133,15 +133,23 @@ export default function PocketMahjong() {
   }, [shownEvents, reduced]);
   const settleMs = reduced ? 0 : shownEvents.length * STEP_MS;
 
-  const ranked = useMemo(() => (myTurn && !drills ? myDiscards(state) : []), [state, myTurn, drills]);
+  const advice = useMemo(() => (coach && !session.result ? advise(state) : null), [coach, state, session.result]);
+  const report = useMemo(() => (coach ? tableReport(state) : null), [coach, state]);
+  const goals = useMemo(() => (coach && learn ? bonusGoals(state) : []), [coach, learn, state]);
+  const lesson = coach ? recap(state) : null;
+  // The coach's throw (the fresh draw wins a tie between two copies), and every throw just as good.
+  const pick = useMemo(() => {
+    if (advice?.move.type !== 'discard') return null;
+    const kind = advice.move.kind;
+    return (state.drawn !== null && kindOf(state.drawn) === kind ? state.drawn : me.hand.find((id) => kindOf(id) === kind)) ?? null;
+  }, [advice, state.drawn, me.hand]);
   const loners = useMemo(() => {
-    if (!coach || !myTurn || !ranked.length) return new Set<number>();
-    const best = ranked.filter((o) => o.shanten === ranked[0].shanten && o.ukeire === ranked[0].ukeire).map((o) => o.kind);
-    return new Set(me.hand.filter((id) => best.includes(kindOf(id))));
-  }, [coach, myTurn, ranked, me.hand]);
+    if (advice?.move.type !== 'discard') return new Set<number>();
+    const best = advice.choices.filter((c) => c.best).map((c) => c.tiles[0]);
+    return new Set(me.hand.filter((id) => id !== pick && best.includes(kindOf(id))));
+  }, [advice, me.hand, pick]);
   const linked = useMemo(() => (coach && myTurn ? connected(me.hand) : new Set<number>()), [coach, myTurn, me.hand]);
   const ready = useMemo(() => (coach || state.phase === 'claim' ? readyTiles(state) : []), [state, coach]);
-  const tip = coach && !tipHidden && !drills ? coachTip(state) : null;
   const canSelfDraw = myTurn && isComplete(countsOf(me.hand), me.melds.length);
   const kongs = myTurn ? concealedKongs(state) : [];
 
@@ -165,15 +173,32 @@ export default function PocketMahjong() {
   };
 
   const onHint = () => {
-    if (drills || !myTurn || !ranked.length) return;
-    const best = me.hand.find((id) => kindOf(id) === ranked[0].kind);
+    if (drills || !myTurn) return;
+    const move = advise(state)?.move;
+    const best = move?.type === 'discard' ? me.hand.find((id) => kindOf(id) === move.kind) : undefined;
     if (best === undefined) return;
     session.noteHint();
     setHint(best);
     feedback('tap');
   };
 
-  const actions: ShellAction[] = [];
+  const actions: ShellAction[] = [{ id: 'learn', label: 'Learn', icon: 'info', onClick: () => setLearn(coach ? 'move' : 'tiles') }];
+  const sheet = (
+    <LearnSheet
+      tab={learn}
+      tabs={coach ? ['move', 'table', 'tiles', 'basics'] : ['tiles', 'basics']}
+      onTab={setLearn}
+      onClose={() => setLearn(null)}
+      advice={advice}
+      report={report}
+      goals={goals}
+    />
+  );
+  const coachPicks = (c: Claim) => {
+    const move = advice?.move;
+    if (move?.type !== 'claim' || move.claim.kind !== c.kind) return false;
+    return c.kind !== 'chow' || (move.claim.kind === 'chow' && move.claim.with[0] === c.with[0] && move.claim.with[1] === c.with[1]);
+  };
 
   /* ---------------- Drills ---------------- */
   if (drills) {
@@ -188,7 +213,7 @@ export default function PocketMahjong() {
         ? `leaves you Ready on ${o.waits.map((k) => kindName(k)).join(', ')} (${o.ukeire} tiles can win)`
         : `leaves you ${o.shanten} tile${o.shanten === 1 ? '' : 's'} away from Ready (${o.ukeire} tiles would help)`;
     return (
-      <MiniGameShell session={session} hudChip={{ label: 'Drill', value: `${Math.min(state.drillIndex + 1, state.drills.length)}/${state.drills.length}` }} victoryDelay={0}>
+      <MiniGameShell session={session} actions={actions} hudChip={{ label: 'Drill', value: `${Math.min(state.drillIndex + 1, state.drills.length)}/${state.drills.length}` }} victoryDelay={0}>
         <div ref={ref} className="flex h-full flex-col items-center justify-center gap-3 px-2 pb-3">
           {box.width > 0 && drill && (
             <>
@@ -212,6 +237,9 @@ export default function PocketMahjong() {
                       </>
                     )}
                   </p>
+                  <p className="mt-1 leading-snug">
+                    <b>Why:</b> {discardRole(countsOf(drill.hand), best.kind)}
+                  </p>
                   <button type="button" onClick={() => act(nextDrill(state), 'select')} className="mt-2 h-11 w-full rounded-xl bg-game-accent font-bold text-game-onAccent shadow-key active:translate-y-px">
                     {state.drillIndex + 1 >= state.drills.length ? `Finish (${drillScore(state)}/${DRILLS}, ${DRILL_PASS} to pass)` : 'Next drill ▸'}
                   </button>
@@ -220,6 +248,7 @@ export default function PocketMahjong() {
             </>
           )}
         </div>
+        {sheet}
       </MiniGameShell>
     );
   }
@@ -242,22 +271,28 @@ export default function PocketMahjong() {
             </div>
 
             {/* Center of the table */}
-            <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-2xl bg-black/5 p-2 ring-1 ring-game-line/60">
-              <div className="absolute left-2 top-1.5 text-[10px] font-bold uppercase tracking-wider text-game-muted">
-                {state.mode === 'coach' ? 'Guided Table' : 'Open Table'} · {state.wall.length} in the wall
-              </div>
+            <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain rounded-2xl bg-black/5 p-2 ring-1 ring-game-line/60">
+              <div className="my-auto flex w-full flex-col items-center gap-1.5">
+              {!coach && (
+                <div className="self-start text-[10px] font-bold uppercase tracking-wider text-game-muted">
+                  Open Table · {state.wall.length} in the wall
+                </div>
+              )}
+              {/* The Guided Table keeps this to one line so the coach has room. */}
+              <div className={cx('flex items-center justify-center gap-2', !coach && 'flex-col gap-1.5')}>
               {state.lastDiscard && state.phase !== 'over' && (
                 <div className="flex items-center gap-2" key={state.lastDiscard.tile}>
-                  <MahjongTile id={state.lastDiscard.tile} w={Math.min(52, rackTile * 1.1)} className="animate-pop-in" style={{ animationDelay: `${Math.max(0, settleMs - STEP_MS)}ms` }} />
-                  <span className="text-xs font-semibold text-game-muted">from {SEAT_NAMES[state.lastDiscard.from]}</span>
+                  <MahjongTile id={state.lastDiscard.tile} w={coach ? 28 : Math.min(52, rackTile * 1.1)} className="animate-pop-in" style={{ animationDelay: `${Math.max(0, settleMs - STEP_MS)}ms` }} />
+                  {!coach && <span className="text-xs font-semibold text-game-muted">from {SEAT_NAMES[state.lastDiscard.from]}</span>}
                 </div>
               )}
               <div className="min-h-[16px] text-center text-[12px] font-semibold">
-                {last.map((e, i) => (
+                {(coach ? last.slice(-1) : last).map((e, i) => (
                   <span key={`${i}-${e.what}-${e.tile ?? ''}`} className="block animate-fade-up" style={{ animationDelay: `${i * STEP_MS}ms` }}>
                     {narrate(e)}
                   </span>
                 ))}
+              </div>
               </div>
               {winner !== null && (
                 <div className="w-full max-w-[520px] rounded-xl bg-game-surface p-2 text-center ring-2 ring-game-accent animate-pop-in">
@@ -297,11 +332,13 @@ export default function PocketMahjong() {
                   ))}
                 </div>
               )}
-              {tip && state.phase !== 'over' && (
-                <button type="button" onClick={() => setTipHidden(true)} className="max-w-[520px] rounded-full bg-game-surface px-3 py-1 text-[11px] font-semibold text-game-muted ring-1 ring-game-line" aria-label={`${tip} Tap to hide tips`}>
-                  💡 {tip} <span className="opacity-60">✕</span>
-                </button>
+              {advice && report && <CoachCard advice={advice} report={report} onOpen={setLearn} />}
+              {lesson && (
+                <div className="w-full max-w-[520px] rounded-xl bg-game-surface px-3 py-2 text-[13px] leading-snug ring-1 ring-game-line">
+                  <b>{lesson.title}.</b> {lesson.body}
+                </div>
               )}
+              </div>
             </div>
 
             {/* Your called sets, flowers and discards */}
@@ -334,6 +371,7 @@ export default function PocketMahjong() {
                     className={cx('flex h-11 items-center gap-1 rounded-full px-4 font-display text-sm shadow-key animate-pop-in active:translate-y-px', c.kind === 'mahjong' ? 'bg-game-accent2 text-white' : 'bg-game-accent text-game-onAccent')}
                     style={{ animationDelay: `${settleMs}ms` }}
                   >
+                    {coachPicks(c) && <span aria-label="Coach's pick">★</span>}
                     {claimLabel(c)}
                     {c.kind === 'chow' && (
                       <span className="flex gap-px">
@@ -348,7 +386,7 @@ export default function PocketMahjong() {
                 ))}
               {state.phase === 'claim' && (
                 <button type="button" onClick={() => act(pass(state), 'tap')} className="h-11 rounded-full bg-game-surface px-4 font-display text-sm ring-1 ring-game-line animate-pop-in active:translate-y-px" style={{ animationDelay: `${settleMs}ms` }}>
-                  PASS
+                  {advice?.move.type === 'pass' ? '★ PASS' : 'PASS'}
                 </button>
               )}
               {canSelfDraw && (
@@ -361,7 +399,7 @@ export default function PocketMahjong() {
                   KONG <MahjongTile id={k * 4} w={14} />
                 </button>
               ))}
-              {myTurn && !canSelfDraw && !kongs.length && <span className="text-[11px] font-semibold text-game-muted">Your turn: tap a tile to discard it</span>}
+              {myTurn && !canSelfDraw && !kongs.length && <span className="text-[11px] font-semibold text-game-muted">{coach ? 'Raised = coach’s throw · glowing = works together' : 'Your turn: tap a tile to discard it'}</span>}
               {state.phase === 'claim' && <span className="sr-only">You can claim {kindName(kindOf(state.lastDiscard!.tile))}</span>}
             </div>
 
@@ -376,11 +414,13 @@ export default function PocketMahjong() {
               glow={coach && myTurn ? linked : undefined}
               dim={coach && myTurn ? loners : undefined}
               hint={hint}
+              pick={pick}
               drawnDelay={settleMs}
             />
           </>
         )}
       </div>
+      {sheet}
     </MiniGameShell>
   );
 }
@@ -396,6 +436,7 @@ function Rack({
   glow,
   dim,
   hint = null,
+  pick = null,
   drawnDelay = 0,
 }: {
   hand: number[];
@@ -407,6 +448,8 @@ function Rack({
   glow?: Set<number>;
   dim?: Set<number>;
   hint?: number | null;
+  /** The coach's throw: raised and ringed. */
+  pick?: number | null;
   drawnDelay?: number;
 }) {
   const rows: number[][] = [];
@@ -421,7 +464,15 @@ function Rack({
       style={delay ? { animationDelay: `${delay}ms` } : undefined}
       aria-label={kindName(kindOf(id))}
     >
-      <MahjongTile id={id} w={tile} glow={glow?.has(id) && !dim?.has(id)} dim={dim?.has(id)} hint={hint === id} />
+      <MahjongTile
+        id={id}
+        w={tile}
+        glow={glow?.has(id) && !dim?.has(id) && pick !== id}
+        dim={dim?.has(id)}
+        hint={hint === id}
+        lifted={pick === id}
+        className={pick === id ? 'rounded-[18%] ring-[3px] ring-game-accent2' : undefined}
+      />
     </button>
   );
   return (

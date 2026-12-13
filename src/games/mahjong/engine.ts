@@ -22,11 +22,9 @@ import {
   countsOf,
   FLOWER_IDS,
   isComplete,
-  isDragon,
   isFlower,
   isHonor,
   KINDS,
-  kindName,
   kindOf,
   multiplierOf,
   patternsOf,
@@ -426,36 +424,6 @@ export function connected(hand: readonly number[]): Set<number> {
     if (near) out.add(id);
   }
   return out;
-}
-
-/** A one-line strategy tip for the hand you're holding (or null). */
-export function coachTip(state: MahjongState): string | null {
-  const p = state.players[0];
-  const hand = p.hand;
-  const c = countsOf(hand);
-  const s = shanten(c, p.melds.length);
-  if (s === 0) return 'Ready! One more tile wins it. The tracker shows exactly which ones.';
-  // A two-sided run (e.g. 3–4) that can win on either end.
-  for (let k = 0; k < SUITED - 1; k++) {
-    const r = rankOf(k);
-    if (r >= 2 && r <= 7 && Math.floor(k / 9) === Math.floor((k + 1) / 9) && c[k] && c[k + 1] && !c[k - 1] && !c[k + 2] && s <= 2) {
-      const suit = kindName(k).split(' ')[1];
-      return `Tip: keep ${r}–${r + 1} ${suit}. It can finish on either a ${r - 1} or a ${r + 2}!`;
-    }
-  }
-  const pairs = c.filter((n) => n >= 2).length;
-  if (pairs >= 4) return 'Tip: lots of pairs. Pong them up and All Pongs pays ×2.5.';
-  const bySuit = [0, 1, 2].map((suit) => c.slice(suit * 9, suit * 9 + 9).reduce((a, b) => a + b, 0));
-  const top = Math.max(...bySuit);
-  if (top >= 8) {
-    const suit = ['Dots', 'Bamboo', 'Characters'][bySuit.indexOf(top)];
-    return `Tip: you're heavy in ${suit}. All ${suit} (+ honors) is a Half Flush: ×2.5!`;
-  }
-  const lone = c.some((n, k) => isHonor(k) && n === 1);
-  if (lone) return 'Tip: a lone Wind or Dragon rarely helps. It is the safest thing to discard.';
-  const dragonPair = c.some((n, k) => isDragon(k) && n === 2);
-  if (dragonPair) return 'Tip: a Dragon pair! Pong it for a bonus.';
-  return null;
 }
 
 /* ------------------------------------------------------------------ */

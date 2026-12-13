@@ -664,7 +664,8 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
     howTo: [
       'Your draw is automatic: each turn is just one tap on the tile you want to throw away. Your rack sorts itself by suit.',
       'When someone throws a tile you can use, play pauses: Chow (a run like 2-3-4, only from the player on your left), Pong (three alike), Kong (four alike), Mahjong! or Pass. No timers.',
-      'Any 4 sets + 1 pair wins. All Chows, All Pongs, Half / Full Flush, Dragon Pongs and Flowers multiply the score. Coach mode glows the useful tiles and shows what you need when you’re Ready; Drills teach one discard at a time.',
+      'Any 4 sets + 1 pair wins. All Chows, All Pongs, Half / Full Flush, Dragon Pongs and Flowers multiply the score. Drills teach one discard at a time.',
+      'New to Mahjong? The Guided Table explains every move: what to throw and why, when to call or pass, and what the other players are up to. Tap Learn any time for the tile guide and the basics.',
     ],
     metricOrder: ['best-hand', 'fewest-turns', 'best-drills'],
     dailyModes: [

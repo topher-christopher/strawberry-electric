@@ -1,13 +1,12 @@
-# STATUS.md — Strawberry Electric v1.8.0
+# STATUS.md — Strawberry Electric v1.9.0
 
-Phase 1 (solo offline) · v1.8.0 · 2026-12-11 · `npx tsc --noEmit`, `npm run build` and `npm test` pass (127 tests). Older changelogs: [`archive/`](archive/) (v1.7 = `v1.7-STATUS.md`).
+Phase 1 (solo offline) · v1.9.0 · 2026-12-12 · `npx tsc --noEmit`, `npm run build` and `npm test` pass (130 tests). Older changelogs: [`archive/`](archive/) (v1.8 = `v1.8-STATUS.md`).
 
-## v1.8 changes
-- **CH 18 Pocket Mahjong:** a zero-timer 4-player table (you + three relaxed AIs). Your draw is automatic, so each turn is one tap to discard. Chow / Pong / Kong / Mahjong! / Pass pills pop up when a discard is yours to claim. Any 4 sets + 1 pair wins, and named patterns multiply the score. Modes: **Guided Table** (glows, Ready tracker, tips), **Strategy Drills** (8 "what would you discard?" hands with explanations), **Open Table**.
-- **Tape names swapped:** the original game is now **Tape Return** (`tape-return`, CH 12) and Night Drop is **Tape Jam** (`tape-jam`, CH 17). Store schema v7 renames every stat, Daily entry and save, so nothing is lost. Tapes in both games now carry **real titles** (Twilight, The Exorcist, Love Island, Hamilton…) on six shelves (`games/shared/movies.ts`).
-- **New animations:** Tape Return finishes with a **Be Kind ⏪ Rewind** neon sign, a spinning rewind badge and tape reels at the return slot. Each Tape Jam return bursts out of its slot, bigger as she gets closer to done (callouts, cassette meter, screen thump, an "ALL RETURNED!" finale). `MiniGameShell` gains a `victoryDelay` prop so the results card waits for these.
-- **Living decor:** **Vase & Flowers** (5 winter flowers earned in the Flower Shop; each lasts its real vase life, wilting day by day, then the vase is empty again), the **Orchid** (grows while out and watered; tap to water) and **Pete the Penguin** (tips over now and then; tap him back up). The **Plant Shelf** hanger holds the vase or the orchid. All in `config/garden.ts` + `components/room/LivePlants.tsx`.
-- **More decor:** 12 posters (Concerts with Red Rocks: flipturn, Arcy Drive, Djo, Hippo Campus · X-Rays: elbow, ankle · Astoria: Fighting Fishermen, sea lions · Dingo · A Christmas Carol at Ford's · Luray Caverns · Zenon) and 5 hangers (two cross-stitches, Krusty Krab window, shot-glass shelf, plant shelf). Every v1.7 trophy that had no decor now has some; Green Thumb and Fresh Cut are new. 160 trophies · 131 decor. See `MILESTONES.md`.
+## v1.9 changes (Pocket Mahjong learning mode)
+- **Coach card** on the Guided Table: the move in words ("Throw 8 Dots", "Take the Pong", "Pass"), why, and on calls when the opposite would be right. The coach's throw is raised and ringed; its call is starred.
+- **Learn button:** *This move* (every choice compared, the hand sorted into sets / pair / near-sets / loose tiles, which bonus hands are still alive), *Players* (each opponent's sets and throws, explained, with a Quiet / Watch / Careful tag), *Tiles* (every face and how to read it) and *Basics*. The Open Table and Drills get Tiles + Basics only.
+- **After each hand** a short lesson says why it ended that way. Drills now say why the best tile is best. Dragons have a corner index (Rd, Gr, Wh).
+- All teaching logic is in `games/mahjong/coach.ts` (pure, tested); the table engine and saves are unchanged.
 
 ## Game roster
 | CH | Tape (`id`) | Modes |
@@ -48,6 +47,6 @@ src/
     ├── tape-return/    engine · library (900) · index (Be Kind Rewind)
     ├── next-train/ · butter-melt/ · pop-them-2/ · track-operator/
     ├── tape-jam/       engine (solver, symmetry) · library (360) · index (escalating returns)
-    └── mahjong/        tiles (shanten, patterns) · engine (table, AI, drills) · TileFace · index
+    └── mahjong/        tiles (shanten, patterns) · engine (table, AI, drills) · coach (lessons) · CoachPanel · TileFace · index
 scripts/            gen-tape-return.ts · gen-butter-melt.ts · gen-tape-jam.ts
 ```
