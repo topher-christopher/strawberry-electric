@@ -356,7 +356,7 @@ export const tapeReturnEngine: GameEngine<TapeReturnState, TapeReturnOptions> = 
   status: (s) => (s.out ? 'won' : 'playing'),
   score: (s) => (s.out ? BASE[s.difficulty] + s.par * PAR_POINTS : 0),
   finalize(s, { seconds, moves, cleared }) {
-    if (!cleared) return { score: 0, metrics: [] };
+    if (!cleared) return { score: 0, metrics: [], headline: { label: 'Moves', value: moves, format: 'int' } };
     const over = Math.max(0, moves - s.par);
     const efficiency = over === 0 ? PERFECT : Math.max(0, PERFECT - 100 - over * OVER_PAR);
     const score = BASE[s.difficulty] + s.par * PAR_POINTS + efficiency + timeBonus(seconds, 40 + s.par * 12, 300);
@@ -364,6 +364,7 @@ export const tapeReturnEngine: GameEngine<TapeReturnState, TapeReturnOptions> = 
       score,
       metrics: [{ key: `fewest-moves-${s.difficulty}`, label: `Fewest Moves (${LABEL[s.difficulty]})`, value: moves, better: 'lower', format: 'int' }],
       flags: over === 0 ? ['par'] : [],
+      headline: { label: 'Moves', value: moves, format: 'int', detail: over === 0 ? 'par ✓' : `par ${s.par}` },
     };
   },
 };

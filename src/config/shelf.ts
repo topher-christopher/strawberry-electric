@@ -5,7 +5,7 @@
  * don't shuffle around every time play time changes: a tape only moves when it
  * earns (or loses) a spot on the front shelf.
  */
-import { GAME_IDS, type GameId } from './gameIds';
+import { PLAYABLE_IDS as GAME_IDS, type GameId } from './gameIds';
 
 export const SHELF_SIZE = 9;
 

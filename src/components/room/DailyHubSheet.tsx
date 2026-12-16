@@ -3,6 +3,11 @@
  * tapes on the Daily lineup — same tapes, seed and mode on every device — and
  * this sheet tracks today's score per tape, ★ NEW RECORD runs, and the combined
  * total, with a shareable "Be Kind, Rewind" Daily receipt.
+ *
+ * v1.10: each tape shows the number that matters for it (time, longest streak,
+ * biggest pop, streak, moves vs par, coach match…; see the engines'
+ * `headline`). Spider, Bento, Sudoku and Butter Melt show their time plus a
+ * `no hints ✓` when they used none (a hint count is never shown).
  */
 import { useMemo } from 'react';
 import { GAMES_BY_ID } from '@/config/gamesRegistry';
@@ -11,11 +16,10 @@ import { seasonDay } from '@/config/seasons';
 import { Sheet } from '@/components/ui/Sheet';
 import { Icon } from '@/components/ui/Icon';
 import { GameMotif } from '@/components/fallbacks/GameMotif';
-import { dailyRecords, useArcadeStore, type DailyEntry } from '@/store/useArcadeStore';
+import { dailyRecords, headlineValue, useArcadeStore, type DailyEntry } from '@/store/useArcadeStore';
 import { dailySeedCode, dayKey } from '@/utils/seededRandom';
 import { DAILY_TAPES, dailyLineup, dailyModeFor } from '@/utils/daily';
-import { formatNumber, cx } from '@/utils/format';
-import { hintCountLabel } from '@/games/hints';
+import { formatDuration, formatNumber, cx } from '@/utils/format';
 import { useReceiptShare } from '@/hooks/useReceiptShare';
 import type { ReceiptLine, ReceiptSpec } from '@/utils/receiptImage';
 import { ReceiptCard, ReceiptRule, copyReceipt } from './ReceiptCard';
@@ -28,19 +32,42 @@ export function useToday() {
   const lineup = dailyLineup(today);
   const played = lineup.filter((id) => entries[id]);
   const total = played.reduce((sum, id) => sum + (entries[id]?.score ?? 0), 0);
-  const hints = played.reduce((sum, id) => sum + (entries[id]?.hints ?? 0), 0);
-  const hintFree = played.filter((id) => entries[id]?.hintFree).length;
+  const won = played.filter((id) => entries[id]?.cleared).length;
+  const records = played.filter((id) => entries[id]?.newRecord).length;
+  /** Play time on today's tapes (runs from before v1.10 didn't keep it). */
+  const seconds = played.reduce((sum, id) => sum + (entries[id]?.seconds ?? 0), 0);
   // The all-time best day before today, so beating it today can light up.
   const before = useMemo(() => dailyRecords(dailyLog, today), [dailyLog, today]);
   const newHigh = total > 0 && total > before.bestTotal;
   const bestTotal = Math.max(before.bestTotal, total);
-  return { entries, streak, lineup, played, total, hints, hintFree, before, newHigh, bestTotal };
+  return { entries, streak, lineup, played, total, won, records, seconds, before, newHigh, bestTotal };
 }
 
-/** `No hints ✓` · `2 hints` · `` (runs from before hints were tracked). */
-function dailyHintLabel(e: DailyEntry | undefined): string {
-  if (!e || e.hints === undefined) return '';
-  return e.hints === 0 ? 'No hints ✓' : hintCountLabel(e.hints);
+/** The number a played tape shows: its headline stat, or its hints for tapes without one. */
+export interface DailyStatLine {
+  label: string;
+  value: string;
+  detail?: string;
+  /** Hint-free (shown green). */
+  good?: boolean;
+}
+
+export function dailyStatLine(e: DailyEntry | undefined): DailyStatLine | null {
+  if (!e) return null;
+  if (e.stat) {
+    const noHints = e.stat.hintCheck && e.hints === 0;
+    return { label: e.stat.label, value: headlineValue(e.stat), detail: noHints ? [e.stat.detail, 'no hints ✓'].filter(Boolean).join(' · ') : e.stat.detail, good: noHints };
+  }
+  if (e.hints === undefined) return null;
+  // Older runs without a headline: only the good news (a hint count isn't worth a line).
+  return e.hints === 0 ? { label: 'No hints', value: '✓' } : null;
+}
+
+/** `TIME: 4:12` · `RIGHT PLATFORM: 93% · 41/44 TRAINS` (receipt). */
+function receiptStat(e: DailyEntry | undefined): string | null {
+  const line = dailyStatLine(e);
+  if (!line) return null;
+  return `${line.label}: ${line.value}${line.detail ? ` · ${line.detail}` : ''}`.toUpperCase();
 }
 
 function prettyDate(d = new Date()): string {
@@ -55,8 +82,7 @@ interface HubProps {
 }
 
 export function DailyHubSheet({ open, onClose, onPlayDaily, onShareReceipt }: HubProps) {
-  const { entries, streak, lineup, played, total, before, newHigh, bestTotal } = useToday();
-  const records = played.filter((id) => entries[id]?.newRecord).length;
+  const { entries, streak, lineup, played, total, records, before, newHigh, bestTotal } = useToday();
 
   return (
     <Sheet
@@ -107,6 +133,7 @@ export function DailyHubSheet({ open, onClose, onPlayDaily, onShareReceipt }: Hu
           const g = GAMES_BY_ID[id];
           const entry = entries[g.id];
           const mode = entry?.mode || dailyModeFor(g.id).label;
+          const stat = dailyStatLine(entry);
           return (
             <li key={g.id} className={cx('flex items-center gap-2.5 rounded-2xl p-2.5 ring-1', entry?.newRecord ? 'bg-[#ffd166]/10 ring-[#ffd166]/60' : 'bg-room-ink/5 ring-room-line/60')}>
               <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl" style={{ background: g.theme.bg }}>
@@ -114,10 +141,14 @@ export function DailyHubSheet({ open, onClose, onPlayDaily, onShareReceipt }: Hu
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[15px] font-bold leading-tight">{g.title}</div>
-                <div className="truncate text-xs text-room-muted">
-                  Mode: {mode}
-                  {dailyHintLabel(entry) && <span className={entry?.hints === 0 ? 'font-semibold text-emerald-500' : ''}> · {dailyHintLabel(entry)}</span>}
-                </div>
+                <div className="truncate text-xs text-room-muted">Mode: {mode}</div>
+                {stat && (
+                  <div className="truncate text-xs">
+                    <span className="text-room-muted">{stat.label} </span>
+                    <span className="font-bold tabular-nums text-room-ink">{stat.value}</span>
+                    {stat.detail && <span className={stat.good ? 'font-semibold text-emerald-500' : 'text-room-muted'}> · {stat.detail}</span>}
+                  </div>
+                )}
               </div>
               {entry ? (
                 <button type="button" onClick={() => onPlayDaily(g.id)} className="flex shrink-0 flex-col items-end gap-0.5 text-right" aria-label={`${g.title}: ${entry.score} today. Tap to replay the Daily Tape`}>
@@ -156,7 +187,7 @@ function Stat({ label, value, sub, highlight, aria }: { label: string; value: st
 }
 
 export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { entries, streak, lineup, played, total, hints, hintFree, newHigh, bestTotal } = useToday();
+  const { entries, streak, lineup, played, total, won, records, seconds, newHigh, bestTotal } = useToday();
   const date = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   const spec: ReceiptSpec = {
     title: 'DAILY TAPE RECEIPT',
@@ -169,12 +200,14 @@ export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: (
         const g = GAMES_BY_ID[id];
         const e = entries[id];
         const subs = [`MODE: ${(e?.mode || dailyModeFor(id).label).toUpperCase()}`];
-        if (dailyHintLabel(e)) subs.push(`HINTS: ${e?.hints === 0 ? '0 ✓ SOLO' : e?.hints}`);
+        const stat = receiptStat(e);
+        if (stat) subs.push(stat);
         return { kind: 'item', lead: String(g.channel).padStart(2, '0'), title: g.title.toUpperCase(), subs, mark: e?.newRecord ? '★ NEW RECORD' : undefined, right: e ? formatNumber(e.score) : '—', dim: !e };
       }),
       { kind: 'rule' },
-      { kind: 'pair', left: 'HINTS USED', right: String(hints) },
-      { kind: 'pair', left: 'HINT-FREE TAPES', right: `${hintFree}/${played.length}` },
+      { kind: 'pair', left: 'TAPES WON', right: `${won}/${played.length}` },
+      ...(seconds > 0 ? [{ kind: 'pair', left: 'TIME ON TAPE', right: formatDuration(seconds).toUpperCase() } as ReceiptLine] : []),
+      ...(records > 0 ? [{ kind: 'pair', left: 'TAPE RECORDS', right: `★ ${records}`, color: '#c2185b' } as ReceiptLine] : []),
       { kind: 'rule' },
       { kind: 'pair', left: 'TOTAL DAILY SCORE', right: formatNumber(total), size: 23 },
       newHigh ? { kind: 'text', text: '★ NEW ALL-TIME HIGH ★', size: 18, color: '#c2185b' } : { kind: 'pair', left: 'ALL-TIME HIGH', right: formatNumber(bestTotal), size: 17 },
@@ -187,10 +220,10 @@ export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: (
     `🔥 ${streak}-day streak · ${played.length}/${DAILY_TAPES} tapes`,
     ...lineup.map((id) => {
       const e = entries[id];
-      const h = dailyHintLabel(e);
-      return `${e ? (e.newRecord ? '★' : '▶') : '·'} ${GAMES_BY_ID[id].title} (${e?.mode || dailyModeFor(id).label}) — ${e ? formatNumber(e.score) : '—'}${h ? ` · ${h.toLowerCase()}` : ''}`;
+      const stat = dailyStatLine(e);
+      return `${e ? (e.newRecord ? '★' : '▶') : '·'} ${GAMES_BY_ID[id].title} (${e?.mode || dailyModeFor(id).label}) — ${e ? formatNumber(e.score) : '—'}${stat ? ` · ${stat.label.toLowerCase()} ${stat.value}${stat.detail ? ` (${stat.detail})` : ''}` : ''}`;
     }),
-    `💡 ${hints} hints used · ${hintFree}/${played.length} tapes hint-free`,
+    `✓ ${won}/${played.length} won${seconds > 0 ? ` · ⏱ ${formatDuration(seconds)} on tape` : ''}${records > 0 ? ` · ★ ${records} record${records > 1 ? 's' : ''}` : ''}`,
     `TOTAL DAILY SCORE: ${formatNumber(total)}${newHigh ? ' ★ new all-time high' : ` (high ${formatNumber(bestTotal)})`}`,
   ].join('\n');
   const { share, ready } = useReceiptShare(spec, open, `daily-tapes-${dayKey()}.png`, text);
@@ -234,7 +267,7 @@ export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: (
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[16px] leading-none">{g.title.toUpperCase()}</span>
                   <span className="block truncate text-[13px] leading-tight opacity-70">MODE: {(e?.mode || dailyModeFor(g.id).label).toUpperCase()}</span>
-                  {dailyHintLabel(e) && <span className="block text-[13px] leading-tight opacity-80">HINTS: {e?.hints === 0 ? '0 ✓ SOLO' : e?.hints}</span>}
+                  {receiptStat(e) && <span className="block truncate text-[13px] leading-tight opacity-80">{receiptStat(e)}</span>}
                   {e?.newRecord && <span className="text-[13px] leading-none text-[#c2185b]">★ NEW RECORD</span>}
                 </span>
                 <span className="shrink-0 text-right text-[17px] leading-none tabular-nums">{e ? formatNumber(e.score) : '—'}</span>
@@ -244,15 +277,23 @@ export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: (
         </ol>
         <ReceiptRule />
         <div className="flex justify-between text-[16px] leading-none">
-          <span>HINTS USED</span>
-          <span className="tabular-nums">{hints}</span>
-        </div>
-        <div className="mt-1 flex justify-between text-[16px] leading-none">
-          <span>HINT-FREE TAPES</span>
+          <span>TAPES WON</span>
           <span className="tabular-nums">
-            {hintFree}/{played.length}
+            {won}/{played.length}
           </span>
         </div>
+        {seconds > 0 && (
+          <div className="mt-1 flex justify-between text-[16px] leading-none">
+            <span>TIME ON TAPE</span>
+            <span className="tabular-nums">{formatDuration(seconds).toUpperCase()}</span>
+          </div>
+        )}
+        {records > 0 && (
+          <div className="mt-1 flex justify-between text-[16px] leading-none text-[#c2185b]">
+            <span>TAPE RECORDS</span>
+            <span className="tabular-nums">★ {records}</span>
+          </div>
+        )}
         <ReceiptRule />
         <div className="flex items-baseline justify-between text-[19px] leading-none">
           <span>TOTAL DAILY SCORE</span>

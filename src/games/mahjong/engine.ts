@@ -17,6 +17,7 @@
  * seed code deals the same table everywhere and Undo works.
  */
 import type { GameEngine } from '@/games/types';
+import type { RunHeadline } from '@/store/useArcadeStore';
 import type { Rng } from '@/utils/seededRandom';
 import {
   countsOf,
@@ -88,6 +89,12 @@ export interface MahjongState {
   drillIndex: number;
   /** Your pick for each drill answered so far (a kind). */
   drillPicks: number[];
+  /**
+   * Guided Table (v1.10): your choices the coach had advice for, and how many
+   * matched it. Kept by the view (the coach lives in `coach.ts`); older saves
+   * simply don't have it yet.
+   */
+  coach?: { asked: number; matched: number };
 }
 
 // The other three are SpongeBob's friends Chip, Napkin and Penny (right, across, left).
@@ -605,12 +612,14 @@ export const mahjongEngine: GameEngine<MahjongState, MahjongOptions> = {
         score: right * DRILL_POINTS + (right === s.drills.length ? 400 : 0),
         metrics: [{ key: 'best-drills', label: 'Most Drills Right (of 8)', value: right, better: 'higher', format: 'int' }],
         flags: right === s.drills.length ? ['drill-ace'] : [],
+        headline: { label: 'Drills right', value: right, of: s.drills.length, format: 'int' },
       };
     }
     const me = s.players[0];
     const ready = shanten(countsOf(me.hand), me.melds.length) === 0;
     const score = cleared ? handScore(s) : ready ? READY_POINTS : 0;
     return {
+      headline: tableHeadline(s, cleared, ready),
       score,
       metrics: cleared
         ? [
@@ -622,5 +631,20 @@ export const mahjongEngine: GameEngine<MahjongState, MahjongOptions> = {
     };
   },
 };
+
+/** How the hand ended, in a few words (Daily hub and receipt). */
+export function handOutcome(s: MahjongState, cleared: boolean, ready: boolean): string {
+  if (cleared) return `won in ${s.myTurns} turns`;
+  if (s.winner !== null && s.winner > 0) return `${SEAT_NAMES[s.winner]} won`;
+  return ready ? 'ready, no win' : 'wall ran out';
+}
+
+/** Guided Table: how often you matched the coach. Open Table: your turns. */
+function tableHeadline(s: MahjongState, cleared: boolean, ready: boolean): RunHeadline {
+  const detail = handOutcome(s, cleared, ready);
+  const asked = s.coach?.asked ?? 0;
+  if (s.mode === 'coach' && asked > 0) return { label: 'Coach match', value: Math.round(((s.coach?.matched ?? 0) / asked) * 100), format: 'pct', detail };
+  return { label: 'Your turns', value: s.myTurns, format: 'int', detail };
+}
 
 export { FLOWER_IDS };

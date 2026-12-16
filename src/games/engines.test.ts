@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Rng, dailySeedCode, isValidSeedCode, normalizeSeedCode, randomSeedCode, rngFromCode } from '@/utils/seededRandom';
+import { Rng, dailySeedCode, dayKey as dayKeyOf, isValidSeedCode, normalizeSeedCode, randomSeedCode, rngFromCode } from '@/utils/seededRandom';
 import { applyPour, isSolved, smartPour, solve, generateSortDeal } from './shared/sortCore';
 import { spiderEngine, moveRun, dealRow, runStart, usefulMoves } from './spider-solitaire/engine';
 import { tripeaksEngine, SLOTS, playableSlots, isExposed, bestPlay, type TriPeaksState } from './tripeaks/engine';
@@ -7,13 +7,14 @@ import { zenEngine, isFree, pickTile, TILE_TYPES } from './zen-tile-match/engine
 import { arrowEngine, freePieces, tapCell as tapArrowCell, remaining, pathClear, type ArrowState } from './arrow-tap-away/engine';
 import { bentoEngine, placeEndless, bestEndlessMove, fitsAt, SHAPES, puzzleHint, puzzleSolved, fullGroups, type EndlessState, type PuzzleState } from './bento-blocks/engine';
 import { drinkEngine } from './drink-sort/engine';
+import { CUP, TALL_SHAPE, serve, serveAmount, solveTall, tallHint, tapCup } from './drink-sort/tall';
 import { encodeOptions, decodeOptions } from './shareCode';
 import { parseShareCode, formatShareCode } from '@/utils/shareCode';
 import { DAILY_TAPES, dailyLineup, dailyModeFor, isDailyTape } from '@/utils/daily';
-import { GAMES } from '@/config/gamesRegistry';
+import { GAMES, gameForChannel } from '@/config/gamesRegistry';
 import { popEngine, popGroup, remainingTiles, tilesToGo, largestGroup, MODE_RESERVE, type PopMode, type PopState } from './pop-them/engine';
 import { canPair, pairCells, addRows, type TenCell } from './ten-crush/engine';
-import { sudokuEngine, countSolutions, geometry, cycleCell, cycleOrder, conflicts } from './sudoku/engine';
+import { sudokuEngine, countSolutions, geometry, conflicts, setValue, eraseCell, toggleNote, hintCell } from './sudoku/engine';
 import { hintBonus, hintTier } from './hints';
 import { undoAdjust, UNDO_MAX_PENALTY_PCT } from './undos';
 import { DECOR_SLOTS, POSTER_SLOTS, TOPPER_SLOTS, POSTERS, POSTER_FAMILIES, allCollectibles, equipPoster, equipTopper, isOwned, isWideTopper, previewTopper, isSlotOpen, milestoneFor, nextCopy, posterCopies, toggleFlavor, visibleDecor, type DecorState, type ProgressSummary } from '@/config/decorCatalog';
@@ -24,7 +25,7 @@ import { countdownLines } from '@/components/fallbacks/HangersHoliday';
 import { BINGE_GAMES, REGULAR_PLAYS } from '@/config/progress';
 import { featsFor, type RunFacts } from '@/config/feats';
 import { GAME_MODES, WARMUP_RUNS, modeKeyFor } from '@/config/gameModes';
-import { GAME_IDS, type GameId } from '@/config/gameIds';
+import { GAME_IDS, PLAYABLE_IDS, type GameId } from '@/config/gameIds';
 import { LETTERS, letterDate } from '@/config/letters';
 import { artManifest, WIDE_TOPPER_IDS } from '@/config/artManifest';
 import { arcade, circuitTotal, dailyRecords, defaultDecor, emptyModeStats, emptyStats, selectProgress, toV6, toV7, type GameStats } from '@/store/useArcadeStore';
@@ -32,7 +33,11 @@ import { MOVIES, SHELVES, dealTitles, labelLines, moviesOn } from './shared/movi
 import { FLOWERS, bloomAge, emptyGarden, orchidStage, orchidThirsty, tendGarden, waterOrchid as waterTheOrchid, type GardenState } from '@/config/garden';
 import { plantsShown, shelfPlantShown } from '@/config/decorCatalog';
 import { mahjongEngine, claim as mjClaim, claimsFor as mjClaimsFor, declareSelfDrawn as mjSelfDrawn, declareKong as mjKong, discard as mjDiscard, drillCorrect, myDiscards as mjBest, pass as mjPass, type MahjongState } from './mahjong/engine';
-import { advise, bonusGoals, partialWaits, readHand, recap, tableReport } from './mahjong/coach';
+import { advise, bonusGoals, followsCoach, partialWaits, readHand, recap, tableReport } from './mahjong/coach';
+import { pickRestore, shouldReplace, snapshotsToDrop, summarizeSave, type Snapshot } from '@/store/saveGuard';
+import { exportDue } from '@/store/backups';
+import { dailyStatLine } from '@/components/room/DailyHubSheet';
+import { headlineValue, rankGames } from '@/store/useArcadeStore';
 import { countsOf as mjCounts, isComplete as mjComplete, kindOf as mjKind, patternsOf, shanten as mjShanten, shantenSlow as mjShantenSlow } from './mahjong/tiles';
 import { tapeReturnEngine, boardFromString, boardToString, slideTape, solve as solveTapeReturn } from './tape-return/engine';
 import { LIBRARY as TAPE_RETURN_LIBRARY } from './tape-return/library';
@@ -363,31 +368,34 @@ describe('Pocket Sudoku', () => {
     }
   });
 
-  it('chill tap cycles 1→6 then blank by default (no answer on the first tap), and the value stays put', () => {
+  it('6×6 plays like 9×9 since v1.10: pick a square, enter a number, notes and erase', () => {
     const s = sudokuEngine.create(rngFromCode('MEOW', 'sudoku'), { mode: '6x6', difficulty: 'easy' });
-    const empty = s.values.findIndex((v) => v === 0);
-    expect(cycleOrder(s, empty)).toEqual([1, 2, 3, 4, 5, 6]);
-    let cur = s;
-    const seen: number[] = [];
-    for (let k = 0; k < 7; k++) {
-      cur = cycleCell(cur, empty)!;
-      seen.push(cur.values[empty]);
-    }
-    expect(seen).toEqual([1, 2, 3, 4, 5, 6, 0]); // 6 digits, then blank
-    expect(cycleCell(cur, empty)!.values[empty]).toBe(1); // and around again
-    expect(cycleCell(s, s.givens.indexOf(true))).toBeNull(); // givens never change
-    // 6×6 clue counts dropped in v1.7.
     expect(s.givens.filter(Boolean).length).toBe(17);
+    const empty = s.values.findIndex((v) => v === 0);
+    const right = s.solution[empty];
+    const placed = setValue(s, empty, right)!;
+    expect(placed.values[empty]).toBe(right);
+    expect(placed.mistakes).toBe(0);
+    const wrong = setValue(s, empty, (right % 6) + 1)!;
+    expect(wrong.mistakes).toBe(1);
+    expect(eraseCell(placed, empty)!.values[empty]).toBe(0);
+    const noted = toggleNote(s, empty, 3)!;
+    expect(noted.notes[empty] & (1 << 3)).toBeTruthy();
+    expect(setValue(s, s.givens.indexOf(true), 1)).toBeNull(); // givens never change
   });
 
-  it('chill Assist still puts the digits that fit first', () => {
+  it('hints say what they changed: a fix reports the old number, a fill reports empty', () => {
     const s = sudokuEngine.create(rngFromCode('MEOW', 'sudoku'), { mode: '6x6', difficulty: 'easy' });
     const empty = s.values.findIndex((v) => v === 0);
-    const order = cycleOrder(s, empty, true);
-    expect([...order].sort()).toEqual([1, 2, 3, 4, 5, 6]);
-    const once = cycleCell(s, empty, true)!;
-    expect(once.values[empty]).toBe(order[0]);
-    expect(conflicts(once).has(empty)).toBe(false); // first tap = a digit that fits
+    const wrongDigit = (s.solution[empty] % 6) + 1;
+    const fix = hintCell(setValue(s, empty, wrongDigit)!, empty)!;
+    expect(fix.index).toBe(empty);
+    expect(fix.from).toBe(wrongDigit);
+    expect(fix.to).toBe(s.solution[empty]);
+    expect(fix.next.values[empty]).toBe(s.solution[empty]);
+    const fill = hintCell(s, null)!;
+    expect(fill.from).toBe(0);
+    expect(fill.next.values[fill.index]).toBe(s.solution[fill.index]);
   });
 });
 
@@ -441,13 +449,60 @@ describe('Cafe Fizz', () => {
   it('rotates all six drinks through the menu and stays solvable', () => {
     const seen = new Set<number>();
     for (const code of SEEDS) {
-      const s = drinkEngine.create(rngFromCode(code, 'fizz'), { difficulty: 'medium' });
+      const s = drinkEngine.create(rngFromCode(code, 'fizz'), { difficulty: 'medium', mode: 'sort' });
       expect(s.palette.length).toBe(5);
       s.palette.forEach((p) => seen.add(p));
       expect(solve(s.tubes, 4, true, 60000)).toBeTruthy();
     }
-    expect(drinkEngine.create(rngFromCode('ABCD', 'fizz'), { difficulty: 'hard' }).palette.length).toBe(6);
+    expect(drinkEngine.create(rngFromCode('ABCD', 'fizz'), { difficulty: 'hard', mode: 'sort' }).palette.length).toBe(6);
     expect(seen.size).toBe(6);
+  });
+
+  it('Tall Order: every deal is winnable, needs digging, and starts with an empty bottle', () => {
+    for (const difficulty of ['easy', 'medium', 'hard'] as const) {
+      for (const code of SEEDS.slice(0, 12)) {
+        const s = drinkEngine.create(rngFromCode(code, `tall-${difficulty}`), { difficulty, mode: 'tall' });
+        const shape = TALL_SHAPE[difficulty];
+        expect(s.order!.filled).toBe(0);
+        expect(s.order!.recipe).toHaveLength(shape.bottle);
+        expect(s.tubes).toHaveLength(shape.cups);
+        expect(s.tubes.flat().sort()).toEqual([...s.order!.recipe].sort());
+        expect(s.tubes.every((t) => t.length <= CUP)).toBe(true);
+        // Replay the solver's line through the real move rules: it serves the whole order.
+        const line = solveTall(s, 60000)!;
+        // Every order takes some digging (the generator aims for `digs` and keeps its toughest deal).
+        expect(line.filter((m) => m.kind === 'pour').length).toBeGreaterThanOrEqual(2);
+        let cur = s;
+        for (const m of line) cur = m.kind === 'serve' ? serve(cur, m.from)! : applyPour(cur, { from: m.from, to: m.to }, true)!;
+        expect(drinkEngine.status(cur)).toBe('won');
+      }
+    }
+  });
+
+  it('Tall Order: a tap serves the drink the ticket needs, otherwise pours cup to cup', () => {
+    const s = { ...drinkEngine.create(new Rng(1), { difficulty: 'easy', mode: 'tall' }), tubes: [[0, 1], [1], [2, 0], [], [3, 3], [2]], order: { recipe: [0, 0, 1, 1, 2, 2, 3, 3], filled: 0 } };
+    expect(serveAmount(s, 2)).toBe(1); // top is 0: one sip of the two the ticket wants
+    const served = tapCup(s, 2)!;
+    expect(served.move).toEqual({ kind: 'serve', from: 2 });
+    expect(served.next.order!.filled).toBe(1);
+    expect(served.next.tubes[2]).toEqual([2]);
+    const poured = tapCup(s, 0)!; // top is 1, the order wants 0: dig it out onto the other 1
+    expect(poured.move).toEqual({ kind: 'pour', from: 0, to: 1 });
+    expect(poured.next.tubes[0]).toEqual([0]);
+    expect(tallHint(s)).toBeTruthy();
+    expect(modeKeyFor('drink-sort', { mode: 'tall', difficulty: 'hard' })).toBe('tall-hard');
+    expect(modeKeyFor('drink-sort', { difficulty: 'hard' })).toBe('hard');
+  });
+
+  it('old Cafe Fizz share codes (from before Tall Order) still decode', () => {
+    expect(decodeOptions(drinkEngine, 'E')).toEqual({ difficulty: 'easy' });
+    expect(decodeOptions(drinkEngine, encodeOptions(drinkEngine, { difficulty: 'medium', mode: 'tall' } as const))).toEqual({ difficulty: 'medium', mode: 'tall' });
+    expect(decodeOptions(drinkEngine, 'ETX')).toBeNull();
+  });
+
+  it('a mode added later never raises the bar on an earned master trophy', () => {
+    const master = MILESTONES.find((m) => m.id === 'drink-sort-master')!;
+    expect(master.target).toBe(3 * 40);
   });
 });
 
@@ -1834,15 +1889,151 @@ describe('Daily lineup and shelf pages', () => {
   });
 
   it('puts the 9 most-played tapes (by time) on the front shelf in channel order', () => {
-    const stats = Object.fromEntries(GAME_IDS.map((id, i) => [id, { totalSecondsPlayed: i === 0 ? 0 : 1000 - i }])) as Record<GameId, { totalSecondsPlayed: number }>;
+    const stats = Object.fromEntries(PLAYABLE_IDS.map((id, i) => [id, { totalSecondsPlayed: i === 0 ? 0 : 1000 - i }])) as Record<GameId, { totalSecondsPlayed: number }>;
     stats['butter-melt'] = { totalSecondsPlayed: 5000 };
     const [front, back] = shelfPages(stats);
     expect(front).toHaveLength(SHELF_SIZE);
     expect(front).toContain('butter-melt');
-    expect(front).not.toContain(GAME_IDS[0]);
-    expect(front).toEqual(GAME_IDS.filter((id) => front.includes(id)));
-    expect(back).toEqual(GAME_IDS.filter((id) => !front.includes(id)));
+    expect(front).not.toContain(PLAYABLE_IDS[0]);
+    expect(front).toEqual(PLAYABLE_IDS.filter((id) => front.includes(id)));
+    expect(back).toEqual(PLAYABLE_IDS.filter((id) => !front.includes(id)));
     // A brand-new player: the front shelf is just channel order.
-    expect(shelfPages({})[0]).toEqual(GAME_IDS.slice(0, SHELF_SIZE));
+    expect(shelfPages({})[0]).toEqual(PLAYABLE_IDS.slice(0, SHELF_SIZE));
+  });
+});
+
+describe('Save safety (v1.10)', () => {
+  const save = (plays: number, wins = 0) => JSON.stringify({ state: { stats: { sudoku: { timesPlayed: plays, timesCleared: wins }, mahjong: { timesPlayed: 1 } }, days: { total: 4 } }, version: 7 });
+  const snap = (day: string, plays: number, savedAt: number): Snapshot => ({ day, plays, wins: 0, days: 1, savedAt, raw: save(plays - 1) });
+
+  it('reads totals from a save (export format or bare state) and rejects anything else', () => {
+    expect(summarizeSave(save(9, 3))).toEqual({ plays: 10, wins: 3, days: 4 });
+    expect(summarizeSave(JSON.stringify({ stats: { sudoku: { timesPlayed: 2 } } }))?.plays).toBe(2);
+    expect(summarizeSave('not json')).toBeNull();
+    expect(summarizeSave(JSON.stringify({ hello: 1 }))).toBeNull();
+  });
+
+  it('never lets a sudden wipe replace a backup, unless it was a deliberate reset or import', () => {
+    const kept = snap('2026-12-15', 500, 1);
+    expect(shouldReplace(kept, { plays: 0, wins: 0, days: 0 }, false)).toBe(false);
+    expect(shouldReplace(kept, { plays: 499, wins: 0, days: 0 }, false)).toBe(false);
+    expect(shouldReplace(kept, { plays: 501, wins: 0, days: 0 }, false)).toBe(true);
+    expect(shouldReplace(kept, { plays: 0, wins: 0, days: 0 }, true)).toBe(true);
+    expect(shouldReplace(undefined, { plays: 0, wins: 0, days: 0 }, false)).toBe(true);
+  });
+
+  it('restores the newest backup that has any play, and keeps ten days', () => {
+    expect(pickRestore([snap('2026-12-13', 300, 10), snap('2026-12-14', 320, 20), snap('2026-12-15', 0, 30)])?.day).toBe('2026-12-14');
+    expect(pickRestore([snap('2026-12-15', 0, 30)])).toBeNull();
+    const days = Array.from({ length: 13 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`);
+    expect(snapshotsToDrop(days)).toEqual(['2026-12-03', '2026-12-02', '2026-12-01']);
+  });
+
+  it('nudges for a backup file about once a week, once there is progress worth keeping', () => {
+    const now = Date.UTC(2026, 11, 15);
+    const day = 86_400_000;
+    expect(exportDue(10, null, now, false)).toBe(false);
+    expect(exportDue(40, null, now, false)).toBe(true);
+    expect(exportDue(40, now - 3 * day, now, false)).toBe(false);
+    expect(exportDue(40, now - 8 * day, now, false)).toBe(true);
+    expect(exportDue(40, now - 8 * day, now, true)).toBe(false);
+  });
+
+  it('the store still works (and ignores writes) with no localStorage at all', () => {
+    arcade().resetAllStats();
+    arcade().recordRun('sudoku', run(100));
+    expect(arcade().stats.sudoku.timesCleared).toBe(1);
+  });
+});
+
+describe('Daily headline stats (v1.10)', () => {
+  it('formats each kind of headline', () => {
+    expect(headlineValue({ label: 'Time', value: 252, format: 'time' })).toBe('4:12');
+    expect(headlineValue({ label: 'Right platform', value: 93.4, format: 'pct' })).toBe('93%');
+    expect(headlineValue({ label: 'Drills right', value: 6, of: 8, format: 'int' })).toBe('6/8');
+    expect(headlineValue({ label: 'Biggest pop', value: 1234, format: 'int' })).toBe('1,234');
+  });
+
+  it('the Daily entry keeps the headline and time of its best-scoring run', () => {
+    arcade().resetAllStats();
+    const today = dayKeyOf(new Date());
+    arcade().recordRun('drink-sort', run(400, { daily: true, seconds: 200, headline: { label: 'Time', value: 200, format: 'time' } }));
+    arcade().recordRun('drink-sort', run(300, { daily: true, seconds: 90, headline: { label: 'Time', value: 90, format: 'time' } }));
+    const e = arcade().dailyScores[today]?.['drink-sort'];
+    expect(e?.score).toBe(400);
+    expect(e?.stat?.value).toBe(200);
+    expect(e?.seconds).toBe(200);
+    arcade().recordRun('drink-sort', run(500, { daily: true, seconds: 120, headline: { label: 'Time', value: 120, format: 'time' } }));
+    expect(arcade().dailyScores[today]?.['drink-sort']?.stat?.value).toBe(120);
+  });
+
+  it('the tapes she named report the stat that matters for them', () => {
+    const fin = <S, O extends Record<string, string>>(engine: { create: (r: Rng, o: O) => S; finalize: (s: S, c: { seconds: number; moves: number; options: O; cleared: boolean }) => { headline?: { label: string } } }, o: O) =>
+      engine.finalize(engine.create(new Rng(3), o), { seconds: 75, moves: 12, options: o, cleared: false }).headline?.label;
+    expect(fin(drinkEngine, drinkEngine.defaultOptions)).toBe('Time');
+    expect(fin(tripeaksEngine, tripeaksEngine.defaultOptions)).toBe('Longest streak');
+    expect(fin(arrowEngine, arrowEngine.defaultOptions)).toBe('Time');
+    expect(fin(popEngine, popEngine.defaultOptions)).toBe('Biggest pop');
+    expect(fin(zenEngine, zenEngine.defaultOptions)).toBe('Time');
+    expect(fin(tapeReturnEngine, tapeReturnEngine.defaultOptions)).toBe('Moves');
+    expect(fin(mahjongEngine, { mode: 'drills' })).toBe('Drills right');
+    // Since v1.10 these show their time too (with a no-hints check).
+    expect(fin(sudokuEngine, sudokuEngine.defaultOptions)).toBe('Time');
+    expect(fin(spiderEngine, spiderEngine.defaultOptions)).toBe('Time');
+  });
+
+  it('Track Operator reports its longest right-platform streak', () => {
+    const s = { ...trackOperatorEngine.create(new Rng(2), { shift: 'short', station: 'metro-center' }), delivered: 41, wrong: 3, bestStreak: 17 };
+    const h = trackOperatorEngine.finalize(s, { seconds: 300, moves: 20, options: { shift: 'short', station: 'metro-center' }, cleared: true }).headline!;
+    expect(h).toMatchObject({ label: 'Longest streak', value: 17, format: 'int' });
+  });
+
+  it('Spider, Sudoku, Bento and Butter Melt show their time with a no-hints check', () => {
+    for (const engine of [spiderEngine, sudokuEngine, bentoEngine, butterEngine] as { create: (r: Rng, o: never) => unknown; defaultOptions: unknown; finalize: (s: never, c: never) => { headline?: { label: string; hintCheck?: boolean } } }[]) {
+      const s = engine.create(new Rng(5), engine.defaultOptions as never);
+      const h = engine.finalize(s as never, { seconds: 95, moves: 9, options: engine.defaultOptions, cleared: false } as never).headline;
+      expect(h).toMatchObject({ label: 'Time', hintCheck: true });
+    }
+  });
+
+  it('the Daily line shows time with a no-hints check, and never a hint count', () => {
+    const time = { label: 'Time', value: 95, format: 'time' as const, hintCheck: true };
+    const base = { score: 1, newRecord: false, cleared: true, mode: '', at: 0 };
+    expect(dailyStatLine({ ...base, hints: 0, stat: time })).toMatchObject({ label: 'Time', value: '1:35', detail: 'no hints ✓', good: true });
+    expect(dailyStatLine({ ...base, hints: 2, stat: time })).toMatchObject({ label: 'Time', value: '1:35', detail: undefined });
+    expect(dailyStatLine({ ...base, hints: 2 })).toBeNull();
+    expect(dailyStatLine({ ...base, hints: 0 })?.label).toBe('No hints');
+  });
+
+  it('Arrows is off the shelf, the Daily lineup and Triple Features, but keeps its stats', () => {
+    expect(PLAYABLE_IDS).not.toContain('arrow-tap-away');
+    expect(GAME_IDS).toContain('arrow-tap-away');
+    for (let d = 1; d <= 28; d++) expect(dailyLineup(`2027-02-${String(d).padStart(2, '0')}`)).not.toContain('arrow-tap-away');
+    expect(gameForChannel(7)).toBeUndefined();
+    arcade().resetAllStats();
+    arcade().recordRun('arrow-tap-away', run(100));
+    expect(arcade().stats['arrow-tap-away'].timesCleared).toBe(1);
+    expect(rankGames(arcade().stats)).not.toContain('arrow-tap-away');
+  });
+
+  it('Mahjong Dailies (and Triple Features) are only ever the Guided Table or the Drills', () => {
+    const modes = GAMES.find((g) => g.id === 'mahjong')!.dailyModes.map((m) => m.options.mode);
+    expect(modes.sort()).toEqual(['coach', 'drills']);
+    for (let d = 1; d <= 60; d++) expect(dailyModeFor('mahjong', `2027-01-${String((d % 28) + 1).padStart(2, '0')}`).options.mode).not.toBe('free');
+  });
+
+  it('Mahjong Guided Table scores how often you matched the coach', () => {
+    let s: MahjongState = mahjongEngine.create(new Rng(7), { mode: 'coach' });
+    const a = advise(s)!;
+    expect(a.move.type).toBe('discard');
+    if (a.move.type !== 'discard') return;
+    const bestKind = a.move.kind;
+    expect(followsCoach(a, { type: 'discard', kind: bestKind })).toBe(true);
+    const worst = a.choices.find((c) => !c.best);
+    if (worst) expect(followsCoach(a, { type: 'discard', kind: worst.tiles[0] })).toBe(false);
+    expect(followsCoach(a, { type: 'pass' })).toBe(false);
+    s = { ...s, coach: { asked: 20, matched: 17 } };
+    const h = mahjongEngine.finalize(s, { seconds: 1, moves: 1, options: { mode: 'coach' }, cleared: false }).headline!;
+    expect(h).toMatchObject({ label: 'Coach match', value: 85, format: 'pct' });
   });
 });

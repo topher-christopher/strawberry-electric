@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useState, type ComponentType, type LazyExoticComponent, type ReactNode } from 'react';
 import { getGame, FONT_CLASS, type GameMeta } from '@/config/gamesRegistry';
-import type { GameId } from '@/config/gameIds';
+import { isShelved, type GameId } from '@/config/gameIds';
 import { GameLaunchContext, type LaunchIntent } from '@/games/launch';
 import { listSaves, clearSave } from '@/store/saves';
 import { themeStyle, useGameTheme } from '@/components/shell/theme';
@@ -89,6 +89,17 @@ class GameErrorBoundary extends Component<{ meta: GameMeta; children: ReactNode 
 }
 
 export function GameHost({ gameId, intent }: { gameId: GameId; intent: LaunchIntent }) {
+  // A shelved tape (old link, bookmark) just goes back to the room.
+  if (isShelved(gameId)) return <ShelvedRedirect />;
+  return <GameHostInner gameId={gameId} intent={intent} />;
+}
+
+function ShelvedRedirect() {
+  useEffect(() => exitToRoom(), []);
+  return null;
+}
+
+function GameHostInner({ gameId, intent }: { gameId: GameId; intent: LaunchIntent }) {
   const meta = getGame(gameId);
   // Capture the launch intent once (host is keyed by gameId); the URL is then cleaned so reloads resume.
   const [launch] = useState(() => ({ gameId, intent, exitToRoom }));

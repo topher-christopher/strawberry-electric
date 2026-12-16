@@ -62,6 +62,10 @@ export default {
           '70%': { transform: 'scale(1.06)', opacity: '1' },
           '100%': { transform: 'scale(1)', opacity: '1' },
         },
+        'fade-in': {
+          '0%': { opacity: '0' },
+          '100%': { opacity: '1' },
+        },
         'fade-up': {
           '0%': { transform: 'translateY(12px)', opacity: '0' },
           '100%': { transform: 'translateY(0)', opacity: '1' },
@@ -94,6 +98,7 @@ export default {
       animation: {
         shake: 'shake 0.32s ease-in-out',
         'pop-in': 'pop-in 0.28s ease-out both',
+        'fade-in': 'fade-in 0.18s ease-out both',
         'fade-up': 'fade-up 0.3s ease-out both',
         'float-up': 'float-up 0.9s ease-out forwards',
         'float-up-big': 'float-up-big 1.3s ease-out forwards',

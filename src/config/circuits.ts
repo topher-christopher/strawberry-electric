@@ -9,7 +9,7 @@
  * ranked by its own hash of the code, so adding tapes later only rarely changes
  * what an existing code deals — but both players should be on the same version.
  */
-import { GAME_IDS, type GameId } from './gameIds';
+import { PLAYABLE_IDS as GAME_IDS, type GameId } from './gameIds';
 import { getGame, type DailyMode } from './gamesRegistry';
 import { SEED_ALPHABET, SEED_LENGTH, hashString, isValidSeedCode, randomSeedCode } from '@/utils/seededRandom';
 

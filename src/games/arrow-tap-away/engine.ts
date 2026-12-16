@@ -323,6 +323,7 @@ export const arrowEngine: GameEngine<ArrowState, ArrowOptions> = {
       score: arrowScore(s) + (cleared ? timeBonus(seconds, s.pieces.length * 2.2, 300) + perfect : 0),
       metrics: cleared ? [{ key, label, value: seconds, better: 'lower', format: 'time' }] : [],
       flags: s.bumps === 0 ? ['no-bump'] : [],
+      headline: { label: 'Time', value: seconds, format: 'time' },
     };
   },
 };

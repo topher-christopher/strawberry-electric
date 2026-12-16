@@ -5,7 +5,7 @@
  * ones that are closest to paying off.
  */
 import { allCollectibles, type DecorKind } from './decorCatalog';
-import { GAME_IDS } from './gameIds';
+import { PLAYABLE_IDS as GAME_IDS } from './gameIds';
 import { DAILY_TAPES, dailyLineup } from '@/utils/daily';
 import { getGame } from './gamesRegistry';
 import { MILESTONES, milestoneDone, seasonMissed, seasonOpens, type Milestone } from './milestones';

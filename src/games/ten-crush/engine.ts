@@ -147,6 +147,7 @@ export const tenEngine: GameEngine<TenState, Record<string, never>> = {
             { key: 'fewest-adds', label: 'Fewest + Rows', value: adds, better: 'lower', format: 'int' },
           ]
         : [{ key: 'most-pairs', label: 'Most Pairs', value: s.pairs, better: 'higher', format: 'int' }],
+      headline: { label: 'Time', value: seconds, format: 'time' },
     };
   },
 };

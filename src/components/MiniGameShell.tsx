@@ -1,11 +1,12 @@
 /**
  * MiniGameShell — the shared frame around every mini-game.
  *
- * Top HUD (glanceable): Room button, title + seed, Dark Mode + How-to buttons,
- * Score / Moves / Time / Best.
+ * Top HUD (glanceable): Room button, title + seed, Music, Dark Mode and Pause
+ * buttons (How to play is on the Pause screen), Score / Moves / Time / Best.
  * Bottom action bar (thumb zone): Undo, Hint, game-specific actions, Options.
- * Overlays: How-to (first launch), Game Options sheet, Victory with
- * personal-best comparison and last-5-runs trend.
+ * Overlays: How-to (first launch), Game Options sheet, Pause screen (v1.10:
+ * hides the board and stops the clock), Victory with personal-best comparison
+ * and last-5-runs trend.
  */
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { getGame, FONT_CLASS } from '@/config/gamesRegistry';
@@ -21,6 +22,7 @@ import { HowToSheet } from './shell/HowToSheet';
 import { VictoryOverlay } from './shell/VictoryOverlay';
 import { themeStyle, useGameTheme } from './shell/theme';
 import { feedback } from '@/utils/feedback';
+import { toggleMusic } from '@/utils/music';
 import { cx, formatNumber } from '@/utils/format';
 
 export interface ShellAction {
@@ -40,8 +42,10 @@ interface MiniGameShellProps<S, O extends GameOptions> {
   actions?: ShellAction[];
   /** Rendered between the HUD and the board (e.g. Sudoku mode toggle). */
   topSlot?: ReactNode;
-  /** Extra HUD chip (e.g. TriPeaks streak). */
+  /** Extra HUD chip (e.g. TriPeaks streak); replaces Time. */
   hudChip?: { label: string; value: ReactNode; highlight?: boolean };
+  /** Replaces the Moves chip (e.g. Track Operator's right-platform streak). */
+  movesChip?: { label: string; value: ReactNode; highlight?: boolean };
   /** Art shown on the victory card (Ten Crush doodle, Arrow reveal…). */
   victoryArt?: ReactNode;
   stuckMessage?: string;
@@ -58,6 +62,7 @@ export function MiniGameShell<S, O extends GameOptions>({
   actions = [],
   topSlot,
   hudChip,
+  movesChip,
   victoryArt,
   stuckMessage = 'No moves left — try Undo or a new deal.',
   suppressStuck,
@@ -69,6 +74,7 @@ export function MiniGameShell<S, O extends GameOptions>({
   const seenHowTo = useArcadeStore((s) => s.seenHowTo.includes(gameId));
   const markHowToSeen = useArcadeStore((s) => s.markHowToSeen);
   const dark = useArcadeStore((s) => s.settings.gameDark);
+  const music = useArcadeStore((s) => s.settings.music);
   const setSetting = useArcadeStore((s) => s.setSetting);
 
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -149,7 +155,7 @@ export function MiniGameShell<S, O extends GameOptions>({
               feedback('tap');
               exitToRoom();
             }}
-            className="flex h-10 items-center gap-0.5 rounded-full bg-game-bg pl-1.5 pr-3 text-sm font-bold ring-1 ring-game-line active:scale-95"
+            className="flex h-10 shrink-0 items-center gap-0.5 rounded-full bg-game-bg pl-1.5 pr-3 text-sm font-bold ring-1 ring-game-line active:scale-95"
             aria-label="Back to room (progress is saved)"
           >
             <Icon name="back" size={18} /> Room
@@ -176,24 +182,44 @@ export function MiniGameShell<S, O extends GameOptions>({
           </div>
           <button
             type="button"
+            onClick={toggleMusic}
+            className={cx('grid h-10 w-10 shrink-0 place-items-center rounded-full ring-1 transition-colors active:scale-95', music ? 'bg-game-accent/15 text-game-accent ring-game-accent/50' : 'bg-game-bg ring-game-line')}
+            aria-label={music ? 'Music on. Tap to turn it off' : 'Music off. Tap to play music'}
+            aria-pressed={music}
+            title="Music"
+          >
+            <Icon name={music ? 'sound' : 'muted'} size={18} />
+          </button>
+          <button
+            type="button"
             onClick={() => {
               feedback('tap');
               setSetting('gameDark', !dark);
             }}
-            className={cx('grid h-10 w-10 place-items-center rounded-full ring-1 transition-colors active:scale-95', dark ? 'bg-game-accent/15 text-game-accent ring-game-accent/50' : 'bg-game-bg ring-game-line')}
+            className={cx('grid h-10 w-10 shrink-0 place-items-center rounded-full ring-1 transition-colors active:scale-95', dark ? 'bg-game-accent/15 text-game-accent ring-game-accent/50' : 'bg-game-bg ring-game-line')}
             aria-label={dark ? 'Dark Mode on — switch to the light palette' : 'Switch to low-glare Dark Mode'}
             aria-pressed={dark}
             title="Dark Mode"
           >
             <Icon name={dark ? 'moon' : 'sun'} size={19} />
           </button>
-          <button type="button" onClick={() => setHowOpen(true)} className="grid h-10 w-10 place-items-center rounded-full bg-game-bg ring-1 ring-game-line active:scale-95" aria-label="How to play">
-            <Icon name="help" size={20} />
+          <button
+            type="button"
+            onClick={() => {
+              feedback('tap');
+              session.setPaused(true);
+            }}
+            disabled={Boolean(session.result)}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-game-bg ring-1 ring-game-line transition-opacity active:scale-95 disabled:opacity-35"
+            aria-label="Pause"
+            title="Pause"
+          >
+            <Icon name="pause" size={18} />
           </button>
         </div>
         <div className="mx-auto grid max-w-[560px] grid-cols-4 gap-1.5 px-2 pb-2 md:max-w-[720px] lg:max-w-[980px]">
           <HudChip label="Score" value={formatNumber(session.score)} />
-          <HudChip label="Moves" value={formatNumber(session.moves)} />
+          {movesChip ? <HudChip label={movesChip.label} value={movesChip.value} highlight={movesChip.highlight} /> : <HudChip label="Moves" value={formatNumber(session.moves)} />}
           {hudChip ? <HudChip label={hudChip.label} value={hudChip.value} highlight={hudChip.highlight} /> : <HudChip label="Time" value={<HudTimer timer={session.timer} />} />}
           <HudChip label={beatingBest ? 'New best!' : 'Best'} value={formatNumber(Math.max(highScore, beatingBest ? session.score : 0))} highlight={beatingBest} icon="trophy" />
         </div>
@@ -276,6 +302,24 @@ export function MiniGameShell<S, O extends GameOptions>({
         onCircuitSheet={() => exitToRoom({ openCircuit: true })}
         onStart={(p) => session.newGame(p)}
       />
+      {session.paused && !session.result && (
+        <PauseScreen
+          title={meta.title}
+          fontClass={fontClass}
+          score={session.score}
+          moves={session.moves}
+          timer={session.timer}
+          onResume={() => {
+            feedback('tap');
+            session.setPaused(false);
+          }}
+          onHowTo={() => setHowOpen(true)}
+          onRoom={() => {
+            feedback('tap');
+            exitToRoom();
+          }}
+        />
+      )}
       <HowToSheet meta={meta} open={howOpen} onClose={closeHowTo} />
       {session.result && !resultHidden && !holdResult && (
         <VictoryOverlay
@@ -290,6 +334,74 @@ export function MiniGameShell<S, O extends GameOptions>({
         />
       )}
     </div>
+  );
+}
+
+/** Covers the whole game (so the board can't be studied while the clock is stopped). */
+function PauseScreen({
+  title,
+  fontClass,
+  score,
+  moves,
+  timer,
+  onResume,
+  onHowTo,
+  onRoom,
+}: {
+  title: string;
+  fontClass: string;
+  score: number;
+  moves: number;
+  timer: GameSession<unknown, GameOptions>['timer'];
+  onResume: () => void;
+  onHowTo: () => void;
+  onRoom: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === ' ') onResume();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onResume]);
+  return (
+    <div className="absolute inset-0 z-40 flex flex-col bg-game-bg/95 pb-[max(env(safe-area-inset-bottom),12px)] pt-[env(safe-area-inset-top)] backdrop-blur-md animate-fade-in" role="dialog" aria-modal="true" aria-label="Paused">
+      <button type="button" onClick={onResume} className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center" aria-label="Resume">
+        <span className="grid h-20 w-20 place-items-center rounded-full bg-game-surface text-game-accent shadow-lift ring-1 ring-game-line">
+          <Icon name="pause" size={36} />
+        </span>
+        <span className="font-crt text-3xl uppercase tracking-[0.3em] text-game-muted">Paused</span>
+        <span className={cx('text-2xl', fontClass)}>{title}</span>
+        <span className="mt-1 flex gap-2">
+          <PauseStat label="Time" value={<HudTimer timer={timer} />} />
+          <PauseStat label="Score" value={formatNumber(score)} />
+          <PauseStat label="Moves" value={formatNumber(moves)} />
+        </span>
+        <span className="text-xs text-game-muted">The clock is stopped. Your board is saved.</span>
+      </button>
+      <div className="mx-auto flex w-full max-w-[420px] flex-col gap-2 px-4">
+        <button type="button" onClick={onResume} className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-game-accent text-lg font-bold text-game-onAccent shadow-lift active:translate-y-px">
+          <Icon name="play" size={20} /> Resume
+        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={onHowTo} className="flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-game-surface text-sm font-bold ring-1 ring-game-line active:translate-y-px">
+            <Icon name="help" size={18} /> How to play
+          </button>
+          <button type="button" onClick={onRoom} className="flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-game-surface text-sm font-bold ring-1 ring-game-line active:translate-y-px">
+            <Icon name="back" size={18} /> Room
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PauseStat({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <span className="flex min-w-[76px] flex-col items-center rounded-xl bg-game-surface px-3 py-1.5 ring-1 ring-game-line">
+      <span className="text-[9px] font-bold uppercase tracking-wider text-game-muted">{label}</span>
+      <span className="text-lg font-bold tabular-nums leading-tight">{value}</span>
+    </span>
   );
 }
 

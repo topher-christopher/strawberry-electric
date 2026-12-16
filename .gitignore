@@ -17,3 +17,8 @@ node_modules/.tmp/
 .env
 .env.*
 .claude/settings.local.json
+
+# source audio dropped in for scripts/prep-music.sh (the app uses public/assets/audio/room-music.m4a)
+/*.mp3
+/*.wav
+/*.m4a

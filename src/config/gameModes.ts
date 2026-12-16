@@ -12,6 +12,12 @@ export interface GameModeDef {
   label: string;
   /** Score the "master" milestone asks for in this mode. */
   target: number;
+  /**
+   * Added after the tape's master milestone was set: has its own stats and
+   * warm-ups, counts for Mode Hopper, but isn't required for the master (so a
+   * new mode never takes back an earned trophy).
+   */
+  extra?: boolean;
 }
 
 /** Finished runs per mode that set the personal "warm-up average". */
@@ -26,6 +32,9 @@ export const GAME_MODES: Record<GameId, GameModeDef[]> = {
     { key: 'easy', label: '4 drinks', target: 650 },
     { key: 'medium', label: '5 drinks', target: 900 },
     { key: 'hard', label: '6 drinks', target: 1100 },
+    { key: 'tall-easy', label: 'Tall Order · 4 drinks', target: 450, extra: true },
+    { key: 'tall-medium', label: 'Tall Order · 5 drinks', target: 700, extra: true },
+    { key: 'tall-hard', label: 'Tall Order · 6 drinks', target: 950, extra: true },
   ],
   'zen-tile-match': [
     { key: 'easy', label: '60 tiles', target: 3400 },
@@ -103,6 +112,7 @@ export function modeKeyFor(id: GameId, options: Record<string, string>): string 
     case 'spider-solitaire':
       return options.suits ?? '1';
     case 'drink-sort':
+      return options.mode === 'tall' ? `tall-${options.difficulty ?? 'medium'}` : options.difficulty ?? 'easy';
     case 'zen-tile-match':
       return options.difficulty ?? 'easy';
     case 'tape-return':

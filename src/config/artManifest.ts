@@ -456,7 +456,6 @@ export const gameArt = {
   sudoku: {
     ...shelf('sudoku', 'Pocket Sudoku'),
     boardFrame: art('Pocket Sudoku', 'games.sudoku.board-frame', `${G}/sudoku/board-frame.png`, '1:1', 'Board frame / watermark'),
-    doodles: numbered('sudoku', 'Pocket Sudoku', 'doodle', 6, '1:1', '6×6 doodle stamp'),
   },
   'tape-return': {
     ...shelf('tape-return', 'Tape Return'),

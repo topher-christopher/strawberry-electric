@@ -7,6 +7,8 @@ import { useArcadeStore } from '@/store/useArcadeStore';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { purgeSavesExcept } from '@/store/saves';
 import { GAME_IDS } from '@/config/gameIds';
+import { initSaveSafety } from '@/store/backups';
+import { initMusic } from '@/utils/music';
 
 const THEME_COLOR = { 'late-night': '#120d1f', afternoon: '#f3d9bd' } as const;
 
@@ -24,6 +26,11 @@ export default function App() {
   useEffect(() => {
     document.documentElement.toggleAttribute('data-reduce-motion', reduced);
   }, [reduced]);
+
+  // Restores a save that went missing, then keeps the automatic backups current.
+  useEffect(() => void initSaveSafety(), []);
+  // Background music: a remembered "on" starts at the first tap; it pauses in the background.
+  useEffect(() => initMusic(), []);
 
   // v1.1 replaced the Stamps tape (channel 08) with Bento Blocks: drop orphaned boards.
   useEffect(() => purgeSavesExcept(GAME_IDS), []);

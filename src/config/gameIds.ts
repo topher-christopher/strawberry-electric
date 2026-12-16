@@ -27,3 +27,18 @@ export type GameId = (typeof GAME_IDS)[number];
 export function isGameId(value: string): value is GameId {
   return (GAME_IDS as readonly string[]).includes(value);
 }
+
+/**
+ * Tapes taken off the shelf for now (v1.10: Arrow Tap-Away). Their code, saves
+ * and stats stay (nothing earned is lost, and bringing one back is a one-line
+ * change), but they're not on the shelf, the Daily lineup, Triple Features,
+ * SURF, seed codes or the per-tape trophies.
+ */
+export const SHELVED_IDS: readonly GameId[] = ['arrow-tap-away'];
+
+export function isShelved(id: GameId): boolean {
+  return SHELVED_IDS.includes(id);
+}
+
+/** The tapes you can play, in channel order. */
+export const PLAYABLE_IDS: readonly GameId[] = GAME_IDS.filter((id) => !isShelved(id));

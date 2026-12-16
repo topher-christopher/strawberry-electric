@@ -1,12 +1,15 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { allArtEntries, type ArtEntry } from '@/config/artManifest';
 import { Sheet } from '@/components/ui/Sheet';
-import { Toggle, Segmented } from '@/components/ui/Controls';
+import { Toggle } from '@/components/ui/Controls';
 import { Icon } from '@/components/ui/Icon';
 import { toast } from '@/components/ui/Toast';
 import { useArtStatus } from '@/components/ArtSlot';
-import { useArcadeStore, ARCADE_STORAGE_KEY, type LightingMode } from '@/store/useArcadeStore';
+import { useArcadeStore } from '@/store/useArcadeStore';
+import { setMusic } from '@/utils/music';
 import { clearAllSaves } from '@/store/saves';
+import { backupDate, exportBackup, lastExportAt, listBackups, restoreBackup } from '@/store/backups';
+import type { Snapshot } from '@/store/saveGuard';
 import { cx } from '@/utils/format';
 
 export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -19,16 +22,10 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const exportData = () => {
-    const raw = localStorage.getItem(ARCADE_STORAGE_KEY) ?? '{}';
-    const blob = new Blob([raw], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `strawberry-electric-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast('Backup saved', { icon: 'download', tone: 'success' });
+  const [exportedAt, setExportedAt] = useState(lastExportAt);
+  const exportData = async () => {
+    await exportBackup();
+    setExportedAt(lastExportAt());
   };
 
   const onImport = async (file: File | undefined) => {
@@ -40,18 +37,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
   return (
     <Sheet open={open} onClose={onClose} tall title={<span className="flex items-center gap-2"><Icon name="sliders" /> Settings</span>}>
       <Section title="TV & feel">
-        <div className="py-2">
-          <div className="mb-1.5 text-[15px] font-semibold">Room lighting</div>
-          <Segmented<LightingMode>
-            value={settings.lighting}
-            onChange={(v) => setSetting('lighting', v)}
-            options={[
-              { value: 'late-night', label: '🌙 Late-Night Glow' },
-              { value: 'afternoon', label: '☀️ 90s Afternoon' },
-            ]}
-          />
-        </div>
-        <Toggle checked={settings.muted} onChange={(v) => setSetting('muted', v)} label="TV Mode (mute sound effects)" description="On by default so nothing talks over your show or audiobook." />
+        <Toggle checked={settings.music} onChange={(v) => setMusic(v)} label="Music" description="A quiet looping soundtrack. Off by default so nothing talks over your show or audiobook. Games make no other sounds." />
         <Toggle checked={settings.haptics} onChange={(v) => setSetting('haptics', v)} label="Haptic taps" description="Tiny vibrations on supported phones." />
         <Toggle checked={settings.reduceMotion} onChange={(v) => setSetting('reduceMotion', v)} label="Reduce motion" description="Calms the screensaver, confetti and slides." />
       </Section>
@@ -69,9 +55,12 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
       </Section>
 
       <Section title="Your data">
-        <p className="mb-2 text-xs leading-snug opacity-65">Everything lives on this device only. Export a backup before clearing browser data or switching phones.</p>
+        <p className="mb-2 pt-2 text-xs leading-snug opacity-65">
+          Everything lives on this device only. Export saves a backup file (Save to Files, AirDrop or text it to yourself); Import brings one back.{' '}
+          <span className="font-semibold">{exportedAt ? `Last export: ${backupDate(exportedAt)}.` : 'No backup file saved yet.'}</span>
+        </p>
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={exportData} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-room-ink/10 font-semibold active:translate-y-px">
+          <button type="button" onClick={() => void exportData()} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-room-ink/10 font-semibold active:translate-y-px">
             <Icon name="download" size={18} /> Export
           </button>
           <button type="button" onClick={() => fileRef.current?.click()} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-room-ink/10 font-semibold active:translate-y-px">
@@ -79,6 +68,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
           </button>
           <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onImport(e.target.files?.[0])} />
         </div>
+        <AutoBackups open={open} />
         <button
           type="button"
           onClick={() => {
@@ -119,6 +109,69 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
 
       <p className="pb-4 pt-2 text-center font-crt text-sm tracking-widest text-room-muted">STRAWBERRY ELECTRIC · v{__APP_VERSION__} · PHASE 1</p>
     </Sheet>
+  );
+}
+
+/** The daily automatic snapshots kept on this device (IndexedDB), newest first, each one restorable. */
+function AutoBackups({ open }: { open: boolean }) {
+  const [list, setList] = useState<Snapshot[] | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void listBackups().then((l) => live && setList(l));
+    return () => {
+      live = false;
+    };
+  }, [open]);
+  if (!list) return null;
+  return (
+    <div className="mt-3 pb-1">
+      <div className="text-[15px] font-semibold">Automatic backups</div>
+      <p className="text-xs leading-snug opacity-65">One a day, kept on this device for the last 10 days. If your progress ever goes missing, the newest one comes back on its own.</p>
+      {list.length === 0 ? (
+        <p className="mt-1.5 text-xs italic opacity-65">The first one is saved a few seconds after you play.</p>
+      ) : (
+        <ul className="mt-1.5 space-y-1.5">
+          {list.map((b) => (
+            <li key={b.day} className="rounded-xl bg-room-ink/5 px-3 py-2 ring-1 ring-room-line/50">
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{backupDate(b.savedAt)}</span>
+                  <span className="block text-[11px] opacity-65">
+                    {b.plays} game{b.plays === 1 ? '' : 's'} · {b.wins} win{b.wins === 1 ? '' : 's'} · saved {new Date(b.savedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                  </span>
+                </span>
+                {confirm !== b.day && (
+                  <button type="button" onClick={() => setConfirm(b.day)} className="h-9 shrink-0 rounded-lg bg-room-ink/10 px-3 text-xs font-bold active:translate-y-px">
+                    Restore
+                  </button>
+                )}
+              </div>
+              {confirm === b.day && (
+                <div className="mt-2 flex items-center gap-2">
+                  <span className="flex-1 text-[11px] leading-snug">Replace what&apos;s here now with this backup?</span>
+                  <button type="button" onClick={() => setConfirm(null)} className="h-9 rounded-lg bg-room-ink/10 px-3 text-xs font-bold">
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ok = restoreBackup(b);
+                      setConfirm(null);
+                      toast(ok ? `Restored your progress from ${backupDate(b.savedAt)}` : "That backup couldn't be read", { tone: ok ? 'success' : 'warn', icon: 'download' });
+                    }}
+                    className="h-9 rounded-lg bg-room-accent px-3 text-xs font-bold text-white"
+                  >
+                    Restore
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

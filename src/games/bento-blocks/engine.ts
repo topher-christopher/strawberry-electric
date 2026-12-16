@@ -694,11 +694,13 @@ export const bentoEngine: GameEngine<BentoState, BentoOptions> = {
           { key: 'most-clears', label: 'Most Lines Cleared', value: s.clears, better: 'higher', format: 'int' },
           { key: 'best-combo', label: 'Best Combo', value: s.bestCombo, better: 'higher', format: 'int' },
         ],
+        headline: { label: 'Time', value: seconds, format: 'time', hintCheck: true },
       };
     }
     return {
       score: liveScore(s) + (cleared ? timeBonus(seconds, PUZZLE_PAR[s.difficulty], Math.round(PUZZLE_BASE[s.difficulty] * 0.6)) : 0),
       metrics: cleared ? [{ key: `best-time-puzzle-${s.difficulty}`, label: `Best Puzzle (${DIFF_LABEL[s.difficulty]})`, value: seconds, better: 'lower', format: 'time' }] : [],
+      headline: { label: 'Time', value: seconds, format: 'time', hintCheck: true },
     };
   },
 };

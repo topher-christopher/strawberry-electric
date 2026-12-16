@@ -4,6 +4,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useArcadeStore } from '@/store/useArcadeStore';
 import { dayKey } from '@/utils/seededRandom';
 import { feedback } from '@/utils/feedback';
+import { toggleMusic } from '@/utils/music';
 import { DAILY_TAPES, dailyLineup } from '@/utils/daily';
 import { cx } from '@/utils/format';
 import type { ProgressSummary } from '@/config/progress';
@@ -31,10 +32,9 @@ interface Props {
 export function RoomTopBar({ trophies, onPaper, wide, nav, unreadMail, progress, nudgesPaused, onMail, onTrophies, onDaily, onSettings }: Props) {
   const trophyRef = useRef<HTMLDivElement>(null);
   const lighting = useArcadeStore((s) => s.settings.lighting);
-  const muted = useArcadeStore((s) => s.settings.muted);
+  const music = useArcadeStore((s) => s.settings.music);
   const streak = useArcadeStore((s) => s.days.streak);
   const dailyPlayed = useArcadeStore((s) => dailyLineup(dayKey()).filter((id) => s.dailyScores[dayKey()]?.[id]).length);
-  const setSetting = useArcadeStore((s) => s.setSetting);
   const night = lighting === 'late-night';
   const [note, setNote] = useState(false);
 
@@ -60,22 +60,6 @@ export function RoomTopBar({ trophies, onPaper, wide, nav, unreadMail, progress,
         </h1>
         {note && <LoveNote onClose={() => setNote(false)} />}
         {wide && <div className="flex flex-1 justify-center">{nav}</div>}
-        <button
-          type="button"
-          onClick={() => {
-            feedback('tap');
-            onMail();
-          }}
-          aria-label={unreadMail > 0 ? `Mail — ${unreadMail} new ${unreadMail === 1 ? 'message' : 'messages'}` : 'Mail'}
-          title="Mail"
-          className={cx(
-            'relative grid h-9 w-9 shrink-0 place-items-center rounded-full ring-1 transition active:scale-90 max-[399px]:h-8 max-[399px]:w-8',
-            unreadMail > 0 ? 'mail-wiggle bg-[#ffe34a] text-[#3b2a4d] ring-[#e8c92a] shadow-[0_0_14px_rgb(255_227_74/0.55)]' : 'bg-room-panel/80 text-room-ink ring-room-line/70',
-          )}
-        >
-          <Icon name="mail" size={18} strokeWidth={2.2} />
-          {unreadMail > 0 && <span className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-[#ff2d6e] ring-2 ring-[rgb(var(--room-wall))]" aria-hidden="true" />}
-        </button>
         <div ref={trophyRef} className="shrink-0">
           <button
             type="button"
@@ -108,24 +92,24 @@ export function RoomTopBar({ trophies, onPaper, wide, nav, unreadMail, progress,
             onDaily();
           }}
         />
-        <RoundButton
-          label={night ? 'Switch to 90s Afternoon lighting' : 'Switch to Late-Night CRT Glow'}
+        <button
+          type="button"
           onClick={() => {
             feedback('tap');
-            setSetting('lighting', night ? 'afternoon' : 'late-night');
+            onMail();
           }}
+          aria-label={unreadMail > 0 ? `Mail — ${unreadMail} new ${unreadMail === 1 ? 'message' : 'messages'}` : 'Mail'}
+          title="Mail"
+          className={cx(
+            'relative grid h-9 w-9 shrink-0 place-items-center rounded-full ring-1 transition active:scale-90 max-[399px]:h-8 max-[399px]:w-8',
+            unreadMail > 0 ? 'mail-wiggle bg-[#ffe34a] text-[#3b2a4d] ring-[#e8c92a] shadow-[0_0_14px_rgb(255_227_74/0.55)]' : 'bg-room-panel/80 text-room-ink ring-room-line/70',
+          )}
         >
-          <Icon name={night ? 'moon' : 'sun'} size={18} />
-        </RoundButton>
-        <RoundButton
-          label={muted ? 'TV Mode on — sound effects muted. Tap to unmute' : 'Sound effects on. Tap for TV Mode (mute)'}
-          onClick={() => {
-            setSetting('muted', !muted);
-            if (muted) setTimeout(() => feedback('select'), 0);
-          }}
-          active={!muted}
-        >
-          <Icon name={muted ? 'muted' : 'sound'} size={18} />
+          <Icon name="mail" size={18} strokeWidth={2.2} />
+          {unreadMail > 0 && <span className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-[#ff2d6e] ring-2 ring-[rgb(var(--room-wall))]" aria-hidden="true" />}
+        </button>
+        <RoundButton label={music ? 'Music on. Tap to turn it off' : 'Music off. Tap to play music'} onClick={toggleMusic} active={music}>
+          <Icon name={music ? 'sound' : 'muted'} size={18} />
         </RoundButton>
         <RoundButton label="Settings" onClick={onSettings}>
           <Icon name="sliders" size={18} />

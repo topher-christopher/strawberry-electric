@@ -2,6 +2,8 @@
  * Pocket Sudoku — one engine for Chill 6×6 (2×3 boxes) and Classic 9×9.
  * Puzzles are generated from a seeded full solution, then cells are removed
  * (symmetrically on 9×9) only while the puzzle keeps exactly one solution.
+ * Since v1.10 both sizes play the same way: pick a square, then a number
+ * (the 6×6 tap-to-cycle and its Assist are gone).
  */
 import type { GameEngine } from '@/games/types';
 import { timeBonus } from '@/games/types';
@@ -144,7 +146,7 @@ function fillSolution(rng: Rng, geo: Geo): number[] {
   return v;
 }
 
-// v1.7: Chill 6×6 gives fewer clues (was 20 / 16 / 13) now that taps no longer suggest answers.
+// v1.7: Chill 6×6 gives fewer clues (was 20 / 16 / 13); it plays like 9×9 since v1.10.
 const CLUES: Record<SudokuMode, Record<SudokuDifficulty, number>> = {
   '6x6': { easy: 17, medium: 14, hard: 11 },
   '9x9': { easy: 40, medium: 32, hard: 26 },
@@ -210,38 +212,11 @@ export function eraseCell(state: SudokuState, i: number): SudokuState | null {
 }
 
 /**
- * Chill-mode tap order for a cell. Plain (the default since v1.7): 1 → n, so
- * the player does the thinking. With Assist on: digits that currently fit
- * first, then every remaining digit (v1.0–1.6 always did this, which made the
- * first tap the answer far too often). Peers only — the cell's own value never
- * changes the order, so repeated taps walk one stable cycle.
+ * Fill one cell with its solution: the selected cell if wrong/empty, else a
+ * wrong entry, else the easiest open cell. `from` is what the cell held (0 =
+ * empty) so the view can say exactly what changed.
  */
-export function cycleOrder(state: SudokuState, i: number, assist = false): number[] {
-  const all = Array.from({ length: state.n }, (_, k) => k + 1);
-  if (!assist) return all;
-  const fits = maskDigits(candidateMask(state.values, geometry(state.n), i), state.n);
-  return [...fits, ...all.filter((d) => !fits.includes(d))];
-}
-
-/**
- * Chill-mode one-tap: blank → 1 → 2 → … → n → blank (Assist: best fits first).
- * (v1.0 only cycled digits that fit, so a cell with a single fit flipped
- * between that digit and blank — it looked like it flashed and vanished.)
- */
-export function cycleCell(state: SudokuState, i: number, assist = false): SudokuState | null {
-  if (state.givens[i]) return null;
-  const order = cycleOrder(state, i, assist);
-  const pos = order.indexOf(state.values[i]);
-  const next = pos === -1 ? order[0] : pos + 1 < order.length ? order[pos + 1] : 0;
-  return setValue(state, i, next);
-}
-
-export function cellOptions(state: SudokuState, i: number): number[] {
-  return maskDigits(candidateMask(state.values, geometry(state.n), i), state.n);
-}
-
-/** Fill one cell with its solution: the selected cell if wrong/empty, else the easiest open cell. */
-export function hintCell(state: SudokuState, selected: number | null): { next: SudokuState; index: number } | null {
+export function hintCell(state: SudokuState, selected: number | null): { next: SudokuState; index: number; from: number; to: number } | null {
   const geo = geometry(state.n);
   let index = -1;
   if (selected !== null && !state.givens[selected] && state.values[selected] !== state.solution[selected]) index = selected;
@@ -263,7 +238,7 @@ export function hintCell(state: SudokuState, selected: number | null): { next: S
   if (index === -1) return null;
   const placed = setValue({ ...state, values: state.values.map((v, i) => (i === index ? 0 : v)) }, index, state.solution[index]);
   if (!placed) return null;
-  return { next: { ...placed, mistakes: state.mistakes, hintsUsed: state.hintsUsed + 1 }, index };
+  return { next: { ...placed, mistakes: state.mistakes, hintsUsed: state.hintsUsed + 1 }, index, from: state.values[index], to: state.solution[index] };
 }
 
 export function isSolved(state: SudokuState): boolean {
@@ -337,6 +312,7 @@ export const sudokuEngine: GameEngine<SudokuState, SudokuOptions> = {
       metrics: cleared
         ? [{ key: `best-time-${s.mode}-${s.difficulty}`, label: `Best ${s.mode === '9x9' ? '9×9' : '6×6'} ${LABEL[s.difficulty]}`, value: seconds, better: 'lower', format: 'time' }]
         : [],
+      headline: { label: 'Time', value: seconds, format: 'time', hintCheck: true },
     };
   },
 };

@@ -386,7 +386,7 @@ export const tapeJamEngine: GameEngine<TapeJamState, TapeJamOptions> = {
   status: (s) => (s.pieces.length === 0 ? 'won' : 'playing'),
   score: (s) => s.returned * 25,
   finalize(s, { seconds, moves, cleared }) {
-    if (!cleared) return { score: s.returned * 25, metrics: [] };
+    if (!cleared) return { score: s.returned * 25, metrics: [], headline: { label: 'Moves', value: moves, format: 'int' } };
     const over = Math.max(0, moves - s.par);
     const efficiency = over === 0 ? PERFECT : Math.max(0, PERFECT - 100 - over * OVER_PAR);
     const score = BASE[s.difficulty] + s.par * PAR_POINTS + efficiency + timeBonus(seconds, 30 + s.par * 8, 300);
@@ -394,6 +394,7 @@ export const tapeJamEngine: GameEngine<TapeJamState, TapeJamOptions> = {
       score,
       metrics: [{ key: `fewest-moves-${s.difficulty}`, label: `Fewest Moves (${LABEL[s.difficulty]})`, value: moves, better: 'lower', format: 'int' }],
       flags: over === 0 ? ['par'] : [],
+      headline: { label: 'Moves', value: moves, format: 'int', detail: over === 0 ? 'par ✓' : `par ${s.par}` },
     };
   },
 };

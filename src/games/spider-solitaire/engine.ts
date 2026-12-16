@@ -247,6 +247,7 @@ export const spiderEngine: GameEngine<SpiderState, SpiderOptions> = {
             { key: `best-time${suffix}`, label: `Fastest Win${label}`, value: seconds, better: 'lower', format: 'time' },
           ]
         : [],
+      headline: { label: 'Time', value: seconds, format: 'time', hintCheck: true },
     };
   },
 };

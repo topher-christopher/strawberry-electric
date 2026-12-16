@@ -1,5 +1,5 @@
 import type { GameId } from '@/config/gameIds';
-import type { MetricReport } from '@/store/useArcadeStore';
+import type { MetricReport, RunHeadline } from '@/store/useArcadeStore';
 import type { Rng } from '@/utils/seededRandom';
 
 export type GameStatus = 'playing' | 'won' | 'lost';
@@ -26,6 +26,11 @@ export interface FinalResult {
   metrics: MetricReport[];
   /** Facts about this run that feats look for (see `config/feats.ts`). */
   flags?: string[];
+  /**
+   * The one number the Daily hub and receipt show for this tape (time, longest
+   * streak, biggest pop…). Tapes without one show their hint count instead.
+   */
+  headline?: RunHeadline;
 }
 
 /**

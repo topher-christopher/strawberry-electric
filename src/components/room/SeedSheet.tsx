@@ -6,7 +6,7 @@
  * tape's own shareable code with one-tap copy.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { GAMES, gameForChannel, getGame, channelLabel, channelRange } from '@/config/gamesRegistry';
+import { PLAYABLE_GAMES as GAMES, gameForChannel, getGame, channelLabel, channelRange } from '@/config/gamesRegistry';
 import { CIRCUIT_NAME, CIRCUIT_TAPES, parseCircuitCode } from '@/config/circuits';
 import type { GameId } from '@/config/gameIds';
 import { Sheet } from '@/components/ui/Sheet';

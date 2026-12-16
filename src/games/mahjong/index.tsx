@@ -28,7 +28,7 @@ import {
 } from './engine';
 import { countsOf, isComplete, kindName, kindOf, multiplierOf, sortTiles } from './tiles';
 import { MahjongTile } from './TileFace';
-import { advise, bonusGoals, discardRole, recap, tableReport } from './coach';
+import { advise, bonusGoals, discardRole, followsCoach, recap, tableReport, type Move } from './coach';
 import { CoachCard, LearnSheet, type LearnTab } from './CoachPanel';
 
 const WINDS = ['South', 'West', 'North', 'East'];
@@ -153,12 +153,17 @@ export default function PocketMahjong() {
   const canSelfDraw = myTurn && isComplete(countsOf(me.hand), me.melds.length);
   const kongs = myTurn ? concealedKongs(state) : [];
 
-  const act = (next: MahjongState | null, cue: Parameters<typeof feedback>[0] = 'move') => {
+  /** Commit a move. On the Guided Table, `move` is tallied against the coach's advice (Coach match). */
+  const act = (next: MahjongState | null, cue: Parameters<typeof feedback>[0] = 'move', move?: Move) => {
     if (!next) {
       feedback('invalid');
       return;
     }
     feedback(cue);
+    if (move && advice) {
+      const prev = state.coach ?? { asked: 0, matched: 0 };
+      next = { ...next, coach: { asked: prev.asked + 1, matched: prev.matched + (followsCoach(advice, move) ? 1 : 0) } };
+    }
     session.apply(next);
   };
 
@@ -169,7 +174,7 @@ export default function PocketMahjong() {
       return;
     }
     if (!myTurn) return;
-    act(discard(state, id), 'tap');
+    act(discard(state, id), 'tap', { type: 'discard', kind: kindOf(id) });
   };
 
   const onHint = () => {
@@ -367,7 +372,7 @@ export default function PocketMahjong() {
                   <button
                     key={i}
                     type="button"
-                    onClick={() => act(claim(state, c), c.kind === 'mahjong' ? 'win' : 'select')}
+                    onClick={() => act(claim(state, c), c.kind === 'mahjong' ? 'win' : 'select', { type: 'claim', claim: c })}
                     className={cx('flex h-11 items-center gap-1 rounded-full px-4 font-display text-sm shadow-key animate-pop-in active:translate-y-px', c.kind === 'mahjong' ? 'bg-game-accent2 text-white' : 'bg-game-accent text-game-onAccent')}
                     style={{ animationDelay: `${settleMs}ms` }}
                   >
@@ -385,17 +390,17 @@ export default function PocketMahjong() {
                   </button>
                 ))}
               {state.phase === 'claim' && (
-                <button type="button" onClick={() => act(pass(state), 'tap')} className="h-11 rounded-full bg-game-surface px-4 font-display text-sm ring-1 ring-game-line animate-pop-in active:translate-y-px" style={{ animationDelay: `${settleMs}ms` }}>
+                <button type="button" onClick={() => act(pass(state), 'tap', { type: 'pass' })} className="h-11 rounded-full bg-game-surface px-4 font-display text-sm ring-1 ring-game-line animate-pop-in active:translate-y-px" style={{ animationDelay: `${settleMs}ms` }}>
                   {advice?.move.type === 'pass' ? '★ PASS' : 'PASS'}
                 </button>
               )}
               {canSelfDraw && (
-                <button type="button" onClick={() => act(declareSelfDrawn(state), 'win')} className="h-11 rounded-full bg-game-accent2 px-5 font-display text-sm text-white shadow-key animate-pop-in active:translate-y-px">
+                <button type="button" onClick={() => act(declareSelfDrawn(state), 'win', { type: 'mahjong' })} className="h-11 rounded-full bg-game-accent2 px-5 font-display text-sm text-white shadow-key animate-pop-in active:translate-y-px">
                   MAHJONG!
                 </button>
               )}
               {kongs.map((k) => (
-                <button key={k} type="button" onClick={() => act(declareKong(state, k), 'select')} className="flex h-11 items-center gap-1 rounded-full bg-game-accent px-4 font-display text-sm text-game-onAccent shadow-key active:translate-y-px">
+                <button key={k} type="button" onClick={() => act(declareKong(state, k), 'select', { type: 'kong', kind: k })} className="flex h-11 items-center gap-1 rounded-full bg-game-accent px-4 font-display text-sm text-game-onAccent shadow-key active:translate-y-px">
                   KONG <MahjongTile id={k * 4} w={14} />
                 </button>
               ))}

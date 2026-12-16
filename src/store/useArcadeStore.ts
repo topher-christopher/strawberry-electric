@@ -7,7 +7,7 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { GAME_IDS, isGameId, type GameId } from '@/config/gameIds';
+import { GAME_IDS, PLAYABLE_IDS, isGameId, type GameId } from '@/config/gameIds';
 import { ALANI_IDS, HANGER_IDS, LAVA_IDS, POSTER_IDS, TOPPER_IDS, WALLPAPER_IDS } from '@/config/artManifest';
 import { WALL_STRING_IDS, defaultDecor, type DecorState } from '@/config/decorCatalog';
 import { featsFor, type FeatId } from '@/config/feats';
@@ -15,8 +15,10 @@ import { SEASONS, SEASON_IDS, type SeasonId } from '@/config/seasons';
 import { GAME_MODES, WARMUP_RUNS } from '@/config/gameModes';
 import { BINGE_GAMES, LATE_NIGHT_ENDS, REGULAR_PLAYS, type GameProgress, type ProgressSummary, type SeasonProgress } from '@/config/progress';
 import { dayKey } from '@/utils/seededRandom';
+import { formatNumber, formatTime } from '@/utils/format';
 import { DAILY_TAPES } from '@/utils/daily';
 import { cleanGarden, emptyGarden, tendGarden as tend, waterOrchid as water, type GardenEvent, type GardenState, type TendInput } from '@/config/garden';
+import { allowShrink, blockWrites, bootRaw, guardedLocalStorage, stashRescue, unblockWrites } from './saveGuard';
 
 export type { DecorState } from '@/config/decorCatalog';
 export { defaultDecor } from '@/config/decorCatalog';
@@ -35,6 +37,29 @@ export interface MetricReport {
   value: number;
   better: MetricDirection;
   format: MetricFormat;
+}
+
+/**
+ * The number a tape puts on the Daily hub and receipt (v1.10): time for the
+ * quick puzzles, longest streak, biggest pop, right-platform %, moves, coach
+ * match… Tapes that don't report one show their hint count.
+ */
+export interface RunHeadline {
+  label: string;
+  value: number;
+  format: 'int' | 'time' | 'pct';
+  /** Shown as `value/of`, e.g. drills right 6/8. */
+  of?: number;
+  /** A little context, e.g. `par 12`, `won in 14 turns`. */
+  detail?: string;
+  /** Add a `no hints ✓` when the run used none (Spider, Sudoku, Bento, Butter Melt; a hint count is never shown). */
+  hintCheck?: boolean;
+}
+
+/** `4:12` · `23` · `93%` · `6/8` */
+export function headlineValue(h: RunHeadline): string {
+  const v = h.format === 'time' ? formatTime(h.value) : h.format === 'pct' ? `${Math.round(h.value)}%` : formatNumber(h.value);
+  return h.of !== undefined ? `${v}/${h.of}` : v;
 }
 
 export interface BestMetric extends Omit<MetricReport, 'key'> {
@@ -69,6 +94,10 @@ export interface DailyEntry {
   hints?: number;
   /** A daily run that day was cleared without any hints. */
   hintFree?: boolean;
+  /** The tape's headline number on the run behind `score` (v1.10+). */
+  stat?: RunHeadline;
+  /** Play time of the run behind `score` (v1.10+). */
+  seconds?: number;
 }
 
 /** Lifetime numbers for one mode of one game (v1.3+). */
@@ -168,9 +197,10 @@ export interface CircuitRecord {
 export type LightingMode = 'late-night' | 'afternoon';
 
 export interface Settings {
+  /** Locked to Late-Night since v1.10 (see `LIGHTING_LOCK`); the Afternoon room still exists. */
   lighting: LightingMode;
-  /** TV Mode — all SFX muted (default on). */
-  muted: boolean;
+  /** Background music (v1.10; replaces the old SFX mute). Off by default so nothing talks over a show or audiobook. */
+  music: boolean;
   haptics: boolean;
   showArtFilenames: boolean;
   reduceMotion: boolean;
@@ -197,6 +227,8 @@ export interface RunReport {
   undos?: number;
   /** The engine's feat flags. */
   flags?: string[];
+  /** The Daily hub / receipt number for this run (see `RunHeadline`). */
+  headline?: RunHeadline;
 }
 
 export interface RunOutcome {
@@ -289,8 +321,12 @@ const CIRCUIT_LEGS = 3;
  * v7 (v1.8): the v1.6 "Tape Jam" is now Tape Return (`tape-return`) and the v1.7 "Night Drop" took the
  *            Tape Jam name and id (`tape-jam`); everything keyed by game id is renamed (see `toV7`).
  *            Garden (vase flowers, orchid) state added.
+ * v8 (v1.10): settings.muted (sound effects, now gone) → settings.music (background music, off);
+ *            room lighting locked to Late-Night. Nothing to move: `cleanSettings` handles both.
  */
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
+/** The room is Late-Night only for now; set to null to bring back the Afternoon lighting choice. */
+export const LIGHTING_LOCK: LightingMode | null = 'late-night';
 const DAYS_KEPT = 14;
 export const ARCADE_STORAGE_KEY = 'strawberry-electric:arcade';
 
@@ -352,7 +388,7 @@ function defaultData(): ArcadeData {
     stats: Object.fromEntries(GAME_IDS.map((id) => [id, emptyStats()])) as Record<GameId, GameStats>,
     settings: {
       lighting: 'late-night',
-      muted: true,
+      music: false,
       haptics: true,
       showArtFilenames: false,
       reduceMotion: false,
@@ -398,10 +434,10 @@ export function circuitTotal(c: ActiveCircuit): number {
   return c.results.reduce((sum, r) => sum + (r?.score ?? 0), 0);
 }
 
-/** Drops settings that no longer exist (e.g. the old testing-only "Unlock all decor"). */
+/** Drops settings that no longer exist (the testing-only "Unlock all decor", v1.10's SFX mute) and applies the lighting lock. */
 function cleanSettings(s: Settings): Settings {
-  const { unlockAllDecor: _gone, ...rest } = s as Settings & { unlockAllDecor?: boolean };
-  return rest;
+  const { unlockAllDecor: _gone, muted: _sfx, ...rest } = s as Settings & { unlockAllDecor?: boolean; muted?: boolean };
+  return { ...rest, music: Boolean(rest.music), lighting: LIGHTING_LOCK ?? rest.lighting };
 }
 
 /** Deep-ish merge so stats for newly added games/settings always get defaults. */
@@ -790,6 +826,8 @@ export const useArcadeStore = create<ArcadeState>()(
             at: Date.now(),
             hints: beatsPrev ? report.hints : prevEntry?.hints,
             hintFree: Boolean(prevEntry?.hintFree) || hintFree,
+            stat: beatsPrev ? report.headline : prevEntry?.stat,
+            seconds: beatsPrev ? Math.round(report.seconds) : prevEntry?.seconds,
           };
           dailyScores[today] = { ...(dailyScores[today] ?? {}), [id]: entry };
           if (!prevEntry) {
@@ -888,6 +926,7 @@ export const useArcadeStore = create<ArcadeState>()(
 
       resetAllStats: () =>
         set((s) => {
+          allowShrink();
           const fresh = defaultData();
           // A clean slate: preferences stay.
           return { ...fresh, settings: s.settings, decor: fresh.decor };
@@ -898,7 +937,11 @@ export const useArcadeStore = create<ArcadeState>()(
           const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
           const data = (parsed && typeof parsed === 'object' && 'state' in parsed ? (parsed as { state: unknown }).state : parsed) as Partial<ArcadeData>;
           if (!data || typeof data !== 'object' || !data.stats) return false;
-          set(hydrate(migrate(data, data.schemaVersion ?? 1)));
+          const next = hydrate(migrate(data, data.schemaVersion ?? 1));
+          // A deliberate import replaces whatever is here (and lets saving resume after a failed load).
+          allowShrink();
+          unblockWrites();
+          set(next);
           return true;
         } catch {
           return false;
@@ -908,7 +951,15 @@ export const useArcadeStore = create<ArcadeState>()(
     {
       name: ARCADE_STORAGE_KEY,
       version: SCHEMA_VERSION,
-      storage: createJSONStorage(() => localStorage),
+      // Guarded: a save that fails to load is never overwritten (see `saveGuard.ts`).
+      storage: createJSONStorage(() => guardedLocalStorage),
+      onRehydrateStorage: () => (_state, error) => {
+        if (!error) return;
+        console.error('[Strawberry Electric] could not load the saved arcade; saving is paused so it stays intact', error);
+        const raw = bootRaw();
+        if (raw) stashRescue(raw);
+        blockWrites(error);
+      },
       partialize: (s): ArcadeData => ({
         schemaVersion: s.schemaVersion,
         stats: s.stats,
@@ -1058,7 +1109,8 @@ export function useProgress(): ProgressSummary {
 
 /** Games ranked Most → Least played (ties broken by time played, then recency). */
 export function rankGames(stats: Record<GameId, GameStats>): GameId[] {
-  return [...GAME_IDS].sort((a, b) => {
+  // Shelved tapes keep their stats but sit out the rankings.
+  return [...PLAYABLE_IDS].sort((a, b) => {
     const A = stats[a];
     const B = stats[b];
     return (

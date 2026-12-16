@@ -427,6 +427,22 @@ export default function TrackOperator() {
     feedback('chime');
   };
 
+  // The shell's Pause screen stops the shift too, and picks it back up on Resume.
+  const resumeAfterPause = useRef(false);
+  useEffect(() => {
+    if (session.paused) {
+      if (!running) return;
+      resumeAfterPause.current = true;
+      setRunning(false);
+      if (!sim.current.over && !live.current.result) commit();
+    } else if (resumeAfterPause.current) {
+      resumeAfterPause.current = false;
+      start();
+    }
+    // Only the pause flag drives this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.paused]);
+
   const onSwitch = useCallback(
     (id: string) => {
       if (sim.current.over || live.current.result) return;
@@ -477,6 +493,7 @@ export default function TrackOperator() {
       onHint={onHint}
       actions={actions}
       hudChip={{ label: 'Trains', value: endless ? shown.delivered : `${shown.delivered}/${goal}`, highlight: shown.delivered >= goal }}
+      movesChip={{ label: 'Streak', value: shown.streak, highlight: shown.streak >= 10 }}
       suppressStuck
     >
       <div className="flex h-full flex-col gap-1.5 px-2 pb-2 pt-1">

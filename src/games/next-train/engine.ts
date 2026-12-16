@@ -39,10 +39,11 @@ export const nextTrainEngine: GameEngine<NextTrainState, NextTrainOptions> = {
   score: (s) => s.departed * 40,
   isStuck: (s) => rushStuck(s),
   finalize(s, { seconds, cleared }) {
-    if (!cleared) return { score: s.departed * 40, metrics: [] };
+    if (!cleared) return { score: s.departed * 40, metrics: [], headline: { label: 'Time', value: seconds, format: 'time' }, };
     return {
       score: RUSH_BASE[s.difficulty] + s.totalTrains * 30 + timeBonus(seconds, RUSH_PAR[s.difficulty], 450),
       metrics: [{ key: `best-time-rush-${s.difficulty}`, label: `Fastest Rush Hour (${LABEL[s.difficulty]})`, value: seconds, better: 'lower', format: 'time' }],
+      headline: { label: 'Time', value: seconds, format: 'time' },
     };
   },
 };

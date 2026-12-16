@@ -167,6 +167,7 @@ export const tripeaksEngine: GameEngine<TriPeaksState, Record<string, never>> = 
     return {
       score: s.score + stockBonus,
       metrics: [{ key: 'best-streak', label: 'Best Streak', value: s.bestStreak, better: 'higher', format: 'int' }],
+      headline: { label: 'Longest streak', value: s.bestStreak, format: 'int' },
     };
   },
 };

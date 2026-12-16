@@ -223,6 +223,7 @@ export const popEngine: GameEngine<PopState, PopOptions> = {
         { key: 'biggest-pop', label: 'Biggest Pop', value: s.biggest, better: 'higher', format: 'int' },
         { key: 'fewest-left', label: 'Fewest Left', value: left, better: 'lower', format: 'int' },
       ],
+      headline: { label: 'Biggest pop', value: s.biggest, format: 'int' },
     };
   },
 };

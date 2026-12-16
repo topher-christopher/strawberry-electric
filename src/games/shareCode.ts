@@ -22,13 +22,17 @@ export function encodeOptions<S, O extends GameOptions>(engine: GameEngine<S, O>
     .join('');
 }
 
-/** `{}` for an empty suffix (defaults), `null` when the suffix doesn't fit this game. */
+/**
+ * `{}` for an empty suffix (defaults), `null` when the suffix doesn't fit this game.
+ * A shorter suffix is a code from before an option was added (v1.10 Cafe Fizz
+ * mode): the newer options take their defaults.
+ */
 export function decodeOptions<S, O extends GameOptions>(engine: GameEngine<S, O>, code: string): Partial<O> | null {
   const defs = engine.optionDefs ?? [];
   if (!code) return {};
-  if (code.length !== defs.length) return null;
+  if (code.length > defs.length) return null;
   const out: GameOptions = {};
-  for (let i = 0; i < defs.length; i++) {
+  for (let i = 0; i < code.length; i++) {
     const idx = codesFor(defs[i]).indexOf(code.charAt(i).toUpperCase());
     if (idx < 0) return null;
     out[defs[i].key] = defs[i].choices[idx].value;

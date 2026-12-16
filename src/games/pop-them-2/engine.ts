@@ -519,6 +519,7 @@ export const popThem2Engine: GameEngine<P2State, P2Options> = {
         { key: `fewest-left-${s.mode}`, label: `Fewest Left (${s.mode === 'waves' ? 'Waves' : 'Classic'})`, value: left, better: 'lower', format: 'int' },
       ],
       flags: left === 0 ? ['perfect-clear'] : [],
+      headline: { label: 'Biggest pop', value: s.biggest, format: 'int' },
     };
   },
 };

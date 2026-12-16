@@ -8,7 +8,7 @@
  */
 import { FlowerShopCard } from './GardenCard';
 import { useEffect, useState, type ReactNode } from 'react';
-import { GAMES } from '@/config/gamesRegistry';
+import { PLAYABLE_GAMES as GAMES } from '@/config/gamesRegistry';
 import { allCollectibles, isOwned, isSlotOpen, type DecorKind, type ProgressSummary } from '@/config/decorCatalog';
 import { GROUP_TITLES, SPOT_UPGRADES, TROPHIES, milestoneDone, progressText, seasonMissed, seasonOpens, tallyText, timesEarned, type Milestone, type MilestoneGroup } from '@/config/milestones';
 import { SEASONS, SEASON_IDS, seasonDay, seasonDaysLeft, seasonDaysUntil, seasonState } from '@/config/seasons';

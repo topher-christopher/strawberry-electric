@@ -6,7 +6,7 @@
  * end-of-run scoring. Game components stay focused on rules and rendering:
  * they call `session.apply(nextState)` for every move.
  */
-import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { getGame } from '@/config/gamesRegistry';
 import { modeKeyFor } from '@/config/gameModes';
 import { arcade, type MetricReport, type RunOutcome } from '@/store/useArcadeStore';
@@ -117,6 +117,9 @@ export interface GameSession<S, O extends GameOptions> {
   newGame: (params?: NewGameParams<O>) => void;
   timer: RunTimerHandle;
   markActive: () => void;
+  /** The Pause screen is up: the clock is stopped (real-time games stop their sim too). */
+  paused: boolean;
+  setPaused: (paused: boolean) => void;
 }
 
 const HISTORY_CAP = 300;
@@ -127,6 +130,8 @@ const IDLE_MS = 90_000;
 class RunTimer implements RunTimerHandle {
   seconds = 0;
   running = false;
+  /** Pause screen up: no ticking, whatever the run state. */
+  paused = false;
   pending = 0;
   lastInput = Date.now();
   private listeners = new Set<() => void>();
@@ -147,7 +152,7 @@ class RunTimer implements RunTimerHandle {
   }
 
   tick() {
-    if (!this.running) return;
+    if (!this.running || this.paused) return;
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
     if (Date.now() - this.lastInput > IDLE_MS) return;
     this.seconds += 1;
@@ -295,6 +300,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
   const timer = timerRef.current;
   const pendingMoves = useRef(0);
   const saveTimer = useRef<number | undefined>(undefined);
+  const [paused, setPausedState] = useState(false);
 
   const persistNow = useCallback(() => {
     window.clearTimeout(saveTimer.current);
@@ -369,6 +375,8 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
   const endRun = useCallback(
     (d: SessionData<S, O>, cleared: boolean): SessionData<S, O> => {
       timer.running = false;
+      timer.paused = false;
+      setPausedState(false);
       const seconds = timer.get();
       const final = engine.finalize(d.state, { seconds, moves: d.moves, options: d.options, cleared });
       const baseScore = Math.max(0, Math.round(final.score));
@@ -390,6 +398,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
         mode: modeKeyFor(engine.id, d.options),
         undos: d.undos,
         flags: final.flags,
+        headline: final.headline,
       });
       const circuitScore = d.circuit ? arcade().recordCircuitLeg(d.circuit.seed, d.circuit.leg, { score, cleared, hints: d.hints, undos: d.undos, seconds }) : null;
       clearSave(d.slot);
@@ -477,6 +486,8 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
       const d = dataRef.current;
       if (!d) return;
       flushActivity();
+      timer.paused = false;
+      setPausedState(false);
       const isDaily = !params.restart && Boolean(params.daily) && isDailyTape(engine.id);
       const options = isDaily
         ? dailyOptions(engine)
@@ -514,6 +525,21 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
     timer.lastInput = Date.now();
   }, [timer]);
 
+  const setPaused = useCallback(
+    (p: boolean) => {
+      const d = dataRef.current;
+      if (p && (!d || d.result)) return;
+      timer.paused = p;
+      if (p) {
+        // A natural save point: the board and the time so far.
+        persistNow();
+        flushActivity();
+      } else timer.lastInput = Date.now();
+      setPausedState(p);
+    },
+    [timer, persistNow, flushActivity],
+  );
+
   const d = dataRef.current;
   return {
     engine,
@@ -537,5 +563,7 @@ export function useGameSession<S, O extends GameOptions>(engine: GameEngine<S, O
     newGame,
     timer,
     markActive,
+    paused,
+    setPaused,
   };
 }

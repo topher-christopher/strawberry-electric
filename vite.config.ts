@@ -9,20 +9,27 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 const PUBLIC_DIR = fileURLToPath(new URL('./public', import.meta.url));
 const ART_DIR = join(PUBLIC_DIR, 'assets');
 const ART_EXTENSIONS = ['.png', '.webp', '.jpg', '.jpeg', '.gif', '.svg'];
+/** Drop-in audio (v1.10 background music). Listed for the app, but not precached: it's cached the first time it plays. */
+const AUDIO_EXTENSIONS = ['.m4a', '.mp3', '.aac'];
 
-/** Every custom art file currently in public/assets, as public-relative paths. */
-function listArtFiles(): string[] {
+/** Every file in public/assets with one of these extensions, as public-relative paths. */
+function listAssets(extensions: string[]): string[] {
   if (!existsSync(ART_DIR)) return [];
   const out: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
       const full = join(dir, name);
       if (statSync(full).isDirectory()) walk(full);
-      else if (ART_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext))) out.push(relative(PUBLIC_DIR, full).split(sep).join('/'));
+      else if (extensions.some((ext) => name.toLowerCase().endsWith(ext))) out.push(relative(PUBLIC_DIR, full).split(sep).join('/'));
     }
   };
   walk(ART_DIR);
   return out.sort();
+}
+
+/** Every custom art file currently in public/assets, as public-relative paths. */
+function listArtFiles(): string[] {
+  return listAssets(ART_EXTENSIONS);
 }
 
 /**
@@ -43,6 +50,11 @@ function artIndex(): Plugin {
         const key = file.replace(/\.[^./]+$/, '');
         // Prefer .png when several formats share a name.
         if (!map[key] || file.endsWith('.png')) map[key] = file;
+      }
+      for (const file of listAssets(AUDIO_EXTENSIONS)) {
+        const key = file.replace(/\.[^./]+$/, '');
+        // Prefer the compact .m4a (scripts/prep-music.sh) over an original .mp3.
+        if (!map[key] || file.endsWith('.m4a')) map[key] = file;
       }
       return `export default ${JSON.stringify(map)};`;
     },
@@ -113,6 +125,10 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+
+  // Music: the app fetches the whole file once (cached below like any asset) and plays it
+  // from memory; a media element's own range requests go straight to the network.
+  if (url.pathname.includes('/assets/audio/') && req.headers.has('range')) return;
 
   const isCustomArt = url.pathname.includes('/assets/room/') || url.pathname.includes('/assets/games/');
   if (isCustomArt) {

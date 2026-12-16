@@ -430,7 +430,7 @@ export const butterEngine: GameEngine<ButterState, ButterOptions> = {
   status: (s) => (s.won ? 'won' : 'playing'),
   score: (s) => (s.won ? Math.max(0, BASE[s.difficulty] + s.par * PAR_POINTS - (s.falls ?? 0) * FALL_COST) : 0),
   finalize(s, { seconds, moves, cleared }) {
-    if (!cleared) return { score: 0, metrics: [] };
+    if (!cleared) return { score: 0, metrics: [], headline: { label: 'Time', value: seconds, format: 'time', hintCheck: true }, };
     const over = Math.max(0, moves - s.par);
     const efficiency = over === 0 ? PERFECT : Math.max(0, PERFECT - 100 - over * OVER_PAR);
     const falls = s.falls ?? 0;
@@ -439,6 +439,7 @@ export const butterEngine: GameEngine<ButterState, ButterOptions> = {
       score,
       metrics: [{ key: `fewest-moves-${s.difficulty}`, label: `Fewest Moves (${LABEL[s.difficulty]})`, value: moves, better: 'lower', format: 'int' }],
       flags: [...(over === 0 ? ['par'] : []), ...(falls === 0 ? ['no-fall'] : [])],
+      headline: { label: 'Time', value: seconds, format: 'time', hintCheck: true },
     };
   },
 };

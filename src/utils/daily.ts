@@ -4,7 +4,7 @@
  * the registry, purely from the date — so every device deals the same Daily
  * Tape, lineup and modes included. Daily modes never include an endless mode.
  */
-import { GAME_IDS, type GameId } from '@/config/gameIds';
+import { PLAYABLE_IDS as GAME_IDS, type GameId } from '@/config/gameIds';
 import { getGame, type DailyMode } from '@/config/gamesRegistry';
 import { dayKey, hashString } from './seededRandom';
 

@@ -1,14 +1,16 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { MiniGameShell } from '@/components/MiniGameShell';
 import { ArtSlot } from '@/components/ArtSlot';
+import { Segmented } from '@/components/ui/Controls';
 import { toast } from '@/components/ui/Toast';
 import { artManifest } from '@/config/artManifest';
-import { useGameSession } from '@/games/useGameSession';
+import { useGameSession, type GameSession } from '@/games/useGameSession';
 import { findHint, isComplete, smartPour, topRun } from '@/games/shared/sortCore';
 import { useElementSize } from '@/hooks/useElementSize';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
-import { drinkEngine, drinkFor, POUR_ALL, type DrinkDef } from './engine';
+import { drinkEngine, drinkFor, isTall, POUR_ALL, type DrinkDef, type DrinkMode, type DrinkOptions, type DrinkState } from './engine';
+import { nextKind, tallHint, tapCup, type TallMove } from './tall';
 
 const art = artManifest.games['drink-sort'];
 
@@ -58,8 +60,8 @@ function layerFx(d: DrinkDef): CSSProperties {
 
 const BUBBLE_COLOR: Record<DrinkDef['fx'], string | null> = { fizz: 'rgb(255 255 255 / 0.75)', cola: '#d5d9e1', spark: '#ffd166', shimmer: null };
 
-function Tumbler({ items, resolve, capacity, width, selected, hinted, onTap, shake, complete }: { items: number[]; resolve: (k: number) => DrinkDef; capacity: number; width: number; selected: boolean; hinted: boolean; onTap: () => void; shake: number; complete: boolean }) {
-  const height = width * 2.05;
+function Tumbler({ items, resolve, capacity, width, selected, hinted, onTap, shake, complete, ratio = 2.05 }: { items: number[]; resolve: (k: number) => DrinkDef; capacity: number; width: number; selected: boolean; hinted: boolean; onTap: () => void; shake: number; complete: boolean; ratio?: number }) {
+  const height = width * ratio;
   // Group contiguous layers so pours animate as one growing/shrinking block.
   const segments: { kind: number; count: number }[] = [];
   items.forEach((k) => {
@@ -173,10 +175,27 @@ export default function DrinkSort() {
   };
 
   const resolve = (k: number) => drinkFor(state, k);
+  const switchMode = (mode: DrinkMode) => {
+    if (mode === (state.mode ?? 'sort')) return;
+    session.newGame({ options: { mode }, resumeIfSaved: true });
+  };
+  const modeSwitch = (
+    <Segmented<DrinkMode>
+      size="sm"
+      value={state.mode ?? 'sort'}
+      onChange={switchMode}
+      className="bg-black/30"
+      options={[
+        { value: 'sort', label: 'Classic Sort' },
+        { value: 'tall', label: 'Tall Order' },
+      ]}
+    />
+  );
+  if (isTall(state)) return <TallOrder session={session} modeSwitch={modeSwitch} />;
   const rowsOfTubes = Array.from({ length: rows }, (_, r) => state.tubes.map((t, i) => ({ t, i })).slice(r * perRow, (r + 1) * perRow));
 
   return (
-    <MiniGameShell session={session} onHint={onHint}>
+    <MiniGameShell session={session} onHint={onHint} topSlot={modeSwitch}>
       <div className="flex h-full flex-col">
         {/* Menu board legend */}
         <div className="mx-3 mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1 rounded-xl bg-black/40 px-3 py-1.5 text-[10.5px] font-semibold text-game-ink shadow-lift ring-1 ring-white/10 backdrop-blur-sm">
@@ -222,4 +241,139 @@ export default function DrinkSort() {
 function topRunHint(tubes: number[][]): string {
   const done = tubes.filter((t) => t.length === 4 && topRun(t) === 4).length;
   return done ? ` · ${done} order${done > 1 ? 's' : ''} up!` : '.';
+}
+
+/* ------------------------------------------------------------------ */
+/* Tall Order (v1.10)                                                  */
+/* ------------------------------------------------------------------ */
+
+/** The tall bottle: the order ticket drawn as faint layers, filling in solid as it's poured. */
+function TallBottle({ recipe, filled, resolve, width, height, glow, onTap }: { recipe: number[]; filled: number; resolve: (k: number) => DrinkDef; width: number; height: number; glow: boolean; onTap: () => void }) {
+  const layers: { kind: number; from: number; count: number }[] = [];
+  recipe.forEach((k, i) => {
+    const last = layers[layers.length - 1];
+    if (last && last.kind === k) last.count++;
+    else layers.push({ kind: k, from: i, count: 1 });
+  });
+  const unit = 86 / recipe.length;
+  return (
+    <button type="button" onClick={onTap} className="relative flex flex-col items-center" style={{ width }} aria-label={`Tall bottle: ${filled} of ${recipe.length} sips poured`}>
+      {/* neck + cap */}
+      <span className="block rounded-t-md bg-white/25 ring-2 ring-white/70" style={{ width: width * 0.34, height: height * 0.07 }} />
+      <span className="-mt-px block bg-[#ff2a5f] shadow" style={{ width: width * 0.42, height: 6, borderRadius: 3 }} />
+      <span className={cx('relative mt-1 block overflow-hidden border-[3px] border-white/80 bg-white/15 shadow-[inset_0_0_14px_rgba(255,255,255,0.5),0_10px_18px_-8px_rgba(0,0,0,0.5)] transition-shadow', glow && 'animate-hint')} style={{ width, height: height * 0.88, borderRadius: `${width * 0.28}px ${width * 0.28}px ${width * 0.18}px ${width * 0.18}px` }}>
+        <span className="absolute inset-x-0 bottom-0 flex flex-col-reverse" style={{ height: '100%' }}>
+          {layers.map((l, i) => {
+            const d = resolve(l.kind);
+            const poured = Math.max(0, Math.min(l.count, filled - l.from));
+            const isNext = filled >= l.from && filled < l.from + l.count;
+            return (
+              <span key={i} className="relative block w-full" style={{ height: `${l.count * unit}%` }}>
+                {/* the ticket: what this layer will be */}
+                <span className={cx('absolute inset-[2px] rounded-sm border-2 border-dashed', isNext && 'animate-pulse-soft')} style={{ borderColor: d.color === '#111115' ? '#d5d9e1' : d.color, background: `${d.color}26` }} />
+                {/* what's been poured so far */}
+                <span className="absolute inset-x-0 bottom-0 transition-[height] duration-300 ease-out" style={{ height: `${(poured / l.count) * 100}%`, backgroundColor: d.color, ...layerFx(d) }} />
+              </span>
+            );
+          })}
+        </span>
+        <span className="absolute bottom-[6%] left-[10%] top-[6%] w-[9%] rounded-full bg-white/30" />
+      </span>
+    </button>
+  );
+}
+
+function TallOrder({ session, modeSwitch }: { session: GameSession<DrinkState, DrinkOptions>; modeSwitch: ReactNode }) {
+  const { state } = session;
+  const order = state.order!;
+  const [boardRef, board] = useElementSize<HTMLDivElement>();
+  const [shake, setShake] = useState<Record<number, number>>({});
+  const [lifted, setLifted] = useState<number | null>(null);
+  const [hint, setHint] = useState<TallMove | null>(null);
+  useEffect(() => setHint(null), [state]);
+
+  const resolve = (k: number) => drinkFor(state, k);
+  const cups = state.tubes.map((t, i) => ({ t, i }));
+  const leftN = Math.ceil(cups.length / 2);
+  const left = cups.slice(0, leftN);
+  const right = cups.slice(leftN);
+  const bottleW = Math.round(Math.max(84, Math.min(132, board.width * 0.3)));
+  const cupW = Math.floor(Math.max(36, Math.min(72, (board.width - bottleW - 48) / 2, (board.height - 24) / leftN / 2.1)));
+  const bottleH = Math.max(220, Math.min(board.height - 40, bottleW * 4.4));
+  const want = nextKind(state);
+  const wantDrink = want !== undefined ? resolve(want) : null;
+
+  const tap = (i: number) => {
+    if (session.result) return;
+    const res = tapCup(state, i);
+    if (!res) {
+      feedback('invalid');
+      setShake((s) => ({ ...s, [i]: (s[i] ?? 0) + 1 }));
+      return;
+    }
+    setLifted(i);
+    window.setTimeout(() => setLifted((l) => (l === i ? null : l)), 220);
+    feedback(res.move.kind === 'serve' ? 'clear' : 'move');
+    session.apply(res.next);
+  };
+
+  const onHint = () => {
+    const h = tallHint(state);
+    if (h) {
+      setHint(h);
+      session.noteHint();
+      feedback('tap');
+    } else toast('This order is stuck. Try Undo', { icon: 'bulb' });
+  };
+
+  const column = (list: { t: number[]; i: number }[]) => (
+    <div className="flex flex-col items-center justify-center gap-2">
+      {list.map(({ t, i }) => (
+        <Tumbler
+          key={i}
+          items={t}
+          resolve={resolve}
+          capacity={state.capacity}
+          width={cupW}
+          ratio={1.5}
+          selected={lifted === i}
+          hinted={hint !== null && (hint.from === i || (hint.kind === 'pour' && hint.to === i))}
+          shake={shake[i] ?? 0}
+          complete={false}
+          onTap={() => tap(i)}
+        />
+      ))}
+    </div>
+  );
+
+  return (
+    <MiniGameShell session={session} onHint={onHint} topSlot={modeSwitch}>
+      <div className="flex h-full flex-col">
+        <div className="mx-3 mt-2 flex items-center justify-center gap-2 rounded-xl bg-black/40 px-3 py-1.5 text-[12px] font-semibold text-game-ink shadow-lift ring-1 ring-white/10 backdrop-blur-sm">
+          {wantDrink ? (
+            <>
+              <span className="text-game-muted">Next for the bottle:</span>
+              <span className="h-3 w-3 rounded-full ring-1 ring-white/70" style={{ background: wantDrink.color, boxShadow: wantDrink.fx === 'cola' ? 'inset 0 1px 0 #d5d9e1' : undefined }} />
+              {wantDrink.name}
+            </>
+          ) : (
+            'Order up!'
+          )}
+          <span className="ml-auto tabular-nums text-game-muted">
+            {order.filled}/{order.recipe.length}
+          </span>
+        </div>
+        <div ref={boardRef} className="flex min-h-0 flex-1 items-center justify-center gap-4 px-3 pb-3 pt-2">
+          {board.width > 0 && (
+            <>
+              {column(left)}
+              <TallBottle recipe={order.recipe} filled={order.filled} resolve={resolve} width={bottleW} height={bottleH} glow={hint?.kind === 'serve'} onTap={() => wantDrink && toast(`Tap a cup with ${wantDrink.name} on top to pour it in`, { icon: 'info' })} />
+              {column(right)}
+            </>
+          )}
+        </div>
+        <p className="pb-2 text-center text-xs text-game-muted">Tap a cup: the bottle takes the next drink on the order, anything else pours cup to cup.</p>
+      </div>
+    </MiniGameShell>
+  );
 }

@@ -61,7 +61,9 @@ export const trackOperatorEngine: GameEngine<FlowState, TrackOperatorOptions> = 
     else if (cleared) metrics.unshift({ key: `fewest-wrong-${s.shift}`, label: `Fewest Wrong Platforms (${LABEL[s.shift]})`, value: s.wrong, better: 'lower', format: 'int' });
     const flags: string[] = [];
     if (cleared && s.wrong === 0) flags.push('perfect-shift');
-    return { score: s.score + (cleared ? FINISH_BONUS[s.shift] : 0), metrics, flags };
+    // Daily headline: the longest run of trains sent to the right platform in a row.
+    const headline = { label: 'Longest streak', value: s.bestStreak, format: 'int' as const };
+    return { score: s.score + (cleared ? FINISH_BONUS[s.shift] : 0), metrics, flags, headline };
   },
 };
 

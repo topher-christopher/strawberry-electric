@@ -9,7 +9,7 @@
  */
 import type { ComponentType } from 'react';
 import { gameArt, type ArtEntry } from './artManifest';
-import { GAME_IDS, type GameId } from './gameIds';
+import { GAME_IDS, isShelved, type GameId } from './gameIds';
 
 export type ThemeFont = 'display' | 'serif' | 'crt' | 'mono' | 'news' | 'sans';
 
@@ -127,7 +127,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
     title: 'Cafe Fizz',
     shortTitle: 'Cafe Fizz',
     spine: { label: '#efc9ab', ink: '#4a2a1c', tab: '#9a5f4c', tabInk: '#fbeade', stripe: '#7f9a6a' },
-    tagline: 'Pour every drink into its own tumbler.',
+    tagline: 'Sort the drinks, or build a Tall Order.',
     channel: 4,
     theme: {
       bg: '#19181e',
@@ -148,14 +148,15 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
       },
     },
     howTo: [
-      'Tap a tumbler — Smart Pour sends its top drink to the best match.',
+      'Classic Sort: tap a tumbler and Smart Pour sends its top drink to the best match. Fill every tumbler with a single drink.',
       'Drinks only pour onto the same drink or into an empty glass.',
-      'Fill every tumbler with a single drink to clear the order.',
+      'Tall Order: build the tall bottle in the middle from the little cups beside it, following the order ticket from the bottom up. Tap a cup and its top drink goes into the bottle if it is next on the ticket; otherwise it pours into another cup so you can dig the next drink out.',
     ],
-    metricOrder: ['fewest-moves-hard', 'fewest-moves-medium', 'fewest-moves-easy'],
+    metricOrder: ['fewest-moves-hard', 'fewest-moves-medium', 'fewest-moves-easy', 'fewest-moves-tall-hard', 'fewest-moves-tall-medium', 'fewest-moves-tall-easy'],
     dailyModes: [
       { label: '5-Drink Order', options: { difficulty: 'medium' } },
       { label: 'Full 6-Drink Menu', options: { difficulty: 'hard' } },
+      { label: 'Tall Order · 5 drinks', options: { mode: 'tall', difficulty: 'medium' } },
     ],
     load: () => import('@/games/drink-sort'),
   },
@@ -390,7 +391,7 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
     title: 'Pocket Sudoku',
     shortTitle: 'Sudoku',
     spine: { label: '#e5d194', ink: '#3a2c07', tab: '#4d5c82', tabInk: '#f4f0dc', stripe: '#c98466' },
-    tagline: 'Chill 6×6 tap mode or classic 9×9.',
+    tagline: 'Quick 6×6 or classic 9×9 sudoku.',
     channel: 11,
     theme: {
       bg: '#f6f2e8',
@@ -412,9 +413,10 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
       },
     },
     howTo: [
-      'Chill 6×6: tap a cell to step through 1 → 6, then blank. It stays put until you tap again. (Assist puts the numbers that fit first; it sits out Daily Tapes.)',
-      'Classic 9×9: pick a cell, then a number. Notes mode pencils in options.',
-      'Every row, column and box gets each number exactly once.',
+      'Pick a square, then a number from the pad. Tap the same number again to clear it.',
+      'Chill 6×6 uses 1–6 in boxes of 2×3; Classic 9×9 uses 1–9 in boxes of 3×3. Both play the same way.',
+      'Every row, column and box gets each number exactly once. Notes pencils in options; Check marks clashes.',
+      'Hint fills (or fixes) one square and rings it so you can see exactly what changed.',
     ],
     metricOrder: ['best-time-9x9-hard', 'best-time-9x9-medium', 'best-time-9x9-easy', 'best-time-6x6-hard', 'best-time-6x6-medium', 'best-time-6x6-easy'],
     dailyModes: [
@@ -669,9 +671,9 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
     ],
     metricOrder: ['best-hand', 'fewest-turns', 'best-drills'],
     dailyModes: [
+      // Still learning: Daily Tapes (and Triple Features) deal the Guided Table or the Drills, never the Open Table.
       { label: 'Guided Table', options: { mode: 'coach' }, weight: 2 },
       { label: 'Strategy Drills', options: { mode: 'drills' } },
-      { label: 'Open Table', options: { mode: 'free' } },
     ],
     load: () => import('@/games/mahjong'),
   },
@@ -730,9 +732,12 @@ export function getGame(id: GameId): GameMeta {
   return GAMES_BY_ID[id];
 }
 
-/** The game on a given VHS channel (03–18), if any. */
+/** The tapes you can play (shelved ones left out), in channel order. */
+export const PLAYABLE_GAMES: GameMeta[] = GAMES.filter((g) => !isShelved(g.id));
+
+/** The game on a given VHS channel (03–18), if any (a shelved tape's channel has none). */
 export function gameForChannel(channel: number): GameMeta | undefined {
-  return GAMES.find((g) => g.channel === channel);
+  return PLAYABLE_GAMES.find((g) => g.channel === channel);
 }
 
 /** Two-digit channel label, e.g. `03`. */

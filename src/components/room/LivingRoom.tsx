@@ -16,7 +16,7 @@
  * so it tumbles off the bottom of the screen (see TapeFlights).
  */
 import { useEffect, useRef, useState } from 'react';
-import { GAME_IDS, type GameId } from '@/config/gameIds';
+import { GAME_IDS, PLAYABLE_IDS, type GameId } from '@/config/gameIds';
 import { POSTER_SLOTS, SLOT_LABELS, allCollectibles, isOwned, isSlotOpen, isWideTopper, plantsShown, previewTopper, shelfPlantShown, visibleDecor, type DecorKind, type DecorSlot, type PosterSlot, type TopperSlot } from '@/config/decorCatalog';
 import { FLOWER_BY_ID, FLOWERS } from '@/config/garden';
 import { shelfPages } from '@/config/shelf';
@@ -30,6 +30,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { launchGame, takePendingRoomSheet } from '@/app/router';
 import { useArcadeStore, useProgress } from '@/store/useArcadeStore';
 import { listSaves } from '@/store/saves';
+import { maybeNudgeExport } from '@/store/backups';
 import { useElementSize } from '@/hooks/useElementSize';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { feedback } from '@/utils/feedback';
@@ -218,7 +219,7 @@ export function LivingRoom() {
 
   const surf = () => {
     const current = loadingRef.current ?? selectedId;
-    const pool = GAME_IDS.filter((g) => g !== current);
+    const pool = PLAYABLE_IDS.filter((g) => g !== current);
     loadTape(pool[Math.floor(Math.random() * pool.length)]);
   };
 
@@ -257,6 +258,12 @@ export function LivingRoom() {
     feedback('select');
     setDecorTab(slot);
   };
+
+  // About once a week: a tap-to-back-up banner (progress only lives on this device).
+  useEffect(() => {
+    const t = window.setTimeout(maybeNudgeExport, 2500);
+    return () => window.clearTimeout(t);
+  }, []);
 
   // ── The garden: flowers wilt and new stems arrive; the orchid grows while it's out ──
   const plantsOut = plantsShown(equipped, progress);

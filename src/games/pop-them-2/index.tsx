@@ -8,7 +8,7 @@ import { useElementSize } from '@/hooks/useElementSize';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { feedback } from '@/utils/feedback';
 import { cx, formatNumber } from '@/utils/format';
-import { bestTap, groupsOf, hoardMultiplier, popThem2Engine, tap, tilesToGo, WAVES, type Booster, type P2Tile, type TapResult } from './engine';
+import { bestTap, groupAt, groupsOf, hoardMultiplier, popPoints, popThem2Engine, tap, tilesToGo, WAVES, type Booster, type P2State, type P2Tile, type TapResult } from './engine';
 
 const stickers = artManifest.games['pop-them-2'].stamps;
 
@@ -117,6 +117,40 @@ interface Beam {
   delay: number;
 }
 
+/** One confetti shard thrown by a pop (v1.10). */
+interface Bit {
+  key: string;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  rot: number;
+  size: number;
+  color: string;
+  round: boolean;
+  star: boolean;
+  delay: number;
+}
+
+/** Holding a sticker: its whole group lifts, with what the pop would score. */
+interface Press {
+  ids: Set<number>;
+  c: number;
+  r: number;
+  label: string;
+  sub: string;
+  big: boolean;
+}
+
+/** Where each sticker sits, by id (to see which ones fell after a pop). */
+function positions(s: P2State): Map<number, string> {
+  const m = new Map<number, string>();
+  s.cols.forEach((col, c) => col.forEach((t, r) => m.set(t.id, `${c},${r}`)));
+  return m;
+}
+
+const BIT_CAP = 90;
+
 const tierOf = (n: number) => (n >= 18 ? 3 : n >= 13 ? 2 : n >= 6 ? 1 : 0);
 const TIER_WORD = ['', 'Nice!', 'BIG POP!', 'MEGA POP!'];
 const BOOSTER_NAME: Record<Booster, string> = { 'zap-h': 'Row Zapper!', 'zap-v': 'Column Zapper!', bomb: 'Sticker Bomb!', bolt: 'Strawberry Electric Bolt!' };
@@ -136,9 +170,17 @@ export default function PopThem2() {
   const [morph, setMorph] = useState<Set<number>>(new Set());
   const [born, setBorn] = useState<number | null>(null);
   const [shock, setShock] = useState<{ key: number; x: number; y: number; tier: number } | null>(null);
+  const [bits, setBits] = useState<Bit[]>([]);
+  const [press, setPress] = useState<Press | null>(null);
+  /** Stickers that just fell: id → landing squash delay (ms), keyed by the pop that moved them. */
+  const [landed, setLanded] = useState<{ key: number; delays: Map<number, number> } | null>(null);
+  const [flash, setFlash] = useState<{ key: number; x: number; y: number } | null>(null);
   const timers = useRef<number[]>([]);
 
-  useEffect(() => setHint(null), [state]);
+  useEffect(() => {
+    setHint(null);
+    setPress(null);
+  }, [state]);
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
   const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms));
 
@@ -161,8 +203,27 @@ export default function PopThem2() {
     });
   }, [state]);
 
+  /** Touch down: lift the group (or booster) and show what it's worth. */
+  const onPress = (c: number, r: number) => {
+    if (session.result) return;
+    const t = state.cols[c]?.[r];
+    if (!t) return;
+    if (t.fx) {
+      setPress({ ids: new Set([t.id]), c, r, label: BOOSTER_NAME[t.fx].replace('!', ''), sub: 'tap to set off', big: true });
+      return;
+    }
+    const g = groupAt(state, c, r);
+    if (g.length < 2) return;
+    const mult = hoardMultiplier(g.length);
+    // The bubble sits over the group's top row, so it never hides the stickers it's about.
+    const top = Math.max(...g.map(([, y]) => y));
+    const topCells = g.filter(([, y]) => y === top).map(([x]) => x).sort((a, b) => a - b);
+    setPress({ ids: new Set(g.map(([x, y]) => state.cols[x][y].id)), c: topCells[Math.floor(topCells.length / 2)], r: top, label: `+${formatNumber(popPoints(g.length))}`, sub: `${g.length} stickers${mult > 1 ? ` · ${mult}×` : ''}`, big: g.length >= 6 });
+  };
+
   const onTap = (c: number, r: number) => {
     if (session.result) return;
+    setPress(null);
     const res = tap(state, c, r);
     if (!res) {
       const t = state.cols[c][r];
@@ -171,7 +232,27 @@ export default function PopThem2() {
       return;
     }
     celebrate(res, c, r);
+    settle(state, res.next);
     session.apply(res.next);
+  };
+
+  /** Stickers that fell (or slid over) squash a little when they land. */
+  const settle = (before: P2State, after: P2State) => {
+    if (reduced) return;
+    const was = positions(before);
+    const delays = new Map<number, number>();
+    after.cols.forEach((col, c) =>
+      col.forEach((t, r) => {
+        const from = was.get(t.id);
+        if (!from || from === `${c},${r}`) return;
+        const [, fr] = from.split(',').map(Number);
+        delays.set(t.id, 170 + Math.max(0, fr - r) * 22 + c * 6);
+      }),
+    );
+    if (!delays.size) return;
+    const key = Date.now();
+    setLanded({ key, delays });
+    later(900, () => setLanded((l) => (l?.key === key ? null : l)));
   };
 
   const celebrate = (res: TapResult, c: number, r: number) => {
@@ -182,6 +263,43 @@ export default function PopThem2() {
       res.cleared.map(({ tile, c: x, r: y }) => ({ key: `${tile.id}-${now}`, tile, ...pos(x, y), delay: reduced ? 0 : dist(x, y) * (res.kind === 'blast' ? 22 : 30) })),
     );
     later(520 + res.cleared.length * 4, () => setGhosts([]));
+    // Confetti in the stickers' own colors, flung away from where you tapped.
+    if (!reduced) {
+      const n0 = res.cleared.length;
+      const tier0 = Math.max(tierOf(res.kind === 'pop' ? res.group : n0), res.blasts.length ? 1 : 0);
+      const per = tier0 >= 2 ? 3 : 2;
+      const every = Math.max(1, Math.ceil((n0 * per) / BIT_CAP));
+      const cx0 = origin.x + cell / 2;
+      const cy0 = origin.y + cell / 2;
+      const out: Bit[] = [];
+      res.cleared.forEach(({ tile, c: x, r: y }, i) => {
+        if (i % every) return;
+        const p = pos(x, y);
+        const px = p.x + cell / 2;
+        const py = p.y + cell / 2;
+        const base = px === cx0 && py === cy0 ? Math.random() * Math.PI * 2 : Math.atan2(py - cy0, px - cx0);
+        const color = tile.kind < 0 && !tile.fx ? ['#ffd6ec', '#d9ceff', '#c4f5ee', '#ffe9b8'][i % 4] : DESIGN_COLORS[design(tile.kind)];
+        for (let k = 0; k < per; k++) {
+          const a = base + (Math.random() - 0.5) * 1.6;
+          const d = (26 + Math.random() * 46) * (1 + tier0 * 0.35);
+          out.push({
+            key: `${tile.id}-${k}-${now}`,
+            x: px,
+            y: py,
+            dx: Math.cos(a) * d,
+            dy: Math.sin(a) * d - 26 - Math.random() * 30,
+            rot: (Math.random() - 0.5) * 900,
+            size: 5 + Math.random() * 5 + tier0,
+            color,
+            round: Math.random() < 0.4,
+            star: tier0 >= 2 && k === 0 && i % 3 === 0,
+            delay: dist(x, y) * (res.kind === 'blast' ? 22 : 30) + Math.random() * 40,
+          });
+        }
+      });
+      setBits(out);
+      later(1100 + Math.min(14, n0) * 30, () => setBits((b) => (b.length && b[0].key.endsWith(`-${now}`) ? [] : b)));
+    }
     if (res.blasts.length && !reduced) {
       setBeams(
         res.blasts.map((b, i) => {
@@ -203,6 +321,10 @@ export default function PopThem2() {
     const tier = Math.max(tierOf(res.kind === 'pop' ? res.group : n), res.blasts.length >= 3 ? 3 : res.blasts.length ? 1 : 0);
     const title = res.kind === 'blast' ? (res.blasts.length > 1 ? `CHAIN ×${res.blasts.length}!` : BOOSTER_NAME[res.blasts[0].fx]) : res.group >= 6 ? `${TIER_WORD[tier]} ${hoardMultiplier(res.group)}×` : '';
     setFloater({ key: now, title, points: res.points, x: Math.min(Math.max(origin.x + cell / 2, 80), board.width - 80), y: origin.y - cell * 0.3, tier });
+    if (tier >= 3 && !reduced) {
+      setFlash({ key: now, x: origin.x + cell / 2, y: origin.y + cell / 2 });
+      later(700, () => setFlash((f) => (f?.key === now ? null : f)));
+    }
     if (tier >= 1 && !reduced) {
       setShock({ key: now, x: origin.x + cell / 2, y: origin.y + cell / 2, tier });
       if (tier >= 2) {
@@ -253,7 +375,7 @@ export default function PopThem2() {
 
   return (
     <MiniGameShell session={session} onHint={onHint} hudChip={waves ? { label: 'Wave', value: `${state.wave}/${WAVES}`, highlight: state.wave === WAVES } : { label: 'Left', value: left }}>
-      <div ref={boardRef} className="relative h-full w-full overflow-hidden">
+      <div ref={boardRef} className="relative h-full w-full overflow-hidden" onPointerUp={() => setPress(null)} onPointerCancel={() => setPress(null)} onPointerLeave={() => setPress(null)}>
         {board.width > 0 && (
           <>
             <div className="absolute flex items-center justify-between font-display text-[11px] uppercase tracking-wider text-game-muted" style={{ left: ox, width: W, top: oy - 24 }}>
@@ -277,21 +399,26 @@ export default function PopThem2() {
               const isNudge = nudge?.id === t.id;
               const isFresh = freshFrom !== null && t.id >= freshFrom && t.id !== born;
               const label = t.fx ? BOOSTER_NAME[t.fx].replace('!', '') : t.kind < 0 ? 'blank chameleon sticker' : `${DESIGN_NAMES[design(t.kind)]} sticker`;
+              const lifted = press?.ids.has(t.id);
+              const land = landed?.delays.get(t.id);
               return (
                 <button
                   key={t.id}
                   type="button"
                   aria-label={label}
                   onClick={() => onTap(c, r)}
+                  onPointerDown={() => onPress(c, r)}
                   className="absolute left-0 top-0 p-[2px] transition-transform duration-[260ms] ease-[cubic-bezier(0.3,1.3,0.5,1)]"
-                  style={{ transform: `translate(${p.x}px, ${p.y}px)`, width: cell, height: cell, zIndex: t.fx ? 2 : 1 }}
+                  style={{ transform: `translate(${p.x}px, ${p.y}px)`, width: cell, height: cell, zIndex: lifted ? 7 : t.fx ? 2 : 1 }}
                 >
                   <span
                     key={isNudge ? `n${nudge?.n}` : 'n'}
-                    className={cx('block h-full w-full', isNudge && 'animate-shake', hint?.has(t.id) && 'animate-hint', born === t.id && 'animate-pop-in')}
+                    className={cx('block h-full w-full', isNudge && 'animate-shake', hint?.has(t.id) && 'animate-hint', born === t.id && 'animate-pop-in', lifted && (press?.big ? 'p2-lift p2-lift-big' : 'p2-lift'))}
                     style={isFresh ? ({ ['--drop' as string]: `${-(state.height - r + 2) * cell}px`, animation: `tile-drop 0.5s cubic-bezier(0.3, 1.2, 0.5, 1) ${c * 22 + r * 8}ms both` } as CSSProperties) : undefined}
                   >
-                    <Sticker tile={t} design={design(t.kind)} morph={morph.has(t.id)} />
+                    <span key={land !== undefined ? `l${landed?.key}` : 'l'} className="block h-full w-full" style={land !== undefined ? { animation: `p2-land 0.36s ease-out ${land}ms both`, transformOrigin: '50% 100%' } : undefined}>
+                      <Sticker tile={t} design={design(t.kind)} morph={morph.has(t.id)} />
+                    </span>
                   </span>
                 </button>
               );
@@ -337,6 +464,50 @@ export default function PopThem2() {
               })}
             </svg>
           ),
+        )}
+        {bits.map((b) => (
+          <span
+            key={b.key}
+            className="pointer-events-none absolute z-[27] grid place-items-center leading-none"
+            style={
+              {
+                left: b.x - b.size / 2,
+                top: b.y - b.size / 2,
+                width: b.size,
+                height: b.star ? b.size : b.round ? b.size : b.size * 0.55,
+                background: b.star ? 'transparent' : b.color,
+                borderRadius: b.round ? '50%' : 2,
+                color: '#fff',
+                fontSize: b.size * 1.7,
+                boxShadow: b.star ? undefined : '0 0 0 1px rgba(255,255,255,0.8)',
+                textShadow: b.star ? `0 0 6px ${b.color}` : undefined,
+                ['--dx' as string]: `${b.dx}px`,
+                ['--dy' as string]: `${b.dy}px`,
+                ['--rot' as string]: `${b.rot}deg`,
+                animation: `pop-bit 0.9s cubic-bezier(0.2, 0.7, 0.4, 1) ${b.delay}ms both`,
+              } as CSSProperties
+            }
+          >
+            {b.star ? '★' : null}
+          </span>
+        ))}
+        {flash && (
+          <span
+            key={`flash${flash.key}`}
+            className="pointer-events-none absolute inset-0 z-[26]"
+            style={{ background: `radial-gradient(circle at ${flash.x}px ${flash.y}px, rgba(255,255,255,0.9), rgba(255,214,236,0.45) 35%, transparent 70%)`, animation: 'screen-flash 0.65s ease-out forwards' }}
+          />
+        )}
+        {press && board.width > 0 && (
+          <span
+            className="pointer-events-none absolute z-[29] -translate-x-1/2 -translate-y-full"
+            style={{ left: Math.min(Math.max(pos(press.c, press.r).x + cell / 2, 50), board.width - 50), top: pos(press.c, press.r).y - 4 }}
+          >
+            <span className={cx('flex flex-col items-center whitespace-nowrap rounded-xl px-2.5 py-1 font-display leading-none text-white shadow-lift animate-pop-in', press.big ? 'p2-holo' : 'bg-game-ink')}>
+              <span className="text-[15px]">{press.label}</span>
+              <span className="mt-0.5 text-[9px] uppercase tracking-wider opacity-85">{press.sub}</span>
+            </span>
+          </span>
         )}
         {shock && <span key={`shock${shock.key}`} className="pointer-events-none absolute z-[25] rounded-full border-[3px] border-white" style={{ left: shock.x - cell, top: shock.y - cell, width: cell * 2, height: cell * 2, animation: `pop-shock ${shock.tier >= 2 ? 0.55 : 0.4}s ease-out forwards`, ['--grow' as string]: shock.tier >= 3 ? 4.4 : shock.tier === 2 ? 3.2 : 2.2 } as CSSProperties} />}
         {floater && (

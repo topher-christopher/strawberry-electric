@@ -4,7 +4,7 @@
  */
 import { useMemo, useState } from 'react';
 import { GAMES_BY_ID } from '@/config/gamesRegistry';
-import { GAME_IDS, type GameId } from '@/config/gameIds';
+import { GAME_IDS, PLAYABLE_IDS, type GameId } from '@/config/gameIds';
 import { GAME_MODES, WARMUP_RUNS } from '@/config/gameModes';
 import type { ProgressSummary } from '@/config/progress';
 import { seasonDay } from '@/config/seasons';
@@ -306,7 +306,7 @@ function AllGames({ stats, progress, bestStreak }: { stats: Record<GameId, GameS
         <Mini label="High scores set" value={formatNumber(progress.newHighScores)} />
         <Mini label="Days played" value={formatNumber(progress.daysPlayed)} />
         <Mini label="Best day streak" value={`${bestStreak}d`} />
-        <Mini label="Tapes played" value={`${progress.gamesPlayed}/${GAME_IDS.length}`} />
+        <Mini label="Tapes played" value={`${PLAYABLE_IDS.filter((id) => stats[id].timesPlayed > 0).length}/${PLAYABLE_IDS.length}`} />
         <Mini label="Daily Tapes" value={formatNumber(progress.dailyPlayed)} />
         <Mini label={`${DAILY_TAPES}/${DAILY_TAPES} Daily days`} value={formatNumber(progress.sweeps)} />
         <Mini label="Best daily total" value={formatNumber(Math.max(0, ...progress.dailyTotals))} />

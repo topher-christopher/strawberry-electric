@@ -700,6 +700,29 @@ function claimAdvice(s: MahjongState): Advice {
   };
 }
 
+/**
+ * Whether a move is what the coach advised (v1.10 Coach match). Any throw the
+ * coach rates as just as good counts as a match.
+ */
+export function followsCoach(advice: Advice, move: Move): boolean {
+  const want = advice.move;
+  switch (move.type) {
+    case 'discard':
+      return want.type === 'discard' && (want.kind === move.kind || advice.choices.some((c) => c.best && c.tiles[0] === move.kind));
+    case 'kong':
+      return want.type === 'kong' && want.kind === move.kind;
+    case 'pass':
+      return want.type === 'pass';
+    case 'mahjong':
+      return want.type === 'mahjong' || (want.type === 'claim' && want.claim.kind === 'mahjong');
+    case 'claim': {
+      if (want.type !== 'claim' || want.claim.kind !== move.claim.kind) return false;
+      if (want.claim.kind !== 'chow' || move.claim.kind !== 'chow') return true;
+      return want.claim.with[0] === move.claim.with[0] && want.claim.with[1] === move.claim.with[1];
+    }
+  }
+}
+
 /** What to do right now, or null when it isn't your move. */
 export function advise(s: MahjongState): Advice | null {
   if (s.mode === 'drills') return null;

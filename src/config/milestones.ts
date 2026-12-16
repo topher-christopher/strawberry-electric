@@ -17,7 +17,7 @@
  * Adding a decoration later? Hang it on a counter she has not reached yet.
  */
 import { BIG_POP, BIG_SHIFT, BOOSTER_PARTY, CHAIN_STREAK, MEGA_POP, QUICK_WIN_SECONDS, type FeatId } from './feats';
-import { GAME_IDS, type GameId } from './gameIds';
+import { GAME_IDS, PLAYABLE_IDS, type GameId } from './gameIds';
 import { GAME_MODES, WARMUP_RUNS } from './gameModes';
 import { getGame } from './gamesRegistry';
 import { BINGE_GAMES, REGULAR_PLAYS, type ProgressSummary, type SeasonProgress } from './progress';
@@ -79,7 +79,7 @@ const atLeast = (list: number[], min: number) => list.reduce((c, v) => c + (v >=
 const tapeName = (id: GameId) => getGame(id).shortTitle;
 /** Tapes (by display name) that haven't reached `min` on this counter yet, most-played first. */
 const tapesLacking = (pick: (g: ProgressSummary['games'][GameId]) => number, min = 1) => (p: ProgressSummary) =>
-  GAME_IDS.filter((id) => pick(p.games[id]) < min)
+  PLAYABLE_IDS.filter((id) => pick(p.games[id]) < min)
     .sort((a, b) => p.games[b].plays - p.games[a].plays)
     .map(tapeName);
 /** Tapes on today's Daily lineup whose Daily Tape isn't finished yet. */
@@ -167,7 +167,7 @@ const COUCH = group('couch', [
   ...counted((p) => p.regularTapes, 'tapes', [['channel-surfer', 'Channel Surfer', '📺', SET, `Play ${SET} different tapes ${REGULAR_PLAYS} times each`, 'hang-disco']], {
     cap: TAPES,
     times: everyTape((g) => Math.floor(g.plays / REGULAR_PLAYS)),
-    needs: { verb: 'Keep playing', missing: (p) => GAME_IDS.filter((id) => p.games[id].plays < REGULAR_PLAYS).map((id) => `${tapeName(id)} (${p.games[id].plays}/${REGULAR_PLAYS})`) },
+    needs: { verb: 'Keep playing', missing: (p) => PLAYABLE_IDS.filter((id) => p.games[id].plays < REGULAR_PLAYS).map((id) => `${tapeName(id)} (${p.games[id].plays}/${REGULAR_PLAYS})`) },
   }),
   ...counted((p) => p.latePlays, 'late games', [['late-show', 'The Late Show', '🌙', 100, 'Play 100 games between midnight and 4am', 'poster-twilight']]),
   ...counted((p) => p.latePlays, 'late games', [['midnight-snack', 'Midnight Snack', '🍔', 250, 'Play 250 games between midnight and 4am', 'poster-sb-patrick']]),
@@ -534,9 +534,11 @@ const SINGLE_MODE_RUNS = 150;
 /** Multi-mode tapes ask for the target score this many times in *each* mode. */
 const RUNS_PER_MODE = 40;
 
-const PER_GAME: Milestone[] = GAME_IDS.flatMap((id) => {
+// Shelved tapes (Arrows) have no per-tape trophies for now; theirs never carried decor.
+const PER_GAME: Milestone[] = PLAYABLE_IDS.flatMap((id) => {
   const c = GAME_COPY[id];
-  const modes = GAME_MODES[id];
+  // Modes added later (`extra`) aren't required for the master, so they never take back a trophy.
+  const modes = GAME_MODES[id].filter((m) => !m.extra);
   const single = modes.length === 1;
   return group('game', [
     { id: `${id}-fan`, game: id, name: c.fan, desc: `Play ${FAN_PLAYS} games of ${c.short}`, emoji: c.emoji, target: FAN_PLAYS, unit: 'games', value: (p) => p.games[id].plays, rewards: c.fanReward },
