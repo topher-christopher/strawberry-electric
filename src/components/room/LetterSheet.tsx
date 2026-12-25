@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom';
 import { EmblemGroup } from '@/components/fallbacks/Emblem';
 import { Icon } from '@/components/ui/Icon';
-import { LETTERS, letterDate, lettersNewestFirst, type Letter } from '@/config/letters';
+import { LETTERS, letterDate, lettersFor, lettersNewestFirst, type Letter } from '@/config/letters';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useArcadeStore } from '@/store/useArcadeStore';
 import { feedback } from '@/utils/feedback';
@@ -23,6 +23,8 @@ const AIRMAIL = 'repeating-linear-gradient(135deg, #e0405a 0 14px, #fff4e0 14px 
 export function LetterSheet({ target, onClose }: { target: MailTarget | null; onClose: () => void }) {
   const lettersRead = useArcadeStore((s) => s.lettersRead);
   const markLettersRead = useArcadeStore((s) => s.markLettersRead);
+  const who = useArcadeStore((s) => s.profile.id);
+  const mine = lettersFor(who);
   const [view, setView] = useState<MailTarget>('list');
   /** Letters opened since the mail was last shut (they count as read in the inbox right away). */
   const [opened, setOpened] = useState<string[]>([]);
@@ -70,9 +72,9 @@ export function LetterSheet({ target, onClose }: { target: MailTarget | null; on
           <Icon name="close" size={20} strokeWidth={2.6} />
         </button>
         {letter ? (
-          <LetterPaper key={letter.id} letter={letter} fast={alreadyRead} onList={LETTERS.length > 1 ? () => setView('list') : undefined} />
+          <LetterPaper key={letter.id} letter={letter} fast={alreadyRead} onList={mine.length > 1 ? () => setView('list') : undefined} />
         ) : (
-          <Inbox lettersRead={[...lettersRead, ...opened]} onPick={(id) => setView(id)} />
+          <Inbox letters={lettersNewestFirst(who)} lettersRead={[...lettersRead, ...opened]} onPick={(id) => setView(id)} />
         )}
       </div>
     </div>,
@@ -90,7 +92,7 @@ function Paper({ children, className }: { children: ReactNode; className?: strin
   );
 }
 
-function Inbox({ lettersRead, onPick }: { lettersRead: string[]; onPick: (id: string) => void }) {
+function Inbox({ letters, lettersRead, onPick }: { letters: Letter[]; lettersRead: string[]; onPick: (id: string) => void }) {
   return (
     <Paper className="px-4 pb-4 pt-4">
       <h2 className="font-hand text-[34px] font-bold leading-none" style={{ color: PINK }}>
@@ -98,7 +100,7 @@ function Inbox({ lettersRead, onPick }: { lettersRead: string[]; onPick: (id: st
       </h2>
       <p className="mb-3 font-hand text-[19px] leading-tight opacity-70">Every note, saved for you.</p>
       <ul className="space-y-2">
-        {lettersNewestFirst().map((l) => {
+        {letters.map((l) => {
           const unread = !lettersRead.includes(l.id);
           return (
             <li key={l.id}>

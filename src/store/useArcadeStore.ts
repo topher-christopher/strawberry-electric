@@ -12,8 +12,10 @@ import { ALANI_IDS, HANGER_IDS, LAVA_IDS, POSTER_IDS, TOPPER_IDS, WALLPAPER_IDS 
 import { WALL_STRING_IDS, defaultDecor, type DecorState } from '@/config/decorCatalog';
 import { featsFor, type FeatId } from '@/config/feats';
 import { SEASONS, SEASON_IDS, type SeasonId } from '@/config/seasons';
+import { cleanName, emptyProfile, isProfileId, PROFILES, type ProfileId, type ProfileState } from '@/config/profiles';
+import { PROFILE_ICON_IDS, type ProfileIconId } from '@/config/profileIcons';
 import { GAME_MODES, WARMUP_RUNS } from '@/config/gameModes';
-import { BINGE_GAMES, LATE_NIGHT_ENDS, REGULAR_PLAYS, type GameProgress, type ProgressSummary, type SeasonProgress } from '@/config/progress';
+import { BINGE_GAMES, GIFTS_FROM, LATE_NIGHT_ENDS, REGULAR_PLAYS, type GameProgress, type ProgressSummary, type SeasonProgress } from '@/config/progress';
 import { dayKey } from '@/utils/seededRandom';
 import { formatNumber, formatTime } from '@/utils/format';
 import { DAILY_TAPES } from '@/utils/daily';
@@ -242,6 +244,8 @@ export interface RunOutcome {
 
 interface ArcadeData {
   schemaVersion: number;
+  /** Whose save this is (v1.11). `id` is null until someone signs in. */
+  profile: ProfileState;
   stats: Record<GameId, GameStats>;
   settings: Settings;
   decor: DecorState;
@@ -261,6 +265,8 @@ interface ArcadeData {
   viewedDecor: string[];
   /** Ids of letters (config/letters.ts) she has opened; anything else is new mail. */
   lettersRead: string[];
+  /** Wordberry's Word of the Day: dayKey → tries it took (0 = missed) (v1.11). */
+  words: Record<string, number>;
   seenHowTo: GameId[];
   seenUnlocks: string[];
   selectedGameId: GameId | null;
@@ -273,6 +279,12 @@ interface ArcadeData {
 }
 
 interface ArcadeActions {
+  /** Sign this save in as someone (all progress stays; a brand-new save also gets their front tape). */
+  claimProfile: (id: ProfileId, name: string) => void;
+  setProfileName: (name: string) => void;
+  setProfileIcon: (icon: ProfileIconId) => void;
+  /** Start an empty save for another person (their profile is claimed next). */
+  startFresh: () => void;
   registerLaunch: (id: GameId) => void;
   registerPlay: (id: GameId, daily?: boolean) => void;
   addActivity: (id: GameId, moves: number, seconds: number) => void;
@@ -285,6 +297,8 @@ interface ArcadeActions {
   markUnlocksSeen: (ids: string[]) => void;
   markDecorViewed: (id: string) => void;
   markLettersRead: (ids: string[]) => void;
+  /** The Word of the Day is done (the first result of a day counts). */
+  recordWordDay: (day: string, tries: number) => void;
   markAllLettersUnread: () => void;
   /** Start (or switch to) a Triple Feature. */
   startCircuit: (seed: string) => void;
@@ -323,8 +337,12 @@ const CIRCUIT_LEGS = 3;
  *            Garden (vase flowers, orchid) state added.
  * v8 (v1.10): settings.muted (sound effects, now gone) → settings.music (background music, off);
  *            room lighting locked to Late-Night. Nothing to move: `cleanSettings` handles both.
+ * v9 (v1.11): profile (who this save belongs to). Older saves load with nobody signed in, so the
+ *            sign-in screen shows once and whoever taps their name keeps everything in the save.
  */
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
+/** Tapes with new rules in schema 9 (v1.11). */
+const NEW_RULES: readonly GameId[] = ['next-train', 'pop-them-2', 'drink-sort', 'ten-crush', 'mahjong'];
 /** The room is Late-Night only for now; set to null to bring back the Afternoon lighting choice. */
 export const LIGHTING_LOCK: LightingMode | null = 'late-night';
 const DAYS_KEPT = 14;
@@ -382,9 +400,17 @@ function cleanDecor(p: Partial<DecorState> | undefined): DecorState {
   };
 }
 
+function cleanProfile(p: unknown): ProfileState {
+  const x = (p && typeof p === 'object' ? p : {}) as Partial<ProfileState>;
+  if (!isProfileId(x.id)) return emptyProfile();
+  const icon = (PROFILE_ICON_IDS as readonly string[]).includes(x.icon ?? '') ? (x.icon as ProfileIconId) : null;
+  return { id: x.id, name: cleanName(typeof x.name === 'string' ? x.name : '') || PROFILES[x.id].defaultName, icon };
+}
+
 function defaultData(): ArcadeData {
   return {
     schemaVersion: SCHEMA_VERSION,
+    profile: emptyProfile(),
     stats: Object.fromEntries(GAME_IDS.map((id) => [id, emptyStats()])) as Record<GameId, GameStats>,
     settings: {
       lighting: 'late-night',
@@ -404,6 +430,7 @@ function defaultData(): ArcadeData {
     dayLog: {},
     viewedDecor: [],
     lettersRead: [],
+    words: {},
     seenHowTo: [],
     seenUnlocks: [],
     selectedGameId: null,
@@ -462,6 +489,7 @@ function hydrate(persisted: Partial<ArcadeData> | undefined): ArcadeData {
     ...base,
     ...persisted,
     schemaVersion: SCHEMA_VERSION,
+    profile: cleanProfile(persisted.profile),
     stats,
     settings: cleanSettings({ ...base.settings, ...(persisted.settings ?? {}) }),
     decor: cleanDecor({ ...base.decor, ...(persisted.decor ?? {}) }),
@@ -473,7 +501,9 @@ function hydrate(persisted: Partial<ArcadeData> | undefined): ArcadeData {
     dayLog: { ...(persisted.dayLog ?? {}) },
     viewedDecor: [...(persisted.viewedDecor ?? [])],
     lettersRead: [...(persisted.lettersRead ?? [])],
-    seenHowTo: (persisted.seenHowTo ?? []).filter((id) => isGameId(id)),
+    words: { ...(persisted.words ?? {}) },
+    // Tapes whose rules changed in v1.11 show How to play once more.
+    seenHowTo: (persisted.seenHowTo ?? []).filter((id) => isGameId(id) && ((persisted.schemaVersion ?? 0) >= 9 || !NEW_RULES.includes(id))),
     seenUnlocks: [...(persisted.seenUnlocks ?? [])],
     selectedGameId: validId(persisted.selectedGameId),
     lastPlayedGameId: validId(persisted.lastPlayedGameId),
@@ -701,6 +731,25 @@ export const useArcadeStore = create<ArcadeState>()(
     (set, get) => ({
       ...defaultData(),
 
+      claimProfile: (id, name) =>
+        set((s) => {
+          const fresh = GAME_IDS.every((g) => s.stats[g].timesPlayed === 0);
+          const pinned = PROFILES[id].pinned;
+          return {
+            profile: { id, name: cleanName(name) || PROFILES[id].defaultName, icon: s.profile.id === id ? s.profile.icon : null },
+            ...(fresh && pinned ? { selectedGameId: pinned } : {}),
+          };
+        }),
+
+      setProfileName: (name) => set((s) => (s.profile.id ? { profile: { ...s.profile, name: cleanName(name) || PROFILES[s.profile.id].defaultName } } : s)),
+
+      setProfileIcon: (icon) => set((s) => ({ profile: { ...s.profile, icon } })),
+
+      startFresh: () => {
+        allowShrink();
+        set(defaultData());
+      },
+
       registerLaunch: (id) =>
         set((s) => ({
           lastPlayedGameId: id,
@@ -876,6 +925,8 @@ export const useArcadeStore = create<ArcadeState>()(
 
       markLettersRead: (ids) => set((s) => (ids.every((id) => s.lettersRead.includes(id)) ? s : { lettersRead: Array.from(new Set([...s.lettersRead, ...ids])) })),
 
+      recordWordDay: (day, tries) => set((s) => (day in s.words ? s : { words: { ...s.words, [day]: tries } })),
+
       markAllLettersUnread: () => set({ lettersRead: [] }),
 
       startCircuit: (seed) => set({ circuit: { seed, startedAt: Date.now(), results: Array.from({ length: CIRCUIT_LEGS }, () => null) } }),
@@ -929,7 +980,7 @@ export const useArcadeStore = create<ArcadeState>()(
           allowShrink();
           const fresh = defaultData();
           // A clean slate: preferences stay.
-          return { ...fresh, settings: s.settings, decor: fresh.decor };
+          return { ...fresh, settings: s.settings, decor: fresh.decor, profile: s.profile };
         }),
 
       importData: (raw) => {
@@ -938,6 +989,8 @@ export const useArcadeStore = create<ArcadeState>()(
           const data = (parsed && typeof parsed === 'object' && 'state' in parsed ? (parsed as { state: unknown }).state : parsed) as Partial<ArcadeData>;
           if (!data || typeof data !== 'object' || !data.stats) return false;
           const next = hydrate(migrate(data, data.schemaVersion ?? 1));
+          // A file from before profiles keeps whoever is signed in here; otherwise it signs in as its owner.
+          if (!next.profile.id) next.profile = get().profile;
           // A deliberate import replaces whatever is here (and lets saving resume after a failed load).
           allowShrink();
           unblockWrites();
@@ -962,6 +1015,7 @@ export const useArcadeStore = create<ArcadeState>()(
       },
       partialize: (s): ArcadeData => ({
         schemaVersion: s.schemaVersion,
+        profile: s.profile,
         stats: s.stats,
         settings: s.settings,
         decor: s.decor,
@@ -974,6 +1028,7 @@ export const useArcadeStore = create<ArcadeState>()(
         dayLog: s.dayLog,
         viewedDecor: s.viewedDecor,
         lettersRead: s.lettersRead,
+        words: s.words,
         seenHowTo: s.seenHowTo,
         seenUnlocks: s.seenUnlocks,
         selectedGameId: s.selectedGameId,
@@ -993,7 +1048,7 @@ export const useArcadeStore = create<ArcadeState>()(
 /* Derived selectors                                                   */
 /* ------------------------------------------------------------------ */
 
-type ProgressInput = Pick<ArcadeData, 'stats' | 'newHighScoreCount' | 'days' | 'dailyStats' | 'dailyLog' | 'dayLog'> & Partial<Pick<ArcadeData, 'dailyScores'>>;
+type ProgressInput = Pick<ArcadeData, 'stats' | 'newHighScoreCount' | 'days' | 'dailyStats' | 'dailyLog' | 'dayLog'> & Partial<Pick<ArcadeData, 'dailyScores' | 'profile'>>;
 
 /** A later run this far over the warm-up average counts toward "Glow Up". */
 const GLOW_RATIO = 1.25;
@@ -1004,8 +1059,9 @@ function isWeekend(key: string): boolean {
   return day === 0 || day === 6;
 }
 
-function seasonProgress(id: SeasonId, dayLog: ArcadeData['dayLog'], dailyLog: ArcadeData['dailyLog']): SeasonProgress {
-  const { start, end } = SEASONS[id];
+const seasonProgress = (id: SeasonId, dayLog: ArcadeData['dayLog'], dailyLog: ArcadeData['dailyLog']): SeasonProgress => rangeProgress(SEASONS[id].start, SEASONS[id].end, dayLog, dailyLog);
+
+function rangeProgress(start: string, end: string, dayLog: ArcadeData['dayLog'], dailyLog: ArcadeData['dailyLog']): SeasonProgress {
   const inside = ([key]: [string, unknown]) => key >= start && key <= end;
   const days = Object.entries(dayLog).filter(inside) as [string, DayEntry][];
   const total = (pick: (d: DayEntry) => number) => days.reduce((sum, [, d]) => sum + pick(d), 0);
@@ -1016,6 +1072,7 @@ function seasonProgress(id: SeasonId, dayLog: ArcadeData['dayLog'], dailyLog: Ar
     dailyStarts: total((d) => d.dailyStarts ?? 0),
     dailyWins: total((d) => d.dailyWins ?? 0),
     dailies: Object.entries(dailyLog).filter(inside).reduce((sum, [, d]) => sum + (d as DailyDay)[0], 0),
+    sweeps: Object.entries(dailyLog).filter(inside).filter(([, d]) => (d as DailyDay)[0] >= DAILY_TAPES).length,
   };
 }
 
@@ -1023,6 +1080,8 @@ export function selectProgress(s: ProgressInput, now = new Date()): ProgressSumm
   const days = Object.entries(s.dayLog);
   const p: ProgressSummary = {
     today: dayKey(now),
+    profile: s.profile?.id ?? null,
+    gifts: rangeProgress(GIFTS_FROM, '9999', s.dayLog, s.dailyLog),
     playedToday: Boolean(s.dayLog[dayKey(now)]),
     dailyToday: GAME_IDS.filter((id) => s.dailyScores?.[dayKey(now)]?.[id]),
     totalPlays: 0,
@@ -1104,7 +1163,8 @@ export function useProgress(): ProgressSummary {
   const dailyLog = useArcadeStore((s) => s.dailyLog);
   const dayLog = useArcadeStore((s) => s.dayLog);
   const dailyScores = useArcadeStore((s) => s.dailyScores);
-  return useMemo(() => selectProgress({ stats, newHighScoreCount, days, dailyStats, dailyLog, dayLog, dailyScores }), [stats, newHighScoreCount, days, dailyStats, dailyLog, dayLog, dailyScores]);
+  const profile = useArcadeStore((s) => s.profile);
+  return useMemo(() => selectProgress({ stats, newHighScoreCount, days, dailyStats, dailyLog, dayLog, dailyScores, profile }), [stats, newHighScoreCount, days, dailyStats, dailyLog, dayLog, dailyScores, profile]);
 }
 
 /** Games ranked Most → Least played (ties broken by time played, then recency). */

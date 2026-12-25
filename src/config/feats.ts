@@ -46,7 +46,8 @@ export type FeatId =
   | 'boosterParty'
   | 'noFall'
   | 'mjPattern'
-  | 'drillAce';
+  | 'drillAce'
+  | 'boltWord';
 
 export function featsFor(id: GameId, r: RunFacts): FeatId[] {
   const metric = (key: string) => r.metrics[key] ?? 0;
@@ -67,9 +68,11 @@ export function featsFor(id: GameId, r: RunFacts): FeatId[] {
     ['perfectShift', id === 'track-operator' && r.cleared && r.flags.includes('perfect-shift')],
     ['megaPop', id === 'pop-them-2' && metric('biggest-pop') >= MEGA_POP],
     ['boosterParty', id === 'pop-them-2' && metric('most-boosters') >= BOOSTER_PARTY],
-    // Pocket Mahjong: a win with a named pattern (All Chows, All Pongs, a Flush, a Dragon Pong), and a perfect drill set.
-    ['mjPattern', id === 'mahjong' && r.cleared && r.flags.some((f) => ['all-chows', 'all-pongs', 'half-flush', 'full-flush', 'dragon-pong'].includes(f))],
+    // Pocket Mahjong: a win with a named pattern (All Chows, All Pongs, a Full Straight, a Flush, a Dragon Pong), and a perfect drill set.
+    ['mjPattern', id === 'mahjong' && r.cleared && r.flags.some((f) => ['all-chows', 'all-pongs', 'straight', 'half-flush', 'full-flush', 'dragon-pong'].includes(f))],
     ['drillAce', id === 'mahjong' && r.flags.includes('drill-ace')],
+    // Wordberry: the Lightning Round bonus word, solved in time.
+    ['boltWord', id === 'wordberry' && r.cleared && r.flags.includes('bolt')],
   ];
   return checks.filter(([, hit]) => hit).map(([feat]) => feat);
 }

@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRoute } from '@/app/router';
 import { GameHost } from '@/app/GameHost';
 import { LivingRoom } from '@/components/room/LivingRoom';
+import { ProfileGate } from '@/components/ProfileGate';
 import { Toaster } from '@/components/ui/Toast';
 import { useArcadeStore } from '@/store/useArcadeStore';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -28,7 +29,10 @@ export default function App() {
   }, [reduced]);
 
   // Restores a save that went missing, then keeps the automatic backups current.
-  useEffect(() => void initSaveSafety(), []);
+  // Nobody is asked who they are until that check is done: a restored save already knows.
+  const [checked, setChecked] = useState(false);
+  useEffect(() => void initSaveSafety().finally(() => setChecked(true)), []);
+  const who = useArcadeStore((s) => s.profile.id);
   // Background music: a remembered "on" starts at the first tap; it pauses in the background.
   useEffect(() => initMusic(), []);
 
@@ -37,7 +41,9 @@ export default function App() {
 
   return (
     <>
-      {route.name === 'play' ? <GameHost key={route.gameId} gameId={route.gameId} intent={route.intent} /> : <LivingRoom />}
+      {!who ? (
+        checked && <ProfileGate />
+      ) : route.name === 'play' ? <GameHost key={route.gameId} gameId={route.gameId} intent={route.intent} /> : <LivingRoom key={who} />}
       <Toaster />
     </>
   );

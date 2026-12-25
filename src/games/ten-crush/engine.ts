@@ -3,6 +3,10 @@
  * they touch horizontally, vertically or diagonally with only crossed-out
  * cells between them — or wrap from a row's end to the next row's start.
  * Fully crossed-out rows collapse. "+ Rows" re-appends every live digit.
+ *
+ * v1.11: you always pick both numbers yourself. `linkOf` says how a pair joins
+ * (so the view can draw it) or what is in the way, and reaching across gaps
+ * and picking without a miss score extra.
  */
 import type { GameEngine } from '@/games/types';
 import { timeBonus } from '@/games/types';
@@ -21,6 +25,8 @@ export interface TenState {
   score: number;
   pairs: number;
   rowsCleared: number;
+  /** Pairs in a row without a blocked try (missing on older saves). */
+  streak?: number;
 }
 
 export const digitsMatch = (a: number, b: number) => a === b || a + b === 10;
@@ -47,6 +53,52 @@ export function canPair(cells: TenCell[], i: number, j: number): boolean {
   if (rb - ra === ca - cb && between(cells, a, b, WIDTH - 1)) return true;
   return false;
 }
+
+export type LinkKind = 'row' | 'column' | 'diagonal' | 'wrap';
+
+export interface Link {
+  kind: LinkKind;
+  /** Cells strictly between the two, in order from the upper-left one. */
+  path: number[];
+  /** Live numbers standing in the way (empty = the pair connects). */
+  blockers: number[];
+}
+
+/** How two cells line up: the way that connects if there is one, else the straight line that's blocked. Null when they share no line. */
+export function linkOf(cells: TenCell[], i: number, j: number): Link | null {
+  const a = Math.min(i, j);
+  const b = Math.max(i, j);
+  const [ra, ca, rb, cb] = [Math.floor(a / WIDTH), a % WIDTH, Math.floor(b / WIDTH), b % WIDTH];
+  const lines: { kind: LinkKind; step: number }[] = [];
+  if (ra === rb) lines.push({ kind: 'row', step: 1 });
+  if (ca === cb) lines.push({ kind: 'column', step: WIDTH });
+  if (rb > ra && rb - ra === cb - ca) lines.push({ kind: 'diagonal', step: WIDTH + 1 });
+  if (rb > ra && rb - ra === ca - cb) lines.push({ kind: 'diagonal', step: WIDTH - 1 });
+  if (rb > ra) lines.push({ kind: 'wrap', step: 1 });
+  let blocked: Link | null = null;
+  for (const { kind, step } of lines) {
+    const path: number[] = [];
+    for (let k = a + step; k < b; k += step) path.push(k);
+    const blockers = path.filter((k) => !cells[k].gone);
+    if (!blockers.length) return { kind, path, blockers };
+    // A wrap only explains a miss when it runs from one row into the very next.
+    if (!blocked && (kind !== 'wrap' || rb - ra === 1)) blocked = { kind, path, blockers };
+  }
+  return blocked;
+}
+
+/** Every pair on the page right now. */
+export function countPairs(cells: TenCell[]): number {
+  let n = 0;
+  for (let i = 0; i < cells.length; i++) if (!cells[i].gone) n += partnersOf(cells, i).filter((k) => k > i).length;
+  return n;
+}
+
+/** Points for a pair: 10, +5 per gap it reaches across, +2 per pair in the current clean streak (up to 10). */
+export const pairPoints = (gaps: number, streak: number) => 10 + Math.min(gaps, 8) * 5 + Math.min(streak, 10) * 2;
+
+/** A blocked try ends the clean streak (nothing else changes). */
+export const missed = (state: TenState): TenState => ({ ...state, streak: 0 });
 
 /** All partners for cell i (searches outward only along legal lines, so it's cheap). */
 export function partnersOf(cells: TenCell[], i: number): number[] {
@@ -87,7 +139,8 @@ export function pairCells(state: TenState, i: number, j: number): TenState | nul
   let cells = state.cells.slice();
   cells[i] = { ...cells[i], gone: true };
   cells[j] = { ...cells[j], gone: true };
-  let score = state.score + 10 + (Math.abs(i - j) > WIDTH ? 5 : 0);
+  const streak = state.streak ?? 0;
+  let score = state.score + pairPoints(linkOf(state.cells, i, j)?.path.length ?? 0, streak);
   let rowsCleared = state.rowsCleared;
   // Collapse rows that are fully crossed out (bottom-up so indices stay valid).
   const rows = Math.ceil(cells.length / WIDTH);
@@ -103,7 +156,7 @@ export function pairCells(state: TenState, i: number, j: number): TenState | nul
     cells = [];
     score += 500;
   }
-  return { ...state, cells, score, pairs: state.pairs + 1, rowsCleared };
+  return { ...state, cells, score, pairs: state.pairs + 1, rowsCleared, streak: streak + 1 };
 }
 
 export function addRows(state: TenState): TenState | null {

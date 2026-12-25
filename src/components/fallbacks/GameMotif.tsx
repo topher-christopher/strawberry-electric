@@ -1,4 +1,5 @@
 /** Small per-game vector motifs used on spines, TV previews and the stats list. */
+import { EmblemGroup } from './Emblem';
 import type { GameId } from '@/config/gameIds';
 import { getGame } from '@/config/gamesRegistry';
 
@@ -189,6 +190,25 @@ export function GameMotif({ id, size = 40, className }: { id: GameId; size?: num
           ))}
           <path d="M26 15l-6 9h4l-2 8 7-10h-4l2-7z" fill="#fff" stroke="#2a2238" strokeWidth="1.2" strokeLinejoin="round" />
           <text x="37" y="44" textAnchor="middle" fontSize="11" fontWeight="900" fill="#ffd1ec" fontFamily="Bungee, Impact, sans-serif">2</text>
+        </svg>
+      );
+    case 'wordberry':
+      return (
+        <svg viewBox="0 0 48 48" style={s} className={className}>
+          <rect x="2" y="2" width="44" height="44" rx="7" fill="#fff0f3" stroke="#e8b4c0" />
+          {[
+            [6, 7, '#1f8a4c', 'B'],
+            [18.5, 7, '#d99a00', 'E'],
+            [31, 7, '#8d7f84', 'R'],
+            [6, 20, '#1f8a4c', 'R'],
+            [18.5, 20, '#1f8a4c', 'Y'],
+          ].map(([x, y, c, l], i) => (
+            <g key={i}>
+              <rect x={x as number} y={y as number} width="11" height="11" rx="2.5" fill={c as string} />
+              <text x={(x as number) + 5.5} y={(y as number) + 8.6} textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#fff" fontFamily="system-ui, sans-serif">{l}</text>
+            </g>
+          ))}
+          <EmblemGroup transform="translate(22 19) scale(0.27)" />
         </svg>
       );
     case 'track-operator':

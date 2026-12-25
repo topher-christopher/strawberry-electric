@@ -5,6 +5,7 @@
  * which stutter during a flicker.
  */
 import { useEffect, useState, type ReactNode } from 'react';
+import { PawNeon, TeslaNeon } from './PersonalArt';
 import type { HangerId } from '@/config/artManifest';
 import { XmasCountdownHanger } from './HangersHoliday';
 import { JanFourthStitch, KrustyWindow, PlantShelf, ShotGlassShelf, SoItGoesStitch } from './HangersV18';
@@ -14,7 +15,7 @@ import { BERRY_BODY, BERRY_LEAVES, BERRY_STEM, BOLT } from './Emblem';
 const full = { width: '100%', height: '100%', display: 'block', overflow: 'visible' } as const;
 const DISPLAY = 'Bungee, Impact, sans-serif';
 
-export const NEON_HANGERS: HangerId[] = ['hang-berry-neon', 'hang-wahh-neon', 'hang-cheese-neon', 'hang-newyear'];
+export const NEON_HANGERS: HangerId[] = ['hang-berry-neon', 'hang-wahh-neon', 'hang-cheese-neon', 'hang-newyear', 'hang-tesla-neon', 'hang-paw-neon'];
 
 /** How much wider than tall a hanger hangs (the pennant needs room to be read). */
 export const HANGER_WIDTH: Partial<Record<HangerId, number>> = { 'hang-vetter': 1.45, 'hang-shot-glasses': 1.5, 'hang-plant-shelf': 1.2 };
@@ -278,6 +279,10 @@ export function HangerArt({ id, play = 0 }: { id: HangerId; play?: number }) {
       return <KrustyWindow />;
     case 'hang-shot-glasses':
       return <ShotGlassShelf />;
+    case 'hang-tesla-neon':
+      return <TeslaNeon />;
+    case 'hang-paw-neon':
+      return <PawNeon />;
     case 'hang-plant-shelf':
       // Thumbnail: the shelf with an orchid on it (the room shows the live plant).
       return (

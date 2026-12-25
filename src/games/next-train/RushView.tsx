@@ -1,11 +1,9 @@
 /**
- * Next Train · Rush Hour (v1.7 look): a detailed, toy-like rail yard in the
- * spirit of the bus / car parking jam puzzles. Parked trains are drawn from
- * above with roofs, AC units, cab windshields and headlights, each with a
- * little signal at its nose (green = its way out is clear). The platform up
- * top shows riders waiting in line as tiny people in their line's color, and
- * berthed trains have their roofs off so you can watch the seats fill before
- * a full train pulls away.
+ * Next Train's yard: a toy-like traffic jam seen from above. Trains are parked
+ * in all four directions with a big arrow on the roof and a signal at the nose
+ * (green = its way out is clear). Up top, riders wait in two rows (the line
+ * snakes, so you can plan ahead) and the five berths have their roofs off so
+ * you can watch the seats fill before a full train pulls away.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { MiniGameShell } from '@/components/MiniGameShell';
@@ -15,14 +13,16 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
 import { LINE_COLORS, LINE_NAMES, type NextTrainOptions, type NextTrainState } from './engine';
-import { BERTHS, canLeave, capacity, dispatch, rushHint, SEATS_PER_CAR, type Berth, type RushState, type YardTrain } from './rush';
+import { BERTHS, blockerOf, canLeave, capacity, dispatch, roomAhead, rushHint, SEATS_PER_CAR, STEP, type Berth, type RushState, type YardTrain } from './rush';
 
 /** Each line's shape (in a 14×14 box), so colors are never the only cue. */
 export function LineShape({ line, fill }: { line: number; fill: string }) {
   if (line === 0) return <circle cx={7} cy={7} r={5.6} fill={fill} />;
   if (line === 1) return <path d="M7 1.2 L12.8 12 H1.2 Z" fill={fill} />;
   if (line === 2) return <rect x={1.6} y={1.6} width={10.8} height={10.8} rx={1.6} fill={fill} />;
-  return <path d="M7 0.8 L13.2 7 L7 13.2 L0.8 7 Z" fill={fill} />;
+  if (line === 3) return <path d="M7 0.8 L13.2 7 L7 13.2 L0.8 7 Z" fill={fill} />;
+  if (line === 4) return <path d="M7 1 L12.9 5.4 L10.6 12.6 H3.4 L1.1 5.4 Z" fill={fill} />;
+  return <path d="M7 0.6 L8.9 4.8 L13.4 5.3 L10 8.3 L11 12.9 L7 10.5 L3 12.9 L4 8.3 L0.6 5.3 L5.1 4.8 Z" fill={fill} />;
 }
 
 /* ------------------------------------------------------------------ */
@@ -45,7 +45,7 @@ function Rider({ line, seed, size, front }: { line: number; seed: number; size: 
       {/* body */}
       <path d="M3.5 21 Q3 12 10 11.5 Q17 12 16.5 21 Z" fill={LINE_COLORS[line]} stroke="#00000033" strokeWidth={0.6} />
       <g transform="translate(6.6 13.6) scale(0.48)">
-        <LineShape line={line} fill="#ffffff" />
+        <LineShape line={line} fill={line === 5 ? '#2b2f33' : '#ffffff'} />
       </g>
       {/* head */}
       <circle cx={10} cy={7} r={4.6} fill={skin} />
@@ -59,7 +59,7 @@ function Rider({ line, seed, size, front }: { line: number; seed: number; size: 
  * One train car from above, in a 100×100 box, facing east (mirror for west).
  * `open`: roof off, so the two seats show (berthed trains); `riders` fills them.
  */
-function Car({ x, line, lead, tail, open, riders = 0, carIndex }: { x: number; line: number; lead: boolean; tail: boolean; open: boolean; riders?: number; carIndex: number }) {
+function Car({ x, line, lead, tail, open, riders = 0, carIndex, arrow }: { arrow?: boolean; x: number; line: number; lead: boolean; tail: boolean; open: boolean; riders?: number; carIndex: number }) {
   const color = LINE_COLORS[line];
   const noseR = lead ? 26 : 9;
   const tailR = tail && !lead ? 14 : 9;
@@ -97,6 +97,21 @@ function Car({ x, line, lead, tail, open, riders = 0, carIndex }: { x: number; l
           <rect x={x + 12} y={30} width={lead ? 66 : 76} height={40} rx={6} fill="#ece6d8" />
           {seats}
         </>
+      ) : arrow ? (
+        // In the yard the whole roof is the line's color, with its badge on the back car and an arrow up front.
+        <>
+          <rect x={x + 9} y={28} width={lead ? 68 : 82} height={44} rx={8} fill={color} stroke="#00000055" strokeWidth={2} />
+          <path d={`M${x + 14} 33 H${x + (lead ? 70 : 84)}`} stroke="#ffffff" strokeOpacity={0.35} strokeWidth={4} strokeLinecap="round" />
+          {lead ? (
+            <path d={`M${x + 20} 50 H${x + 56} M${x + 42} 35 L${x + 58} 50 L${x + 42} 65`} fill="none" stroke={line === 5 ? '#2b2f33' : '#ffffff'} strokeWidth={10} strokeLinecap="round" strokeLinejoin="round" />
+          ) : (
+            tail && (
+              <g transform={`translate(${x + 32} 33) scale(2.4)`}>
+                <LineShape line={line} fill={line === 5 ? '#2b2f33' : '#ffffff'} />
+              </g>
+            )
+          )}
+        </>
       ) : (
         <>
           {/* roof: panel seams, an AC unit and two vents */}
@@ -132,31 +147,36 @@ function Car({ x, line, lead, tail, open, riders = 0, carIndex }: { x: number; l
 }
 
 /** A string of cars (one per cell), with couplers, facing `dir`. */
-function Train({ len, line, dir, cell, open, riders, dim }: { len: number; line: number; dir: 'e' | 'w'; cell: number; open?: boolean; riders?: number; dim?: boolean }) {
+function Train({ len, line, dir, cell, open, riders, arrow }: { arrow?: boolean; len: number; line: number; dir: 'e' | 'w'; cell: number; open?: boolean; riders?: number }) {
   return (
-    <svg width={len * cell} height={cell} viewBox={`0 0 ${len * 100} 100`} aria-hidden="true" style={{ overflow: 'visible', filter: dim ? 'saturate(0.55) brightness(0.9)' : undefined, display: 'block' }}>
+    <svg width={len * cell} height={cell} viewBox={`0 0 ${len * 100} 100`} aria-hidden="true" style={{ overflow: 'visible', display: 'block' }}>
       <g transform={dir === 'w' ? `translate(${len * 100} 0) scale(-1 1)` : undefined}>
         {Array.from({ length: len - 1 }, (_, i) => (
           <rect key={`c${i}`} x={(i + 1) * 100 - 6} y={44} width={12} height={12} rx={2} fill="#3b4046" />
         ))}
         {Array.from({ length: len }, (_, i) => (
-          <Car key={i} x={i * 100} line={line} lead={i === len - 1} tail={i === 0} open={Boolean(open)} riders={riders} carIndex={dir === 'w' ? len - 1 - i : i} />
+          <Car key={i} x={i * 100} line={line} lead={i === len - 1} tail={i === 0} open={Boolean(open)} arrow={arrow} riders={riders} carIndex={dir === 'w' ? len - 1 - i : i} />
         ))}
       </g>
     </svg>
   );
 }
 
-/** The yard: gravel, wooden ties, steel rails, and painted exit arrows at both throats. */
-function YardBed({ rows, cols, cell }: { rows: number; cols: number; cell: number }) {
+/** A train turned the way it points, filling its cells in the yard. */
+function YardSprite({ t, cell }: { t: Pick<YardTrain, 'len' | 'line' | 'dir'>; cell: number }) {
+  if (t.dir === 'e' || t.dir === 'w') return <Train len={t.len} line={t.line} dir={t.dir} cell={cell} arrow />;
+  const L = t.len * cell;
+  return (
+    <span className="absolute left-0 top-0 block" style={{ width: L, height: cell, transformOrigin: '0 0', transform: t.dir === 's' ? `translate(${cell}px, 0) rotate(90deg)` : `translate(0, ${L}px) rotate(-90deg)` }}>
+      <Train len={t.len} line={t.line} dir="e" cell={cell} arrow />
+    </span>
+  );
+}
+
+/** The yard floor: gravel with a faint crossing of rails, trees and sheds where nothing gets through. */
+function YardBed({ rows, cols, cell, walls }: { rows: number; cols: number; cell: number; walls: number[] }) {
   const W = cols * cell;
   const H = rows * cell;
-  const ties: ReactNode[] = [];
-  const step = cell / 3;
-  for (let r = 0; r < rows; r++) {
-    const cy = r * cell + cell / 2;
-    for (let x = step / 2; x < W; x += step) ties.push(<rect key={`${r}-${x.toFixed(1)}`} x={x - cell * 0.045} y={cy - cell * 0.34} width={cell * 0.09} height={cell * 0.68} rx={1} fill="#6e4d36" />);
-  }
   return (
     <svg width={W} height={H} className="absolute inset-0" aria-hidden="true">
       <defs>
@@ -168,20 +188,33 @@ function YardBed({ rows, cols, cell }: { rows: number; cols: number; cell: numbe
         </pattern>
       </defs>
       <rect width={W} height={H} fill="url(#nt-gravel)" />
-      {ties}
-      {Array.from({ length: rows }, (_, r) => {
-        const cy = r * cell + cell / 2;
-        return (
-          <g key={r}>
-            {[-1, 1].map((side) => (
-              <g key={side}>
-                <rect x={0} y={cy + side * cell * 0.2 - 2} width={W} height={4} fill="#5f646a" />
-                <rect x={0} y={cy + side * cell * 0.2 - 2} width={W} height={1.4} fill="#d3d7db" />
-              </g>
-            ))}
-          </g>
-        );
-      })}
+      <g stroke="#6b665d" strokeWidth={2.5} opacity={0.55}>
+        {Array.from({ length: rows }, (_, r) => (
+          <path key={`r${r}`} d={`M0 ${(r + 0.32) * cell} H${W} M0 ${(r + 0.68) * cell} H${W}`} />
+        ))}
+        {Array.from({ length: cols }, (_, c) => (
+          <path key={`c${c}`} d={`M${(c + 0.32) * cell} 0 V${H} M${(c + 0.68) * cell} 0 V${H}`} />
+        ))}
+      </g>
+      {walls.map((w, i) => (
+        <g key={w} transform={`translate(${(w % cols) * cell} ${Math.floor(w / cols) * cell}) scale(${cell / 100})`}>
+          <ellipse cx={54} cy={60} rx={42} ry={38} fill="#000" opacity={0.25} />
+          {i % 2 ? (
+            <>
+              <rect x={12} y={14} width={76} height={72} rx={6} fill="#a3492f" stroke="#5c2617" strokeWidth={4} />
+              <path d="M12 50 H88" stroke="#5c2617" strokeWidth={5} />
+              <path d="M20 26 H80 M20 38 H80 M20 62 H80 M20 74 H80" stroke="#c4694c" strokeWidth={4} />
+            </>
+          ) : (
+            <>
+              <circle cx={50} cy={50} r={40} fill="#3f7a45" stroke="#234d2a" strokeWidth={4} />
+              <circle cx={38} cy={38} r={17} fill="#5b9a5c" />
+              <circle cx={62} cy={48} r={14} fill="#4f8d52" />
+              <circle cx={44} cy={64} r={12} fill="#6aab67" />
+            </>
+          )}
+        </g>
+      ))}
     </svg>
   );
 }
@@ -207,7 +240,7 @@ export function RushView({ session }: { session: GameSession<NextTrainState, Nex
   const [boardRef, box] = useElementSize<HTMLDivElement>();
   const [leaving, setLeaving] = useState<Leaving[]>([]);
   const [departing, setDeparting] = useState<Departing[]>([]);
-  const [bump, setBump] = useState<{ id: number; n: number } | null>(null);
+  const [bump, setBump] = useState<{ id: number; n: number; by: number | null; room: number } | null>(null);
   const [hint, setHint] = useState<number | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const timers = useRef<number[]>([]);
@@ -233,13 +266,14 @@ export function RushView({ session }: { session: GameSession<NextTrainState, Nex
   }, [state.berths, state.yard, reduced]);
 
   const width = Math.min(box.width - 12, 560);
-  const queueH = 54;
-  // The yard takes what it needs (width usually decides), and the berths grow into whatever height is left.
-  const yardH = Math.max(120, box.height - queueH - 56 * 2 - 56);
+  const rowH = 32;
+  const queueH = rowH * 2 + 22;
+  const bayW = (width - 6 * (BERTHS - 1)) / BERTHS;
+  const berthCell = Math.floor((bayW - 8) / 3);
+  const bayH = berthCell + 30;
+  // The yard takes what it needs: width usually decides.
+  const yardH = Math.max(120, box.height - queueH - bayH - 62);
   const cell = Math.max(26, Math.floor(Math.min((width - 14) / state.cols, yardH / state.rows, 66)));
-  const bayH = Math.max(56, Math.min(96, Math.floor((box.height - queueH - state.rows * cell - 14 - 56) / 2)));
-  const bayW = (width - 8) / 2;
-  const berthCell = Math.max(22, Math.min(bayH * 0.72, Math.floor((bayW - 18) / 3.2)));
 
   const flash = (msg: string) => {
     setNote(msg);
@@ -251,9 +285,9 @@ export function RushView({ session }: { session: GameSession<NextTrainState, Nex
     const r = dispatch(state, t.id);
     if (!r) return;
     if (r === 'blocked' || r === 'full') {
-      setBump({ id: t.id, n: (bump?.n ?? 0) + 1 });
+      setBump({ id: t.id, n: (bump?.n ?? 0) + 1, by: r === 'blocked' ? blockerOf(state, t)?.id ?? null : null, room: r === 'blocked' ? roomAhead(state, t) : 0 });
       feedback('invalid');
-      flash(r === 'full' ? 'All four berths are full.' : 'A train is blocking its way out.');
+      flash(r === 'full' ? 'All five berths are full.' : 'Something is in its way.');
       return;
     }
     const l = { key: `${t.id}-${Date.now()}`, train: t };
@@ -267,13 +301,14 @@ export function RushView({ session }: { session: GameSession<NextTrainState, Nex
     const id = rushHint(state);
     if (id === null) return;
     session.noteHint();
-    setHint(id);
+    if (id === 'undo') flash('This yard is jammed for good. Undo a move or two.');
+    else setHint(id);
     feedback('tap');
   };
 
-  const front = state.queue.slice(0, Math.max(6, Math.floor((width - 60) / 22)));
+  const perRow = Math.max(8, Math.floor((width - 14) / 22));
+  const front = state.queue.slice(0, perRow * 2 - 2);
   const more = state.queue.length - front.length;
-  const left = state.yard.length;
   // A stable look for each rider: their place counted from the back of the line never changes.
   const riderSeed = (i: number) => (state.queue.length - i) * 5;
 
@@ -289,22 +324,24 @@ export function RushView({ session }: { session: GameSession<NextTrainState, Nex
             >
               <div className="absolute inset-x-0 top-0 h-2 bg-[#4a3a2c]" />
               <div className="absolute inset-x-0 bottom-0 h-1.5" style={{ background: 'repeating-linear-gradient(90deg, #f2efe6 0 6px, #fff7c2 6px 9px)' }} />
-              <div className="absolute left-1.5 top-2.5 z-10 rounded bg-[#2b2622] px-1.5 py-0.5 font-sans text-[9px] font-black uppercase tracking-wider text-[#ffd23f]">Next ▸ board</div>
-              <div className="absolute bottom-1.5 left-1.5 right-10 flex items-end gap-[2px] overflow-hidden">
-                {front.map((line, i) => (
-                  <span key={`${state.queue.length - i}`} className="shrink-0 transition-transform duration-300">
-                    <Rider line={line} seed={riderSeed(i)} size={i === 0 ? 34 : 27} front={i === 0} />
+              {front.map((line, i) => {
+                // The line snakes: the front row runs left to right, the row behind it comes back.
+                const back = i >= perRow;
+                const col = back ? perRow - 1 - (i - perRow) : i;
+                return (
+                  <span key={`${state.queue.length - i}`} className="absolute transition-all duration-300" style={{ left: 7 + col * 22, bottom: back ? rowH + 9 : 8, zIndex: back ? 0 : 1 }}>
+                    <Rider line={line} seed={riderSeed(i)} size={i === 0 ? 34 : 28} front={i === 0} />
                   </span>
-                ))}
+                );
+              })}
+              <div className="absolute inset-0 flex items-center justify-center">
                 {state.queue.length === 0 && <span className="pb-2 text-xs font-bold text-[#2b2622]">Everyone's aboard! 🎉</span>}
               </div>
-              <span className="absolute bottom-2 right-1.5 rounded-full bg-[#2b2622]/80 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">
-                {more > 0 ? `+${more}` : state.queue.length}
-              </span>
+              {more > 0 && <span className="absolute left-1.5 z-10 rounded-full bg-[#2b2622]/85 px-2 py-0.5 text-[12px] font-bold tabular-nums text-white" style={{ bottom: rowH + 16 }}>+{more}</span>}
             </div>
 
             {/* Berths: open-top trains filling up seat by seat */}
-            <div className="grid w-full grid-cols-2 gap-2" style={{ maxWidth: width }}>
+            <div className="grid w-full grid-cols-5 gap-1.5" style={{ maxWidth: width }}>
               {Array.from({ length: BERTHS }, (_, i) => {
                 const b = state.berths[i];
                 const leavingHere = departing.filter((d) => d.berth === i);
@@ -315,26 +352,25 @@ export function RushView({ session }: { session: GameSession<NextTrainState, Nex
                     <div className="absolute inset-x-0" style={{ top: bayH / 2 - berthCell * 0.25, height: berthCell * 0.5 + 6, background: 'repeating-linear-gradient(90deg, #6e4d36 0 4px, transparent 4px 13px)' }} />
                     <div className="absolute inset-x-0 h-[3px] bg-[#c9cdd1]" style={{ top: bayH / 2 - berthCell * 0.2 }} />
                     <div className="absolute inset-x-0 h-[3px] bg-[#c9cdd1]" style={{ top: bayH / 2 + berthCell * 0.2 }} />
-                    <span className="absolute right-1.5 top-1.5 z-10 rounded bg-black/45 px-1 text-[9px] font-bold uppercase tracking-wider text-white/90">Berth {i + 1}</span>
                     {b ? (
-                      <div className="absolute left-1.5 flex items-center gap-1.5" style={{ top: bayH / 2 - berthCell / 2 + 2 }} aria-label={`${LINE_NAMES[b.line]} train, ${b.riders} of ${capacity(b.len)} aboard`}>
+                      <div className="absolute inset-x-1 flex flex-col items-center gap-0.5 animate-pop-in" key={b.trainId} style={{ top: 7 }} aria-label={`${LINE_NAMES[b.line]} train, ${b.riders} of ${capacity(b.len)} aboard`}>
                         <Train len={b.len} line={b.line} dir="w" cell={berthCell} open riders={b.riders} />
-                        <span className="rounded-full bg-black/50 px-1.5 text-[10px] font-bold tabular-nums text-white">
+                        <span className="rounded-full bg-black/60 px-1.5 text-[12px] font-bold leading-[1.35] tabular-nums text-white">
                           {b.riders}/{capacity(b.len)}
                         </span>
                       </div>
                     ) : (
                       !leavingHere.length && (
                         <div className="absolute inset-0 flex items-center justify-center">
-                          <span className="rounded-full border-2 border-dashed border-white/40 px-2.5 py-0.5 text-[11px] font-bold text-white/70">open</span>
+                          <span className="rounded-full border-2 border-dashed border-white/50 bg-[#3a362f] px-2 py-0.5 text-[12px] font-bold text-white/85">open</span>
                         </div>
                       )
                     )}
                     {leavingHere.map((d) => (
                       <div
                         key={d.key}
-                        className="pointer-events-none absolute left-1.5"
-                        style={{ top: bayH / 2 - berthCell / 2 + 2, ['--zx' as string]: `${-(bayW + 40)}px`, ['--zy' as string]: '0px', animation: 'arrow-zip 0.85s cubic-bezier(0.55, 0, 0.9, 0.45) forwards' } as CSSProperties}
+                        className="pointer-events-none absolute left-1"
+                        style={{ top: 7, ['--zx' as string]: `${-(bayW + 40)}px`, ['--zy' as string]: '0px', animation: 'arrow-zip 0.85s cubic-bezier(0.55, 0, 0.9, 0.45) forwards' } as CSSProperties}
                       >
                         <Train len={d.b.len} line={d.b.line} dir="w" cell={berthCell} open riders={d.b.riders} />
                       </div>
@@ -343,62 +379,60 @@ export function RushView({ session }: { session: GameSession<NextTrainState, Nex
                 );
               })}
             </div>
-            <div className="h-4 text-center text-[11px] font-semibold text-game-accent2">{note ?? (left ? `${left} train${left === 1 ? '' : 's'} in the yard · green light = clear to go` : '')}</div>
+            <div className="h-5 text-center text-[13px] font-semibold" role="status">{note ? <span className="text-game-accent2">{note}</span> : state.yard.length ? <span className="text-game-muted">Tap a train to drive it out</span> : null}</div>
 
             {/* The rail yard */}
             <div className="relative my-auto rounded-2xl p-[7px] shadow-[0_6px_16px_-6px_rgba(0,0,0,0.5)]" style={{ width: state.cols * cell + 14, background: 'linear-gradient(#6b6458, #57514a)' }}>
               <div className="relative overflow-hidden rounded-lg" style={{ width: state.cols * cell, height: state.rows * cell }}>
-                <YardBed rows={state.rows} cols={state.cols} cell={cell} />
+                <YardBed rows={state.rows} cols={state.cols} cell={cell} walls={state.walls} />
                 {state.yard.map((t) => {
-                  const free = canLeave(state.yard, t);
-                  const noseX = t.dir === 'e' ? (t.col + t.len) * cell - 2 : t.col * cell + 2;
+                  const free = canLeave(state, t);
+                  const [dr, dc] = STEP[t.dir];
+                  const across = dr === 0;
+                  const w = (across ? t.len : 1) * cell;
+                  const h = (across ? 1 : t.len) * cell;
+                  const bumped = bump?.id === t.id;
+                  // A blocked train rolls up to whatever stops it and backs off again.
+                  const roll = bumped ? bump.room * cell + 4 : 0;
                   return (
-                    <div key={`${t.id}-${bump?.id === t.id ? bump.n : 0}`}>
-                      <button
-                        type="button"
-                        onClick={() => tap(t)}
-                        aria-label={`${LINE_NAMES[t.line]} train, ${t.len} cars, heading ${t.dir === 'e' ? 'east' : 'west'}${free ? ', clear to go' : ', blocked'}`}
-                        className={cx('absolute rounded-md', bump?.id === t.id && 'animate-shake', hint === t.id && 'animate-hint')}
-                        style={{ left: t.col * cell, top: t.row * cell, width: t.len * cell, height: cell }}
-                      >
-                        <Train len={t.len} line={t.line} dir={t.dir} cell={cell} dim={!free} />
-                      </button>
+                    <button
+                      key={`${t.id}-${bumped ? bump.n : 0}`}
+                      type="button"
+                      onClick={() => tap(t)}
+                      aria-label={`${LINE_NAMES[t.line]} train, ${t.len} cars, pointing ${{ n: 'up', e: 'right', s: 'down', w: 'left' }[t.dir]}${free ? ', clear to go' : ', blocked'}`}
+                      className={cx('absolute rounded-md', bumped && !reduced && 'train-bump', bump?.by === t.id && !bumped && !reduced && 'animate-shake', hint === t.id && 'animate-hint z-10')}
+                      style={{ left: t.col * cell, top: t.row * cell, width: w, height: h, ['--bx' as string]: `${dc * roll}px`, ['--by' as string]: `${dr * roll}px` } as CSSProperties}
+                    >
+                      <YardSprite t={t} cell={cell} />
                       {/* the nose signal */}
                       <span
-                        className={cx('pointer-events-none absolute rounded-full ring-2 ring-black/50', free && 'animate-pulse-soft')}
-                        style={{
-                          left: noseX - 4,
-                          top: t.row * cell + cell / 2 - 4,
-                          width: 8,
-                          height: 8,
-                          background: free ? '#3ee07a' : '#ff3b3b',
-                          boxShadow: free ? '0 0 8px #3ee07a' : '0 0 5px #ff3b3b',
-                        }}
+                        className="pointer-events-none absolute h-[9px] w-[9px] rounded-full ring-2 ring-black/60"
+                        style={{ left: w / 2 - 4.5 + dc * (w / 2 - 6), top: h / 2 - 4.5 + dr * (h / 2 - 6), background: free ? '#3ee07a' : '#ff3b3b', boxShadow: free ? '0 0 8px #3ee07a' : undefined }}
                       />
+                    </button>
+                  );
+                })}
+                {leaving.map((l) => {
+                  const [dr, dc] = STEP[l.train.dir];
+                  return (
+                    <div
+                      key={l.key}
+                      className="pointer-events-none absolute z-20"
+                      style={
+                        {
+                          left: l.train.col * cell,
+                          top: l.train.row * cell,
+                          ['--zx' as string]: `${dc * (state.cols + 1) * cell}px`,
+                          ['--zy' as string]: `${dr * (state.rows + 1) * cell}px`,
+                          animation: 'arrow-zip 0.44s cubic-bezier(0.5, 0, 0.9, 0.5) forwards',
+                        } as CSSProperties
+                      }
+                    >
+                      <YardSprite t={l.train} cell={cell} />
                     </div>
                   );
                 })}
-                {leaving.map((l) => (
-                  <div
-                    key={l.key}
-                    className="pointer-events-none absolute"
-                    style={
-                      {
-                        left: l.train.col * cell,
-                        top: l.train.row * cell,
-                        ['--zx' as string]: `${(l.train.dir === 'e' ? 1 : -1) * (state.cols + 1) * cell}px`,
-                        ['--zy' as string]: '0px',
-                        animation: 'arrow-zip 0.44s cubic-bezier(0.5, 0, 0.9, 0.5) forwards',
-                      } as CSSProperties
-                    }
-                  >
-                    <Train len={l.train.len} line={l.train.line} dir={l.train.dir} cell={cell} />
-                  </div>
-                ))}
               </div>
-              {/* Yard throats: trains leave east or west */}
-              <span className="absolute -left-0.5 top-1/2 -translate-x-full -translate-y-1/2 rounded-l-md bg-[#2b2622] px-0.5 py-1 text-[10px] font-black leading-none text-[#ffd23f]">◀</span>
-              <span className="absolute -right-0.5 top-1/2 -translate-y-1/2 translate-x-full rounded-r-md bg-[#2b2622] px-0.5 py-1 text-[10px] font-black leading-none text-[#ffd23f]">▶</span>
             </div>
           </>
         )}

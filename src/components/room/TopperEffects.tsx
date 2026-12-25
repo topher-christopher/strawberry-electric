@@ -86,6 +86,26 @@ export function TopperEffect({ id, anchor }: Props) {
       return <GlobeFlurry />;
     case 'topper-snowglobe-village-26':
       return <VillageFlurry />;
+    case 'topper-tesla':
+      return <DriveOff text="whirrr..." color="#c9202f" />;
+    case 'topper-cybertruck':
+      return <ShatterProof />;
+    case 'topper-supercharger':
+      return (
+        <>
+          <Signal />
+          <Bubble text="1,000 miles!" color="#1c8f4a" />
+        </>
+      );
+    case 'topper-golden':
+      return (
+        <>
+          <Hearts />
+          <Bubble text="WOOF!" color="#a8681c" />
+        </>
+      );
+    case 'topper-blue-crab':
+      return <Bubble text="snip snip!" color="#1f5da8" />;
     // The living toppers react on their own (sway, watering, Pete getting up).
     case 'topper-vase':
       return <Sparkles color="#ffd6ec" />;
@@ -300,6 +320,38 @@ function HotSlice() {
           <path d="M50 34 q3 -3 5 0 q-3 3 -5 0 Z" fill="#3f8a3c" />
         </g>
       </svg>
+    </span>
+  );
+}
+
+/** Speed lines and a very quiet motor. */
+function DriveOff({ text, color }: { text: string; color: string }) {
+  return (
+    <span className={layer}>
+      <svg viewBox="0 0 100 100" style={overlay}>
+        {[62, 74, 86].map((y, i) => (
+          <path key={y} d={`M4 ${y} h-16`} stroke="#bfefff" strokeWidth="2.400" strokeLinecap="round" className="speed-line" style={delay(i * 70)} />
+        ))}
+      </svg>
+      <span className="speech-pop" style={{ color }}>
+        {text}
+      </span>
+    </span>
+  );
+}
+
+/** A steel ball hits the "armor" glass. Whoops. */
+function ShatterProof() {
+  return (
+    <span className={layer}>
+      <svg viewBox="0 0 100 100" style={overlay}>
+        <g className="tree-light" stroke="#fff" strokeWidth="1.200" fill="none" strokeLinecap="round">
+          <path d="M42 66 l-9 -6 M42 66 l-7 6 M42 66 l3 -9 M42 66 l10 -4 M42 66 l8 6 M42 66 l-1 8 M37 61 l4 -3 5 1 4 5 -2 5 -6 1 -5 -4Z" />
+        </g>
+      </svg>
+      <span className="speech-pop" style={{ color: '#4c535d' }}>
+        ...oops!
+      </span>
     </span>
   );
 }

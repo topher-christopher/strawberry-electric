@@ -281,9 +281,24 @@ export interface Meld {
 }
 
 export interface Pattern {
-  id: 'all-chows' | 'all-pongs' | 'half-flush' | 'full-flush' | 'self-drawn' | 'concealed' | 'dragon-pong' | 'flowers';
+  id: 'all-chows' | 'all-pongs' | 'straight' | 'half-flush' | 'full-flush' | 'self-drawn' | 'concealed' | 'dragon-pong' | 'flowers';
   name: string;
   fan: number;
+}
+
+/** 1-2-3, 4-5-6 and 7-8-9 of one suit as three of the four sets (called or not). */
+function hasStraight(c: readonly number[], melds: readonly Meld[]): boolean {
+  return [0, 9, 18].some((suit) => {
+    const rest = c.slice();
+    let made = melds.length;
+    for (const start of [0, 3, 6]) {
+      const first = suit + start;
+      if (melds.some((m) => m.kind === 'chow' && Math.min(...m.tiles.map(kindOf)) === first)) continue;
+      for (let d = 0; d < 3; d++) if (--rest[first + d] < 0) return false;
+      made++;
+    }
+    return made <= 4 && isComplete(rest, made);
+  });
 }
 
 /** The scoring patterns in a winning hand. */
@@ -295,8 +310,10 @@ export function patternsOf(hand: readonly number[], melds: readonly Meld[], flow
   const honors = all.some(isHonor);
   if (melds.every((m) => m.kind === 'chow') && splitsAll(c, 'chows')) out.push({ id: 'all-chows', name: 'All Chows', fan: 1 });
   if (melds.every((m) => m.kind !== 'chow') && splitsAll(c, 'pongs')) out.push({ id: 'all-pongs', name: 'All Pongs', fan: 3 });
+  if (hasStraight(c, melds)) out.push({ id: 'straight', name: 'Full Straight', fan: 2 });
   if (suits.size === 1 && !honors) out.push({ id: 'full-flush', name: 'Full Flush', fan: 6 });
   else if (suits.size === 1 && honors) out.push({ id: 'half-flush', name: 'Half Flush', fan: 3 });
+  else if (suits.size === 0) out.push({ id: 'half-flush', name: 'All Honors', fan: 6 });
   if (selfDrawn) out.push({ id: 'self-drawn', name: 'Self-Drawn', fan: 1 });
   if (melds.every((m) => m.from === undefined)) out.push({ id: 'concealed', name: 'Concealed Hand', fan: 1 });
   const dragonSets = melds.filter((m) => m.kind !== 'chow' && isDragon(kindOf(m.tiles[0]))).length + [31, 32, 33].filter((k) => c[k] >= 3).length;

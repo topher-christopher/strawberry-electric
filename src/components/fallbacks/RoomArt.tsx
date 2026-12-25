@@ -3,6 +3,7 @@
  * PNGs are dropped into `public/assets/room/...` (see artManifest.ts).
  */
 import { ArcyDrivePoster, AstoriaFishermenPoster, AstoriaSeaLionsPoster, ChristmasCarolPoster, DingoPoster, DjoPoster, FlipturnPoster, HippoCampusPoster, LurayPoster, XrayAnklePoster, XrayElbowPoster, ZenonPoster } from './PostersV18';
+import { BlueCrabPoster, BlueCrabTopper, ChargerTopper, CybertruckTopper, GoldenBeachPoster, GoldenPoster, GoldenTopper, MississippiPoster, OleMissPoster, TeslaChargePoster, TeslaCoastPoster, TeslaCyberPoster, TeslaSedanTopper, TeslaSpacePoster } from './PersonalArt';
 import { OrchidArt, PeteArt, VaseThumbArt } from './PlantsArt';
 import type { AlaniId, LavaId, PosterId, TopperArtId } from '@/config/artManifest';
 import { useId } from 'react';
@@ -58,6 +59,24 @@ export function PosterArt({ id }: { id: PosterId }) {
       return <LurayPoster u={u} />;
     case 'poster-zenon':
       return <ZenonPoster u={u} />;
+    case 'poster-tesla-coast':
+      return <TeslaCoastPoster u={u} />;
+    case 'poster-tesla-cybertruck':
+      return <TeslaCyberPoster />;
+    case 'poster-tesla-charge':
+      return <TeslaChargePoster />;
+    case 'poster-tesla-space':
+      return <TeslaSpacePoster u={u} />;
+    case 'poster-golden':
+      return <GoldenPoster />;
+    case 'poster-golden-beach':
+      return <GoldenBeachPoster />;
+    case 'poster-mississippi':
+      return <MississippiPoster />;
+    case 'poster-ole-miss':
+      return <OleMissPoster />;
+    case 'poster-blue-crab':
+      return <BlueCrabPoster u={u} />;
     case 'poster-mario-bros':
       return <MarioBrosPoster />;
     case 'poster-sonic':
@@ -296,6 +315,16 @@ export function TopperArt({ id, lava = 'pink' }: { id: TopperArtId; lava?: LavaI
       return <VaseThumbArt />;
     case 'topper-orchid':
       return <OrchidArt growth={60} />;
+    case 'topper-tesla':
+      return <TeslaSedanTopper />;
+    case 'topper-cybertruck':
+      return <CybertruckTopper />;
+    case 'topper-supercharger':
+      return <ChargerTopper />;
+    case 'topper-golden':
+      return <GoldenTopper />;
+    case 'topper-blue-crab':
+      return <BlueCrabTopper />;
     case 'topper-pete':
       return <PeteArt />;
     case 'topper-2':

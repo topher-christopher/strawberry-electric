@@ -85,8 +85,8 @@ export const GAME_MODES: Record<GameId, GameModeDef[]> = {
     { key: 'hard', label: 'Hard', target: 2300 },
   ],
   'pop-them-2': [
-    { key: 'classic', label: 'Classic Clear', target: 4000 },
-    { key: 'waves', label: '3-Wave Cascade', target: 12000 },
+    { key: 'classic', label: 'One Sheet', target: 3800 },
+    { key: 'waves', label: '3-Sheet Run', target: 10000 },
   ],
   // Next Train's old 'flow' mode carries over as Endless (see the v6 store migration).
   'track-operator': [
@@ -98,7 +98,10 @@ export const GAME_MODES: Record<GameId, GameModeDef[]> = {
     { key: 'coach', label: 'Guided Table', target: 1200 },
     { key: 'drills', label: 'Strategy Drills', target: 1050 },
     { key: 'free', label: 'Open Table', target: 1500 },
+    { key: 'match', label: 'East Round', target: 2200, extra: true },
+    { key: 'quest', label: 'Hand Quest', target: 1500, extra: true },
   ],
+  wordberry: [{ key: 'classic', label: 'Classic', target: 1200 }],
   'tape-jam': [
     { key: 'easy', label: 'Easy', target: 1300 },
     { key: 'medium', label: 'Medium', target: 1900 },
@@ -124,7 +127,7 @@ export function modeKeyFor(id: GameId, options: Record<string, string>): string 
     case 'track-operator':
       return options.shift === 'full' || options.shift === 'endless' ? options.shift : 'short';
     case 'mahjong':
-      return options.mode === 'drills' || options.mode === 'free' ? options.mode : 'coach';
+      return ['drills', 'free', 'match', 'quest'].includes(options.mode) ? options.mode : 'coach';
     case 'pop-them-2':
       return options.mode === 'waves' ? 'waves' : 'classic';
     case 'arrow-tap-away':

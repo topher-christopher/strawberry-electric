@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { MiniGameShell } from '@/components/MiniGameShell';
 import { ArtSlot } from '@/components/ArtSlot';
 import { EmblemGroup } from '@/components/fallbacks/Emblem';
@@ -8,7 +8,7 @@ import { useElementSize } from '@/hooks/useElementSize';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { feedback } from '@/utils/feedback';
 import { cx, formatNumber } from '@/utils/format';
-import { bestTap, groupAt, groupsOf, hoardMultiplier, popPoints, popThem2Engine, tap, tilesToGo, WAVES, type Booster, type P2State, type P2Tile, type TapResult } from './engine';
+import { adjacent, bestMove, goalLeft, orderFilled, play, popThem2Engine, sheetsIn, type Booster, type Cell, type P2Goal, type P2Move, type P2Result, type P2State, type P2Step, type P2Tile } from './engine';
 
 const stickers = artManifest.games['pop-them-2'].stamps;
 
@@ -115,6 +115,8 @@ interface Beam {
   targets: { x: number; y: number }[];
   color: string;
   delay: number;
+  /** Bombs: squares out from the middle. */
+  reach?: number;
 }
 
 /** One confetti shard thrown by a pop (v1.10). */
@@ -132,403 +134,368 @@ interface Bit {
   delay: number;
 }
 
-/** Holding a sticker: its whole group lifts, with what the pop would score. */
-interface Press {
-  ids: Set<number>;
-  c: number;
-  r: number;
-  label: string;
-  sub: string;
-  big: boolean;
+const BIT_CAP = 80;
+/** One beat of a cascade: pop, then fall. */
+const BEAT = 430;
+const SWAP_MS = 190;
+
+const BOOSTER_NAME: Record<Booster, string> = { 'zap-h': 'Row Zapper', 'zap-v': 'Column Zapper', bomb: 'Sticker Bomb', bolt: 'Electric Bolt' };
+const BOOSTER_DOES: Record<Booster, string> = { 'zap-h': 'clears its row', 'zap-v': 'clears its column', bomb: 'clears 3×3', bolt: 'clears a whole pattern' };
+const CHEER = ['', '', 'Sweet!', 'Peel-good!', 'Electric!', 'STRAWBERRY ELECTRIC!'];
+
+/** What's on screen while a move plays out (the real state is already saved). */
+interface Shown {
+  cols: P2Tile[][];
+  foil: number[][];
+  goals: P2Goal[];
 }
 
-/** Where each sticker sits, by id (to see which ones fell after a pop). */
-function positions(s: P2State): Map<number, string> {
-  const m = new Map<number, string>();
-  s.cols.forEach((col, c) => col.forEach((t, r) => m.set(t.id, `${c},${r}`)));
-  return m;
+function FoilIcon() {
+  return <span className="p2-foil block h-full w-full rounded-[24%]" />;
 }
-
-const BIT_CAP = 90;
-
-const tierOf = (n: number) => (n >= 18 ? 3 : n >= 13 ? 2 : n >= 6 ? 1 : 0);
-const TIER_WORD = ['', 'Nice!', 'BIG POP!', 'MEGA POP!'];
-const BOOSTER_NAME: Record<Booster, string> = { 'zap-h': 'Row Zapper!', 'zap-v': 'Column Zapper!', bomb: 'Sticker Bomb!', bolt: 'Strawberry Electric Bolt!' };
 
 export default function PopThem2() {
   const session = useGameSession(popThem2Engine);
   const { state } = session;
   const reduced = useReducedMotion();
   const [boardRef, board] = useElementSize<HTMLDivElement>();
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [picked, setPicked] = useState<Cell | null>(null);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const [beams, setBeams] = useState<Beam[]>([]);
-  const [floater, setFloater] = useState<{ key: number; title: string; points: number; x: number; y: number; tier: number } | null>(null);
-  const [banner, setBanner] = useState<{ key: number; text: string } | null>(null);
-  const [hint, setHint] = useState<Set<number> | null>(null);
-  const [nudge, setNudge] = useState<{ id: number; n: number } | null>(null);
-  const [freshFrom, setFreshFrom] = useState<number | null>(null);
-  const [morph, setMorph] = useState<Set<number>>(new Set());
-  const [born, setBorn] = useState<number | null>(null);
-  const [shock, setShock] = useState<{ key: number; x: number; y: number; tier: number } | null>(null);
   const [bits, setBits] = useState<Bit[]>([]);
-  const [press, setPress] = useState<Press | null>(null);
-  /** Stickers that just fell: id → landing squash delay (ms), keyed by the pop that moved them. */
-  const [landed, setLanded] = useState<{ key: number; delays: Map<number, number> } | null>(null);
-  const [flash, setFlash] = useState<{ key: number; x: number; y: number } | null>(null);
+  const [floater, setFloater] = useState<{ key: number; title: string; points: number; big: boolean } | null>(null);
+  const [banner, setBanner] = useState<{ key: number; text: string } | null>(null);
+  const [hint, setHint] = useState<P2Move | null>(null);
+  const [nudge, setNudge] = useState<{ ids: number[]; n: number } | null>(null);
+  const [freshFrom, setFreshFrom] = useState<number | null>(null);
+  const [born, setBorn] = useState<Set<number>>(new Set());
+  const [hold, setHold] = useState(0);
+  const drag = useRef<{ cell: Cell; x: number; y: number; done: boolean } | null>(null);
   const timers = useRef<number[]>([]);
+  const busy = useRef(false);
 
+  const stopShow = () => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+    busy.current = false;
+    setShown(null);
+    setGhosts([]);
+    setBeams([]);
+    setBits([]);
+  };
+  // Undo, a new deal or a resumed board replaces the sheet: drop any animation still running.
+  const expected = useRef<P2State | null>(null);
   useEffect(() => {
     setHint(null);
-    setPress(null);
+    setPicked(null);
+    if (expected.current !== state) stopShow();
   }, [state]);
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
   const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms));
 
-  const cell = Math.floor(Math.max(24, Math.min((board.width - 20) / state.width, (board.height - 44) / state.height)));
+  const cols = shown?.cols ?? state.cols;
+  const foil = shown?.foil ?? state.foil;
+  const goals = shown?.goals ?? state.goals;
+
+  const cell = Math.floor(Math.max(28, Math.min((board.width - 20) / state.width, (board.height - 20) / state.height, 84)));
   const W = cell * state.width;
   const H = cell * state.height;
   const ox = (board.width - W) / 2;
-  const oy = Math.max(10, (board.height - H) / 2 + 12);
+  const oy = Math.max(8, (board.height - H) / 2);
   const pos = (c: number, r: number) => ({ x: ox + c * cell, y: oy + (state.height - 1 - r) * cell });
   const design = (kind: number) => (kind < 0 ? 0 : state.palette[kind]);
 
-  // Live hoard multipliers: a shimmering pill on every group of 6+.
-  const pills = useMemo(() => {
-    return groupsOf(state, 6).map((g) => {
-      const top = Math.max(...g.map(([, y]) => y));
-      const topCells = g.filter(([, y]) => y === top).map(([x]) => x);
-      const c = topCells[Math.floor(topCells.length / 2)];
-      const mult = hoardMultiplier(g.length);
-      return { key: `${state.cols[c][top].id}`, c, r: top, mult, n: g.length };
-    });
-  }, [state]);
-
-  /** Touch down: lift the group (or booster) and show what it's worth. */
-  const onPress = (c: number, r: number) => {
-    if (session.result) return;
-    const t = state.cols[c]?.[r];
-    if (!t) return;
-    if (t.fx) {
-      setPress({ ids: new Set([t.id]), c, r, label: BOOSTER_NAME[t.fx].replace('!', ''), sub: 'tap to set off', big: true });
-      return;
-    }
-    const g = groupAt(state, c, r);
-    if (g.length < 2) return;
-    const mult = hoardMultiplier(g.length);
-    // The bubble sits over the group's top row, so it never hides the stickers it's about.
-    const top = Math.max(...g.map(([, y]) => y));
-    const topCells = g.filter(([, y]) => y === top).map(([x]) => x).sort((a, b) => a - b);
-    setPress({ ids: new Set(g.map(([x, y]) => state.cols[x][y].id)), c: topCells[Math.floor(topCells.length / 2)], r: top, label: `+${formatNumber(popPoints(g.length))}`, sub: `${g.length} stickers${mult > 1 ? ` · ${mult}×` : ''}`, big: g.length >= 6 });
-  };
-
-  const onTap = (c: number, r: number) => {
-    if (session.result) return;
-    setPress(null);
-    const res = tap(state, c, r);
+  const move = (m: P2Move) => {
+    if (session.result || busy.current) return;
+    setPicked(null);
+    const res = play(state, m);
     if (!res) {
-      const t = state.cols[c][r];
-      setNudge({ id: t.id, n: (nudge?.n ?? 0) + 1 });
+      const ids = [m.from, m.to].flatMap((k) => (k ? [state.cols[k[0]][k[1]].id] : []));
+      setNudge((n) => ({ ids, n: (n?.n ?? 0) + 1 }));
       feedback('invalid');
       return;
     }
-    celebrate(res, c, r);
-    settle(state, res.next);
+    expected.current = res.next;
+    // The recap waits for the last cascade to finish.
+    const over = popThem2Engine.status(res.next) !== 'playing';
+    setHold(over && !reduced ? SWAP_MS + res.steps.length * BEAT + 500 : 0);
+    show(res, m);
     session.apply(res.next);
   };
 
-  /** Stickers that fell (or slid over) squash a little when they land. */
-  const settle = (before: P2State, after: P2State) => {
-    if (reduced) return;
-    const was = positions(before);
-    const delays = new Map<number, number>();
-    after.cols.forEach((col, c) =>
-      col.forEach((t, r) => {
-        const from = was.get(t.id);
-        if (!from || from === `${c},${r}`) return;
-        const [, fr] = from.split(',').map(Number);
-        delays.set(t.id, 170 + Math.max(0, fr - r) * 22 + c * 6);
-      }),
-    );
-    if (!delays.size) return;
-    const key = Date.now();
-    setLanded({ key, delays });
-    later(900, () => setLanded((l) => (l?.key === key ? null : l)));
+  /** Play a move back beat by beat. */
+  const show = (res: P2Result, m: P2Move) => {
+    feedback('move');
+    if (reduced) {
+      cheer(res);
+      return;
+    }
+    busy.current = true;
+    setShown({ cols: res.start, foil: state.foil, goals: state.goals });
+    res.steps.forEach((step, i) => {
+      later((m.to ? SWAP_MS : 30) + i * BEAT, () => {
+        beat(step, i, m.to ?? m.from);
+        setShown({ cols: step.cols, foil: step.foil, goals: step.goals });
+      });
+    });
+    later((m.to ? SWAP_MS : 30) + res.steps.length * BEAT, () => {
+      busy.current = false;
+      setShown(null);
+      if (res.sheet || res.shuffled) setFreshFrom(null);
+      cheer(res);
+    });
+    later((m.to ? SWAP_MS : 30) + res.steps.length * BEAT + 700, () => {
+      setBits([]);
+      setGhosts([]);
+    });
   };
 
-  const celebrate = (res: TapResult, c: number, r: number) => {
+  const cheer = (res: P2Result) => {
+    const key = Date.now();
+    const total = res.steps.reduce((n, s) => n + s.points, 0);
+    const title = CHEER[Math.min(CHEER.length - 1, Math.max(res.steps.length - 1, res.cleared >= 40 ? 5 : res.cleared >= 25 ? 4 : res.cleared >= 15 ? 3 : 0))];
+    if (title) setFloater({ key, title: `${title} ${res.cleared} stickers`, points: total, big: true });
+    if (res.sheet || res.shuffled) {
+      setBanner({ key, text: res.sheet ? `Sheet ${res.sheet} of ${sheetsIn(state.mode)}` : 'No swaps left to make: shuffled!' });
+      window.setTimeout(() => setBanner((b) => (b?.key === key ? null : b)), 1700);
+    }
+  };
+
+  const beat = (step: P2Step, n: number, at: Cell) => {
     const now = Date.now();
-    const origin = pos(c, r);
-    const dist = (x: number, y: number) => Math.min(Math.abs(x - c) + Math.abs(y - r), 14);
-    setGhosts(
-      res.cleared.map(({ tile, c: x, r: y }) => ({ key: `${tile.id}-${now}`, tile, ...pos(x, y), delay: reduced ? 0 : dist(x, y) * (res.kind === 'blast' ? 22 : 30) })),
-    );
-    later(520 + res.cleared.length * 4, () => setGhosts([]));
-    // Confetti in the stickers' own colors, flung away from where you tapped.
-    if (!reduced) {
-      const n0 = res.cleared.length;
-      const tier0 = Math.max(tierOf(res.kind === 'pop' ? res.group : n0), res.blasts.length ? 1 : 0);
-      const per = tier0 >= 2 ? 3 : 2;
-      const every = Math.max(1, Math.ceil((n0 * per) / BIT_CAP));
-      const cx0 = origin.x + cell / 2;
-      const cy0 = origin.y + cell / 2;
-      const out: Bit[] = [];
-      res.cleared.forEach(({ tile, c: x, r: y }, i) => {
-        if (i % every) return;
-        const p = pos(x, y);
-        const px = p.x + cell / 2;
-        const py = p.y + cell / 2;
-        const base = px === cx0 && py === cy0 ? Math.random() * Math.PI * 2 : Math.atan2(py - cy0, px - cx0);
-        const color = tile.kind < 0 && !tile.fx ? ['#ffd6ec', '#d9ceff', '#c4f5ee', '#ffe9b8'][i % 4] : DESIGN_COLORS[design(tile.kind)];
-        for (let k = 0; k < per; k++) {
-          const a = base + (Math.random() - 0.5) * 1.6;
-          const d = (26 + Math.random() * 46) * (1 + tier0 * 0.35);
-          out.push({
-            key: `${tile.id}-${k}-${now}`,
-            x: px,
-            y: py,
-            dx: Math.cos(a) * d,
-            dy: Math.sin(a) * d - 26 - Math.random() * 30,
-            rot: (Math.random() - 0.5) * 900,
-            size: 5 + Math.random() * 5 + tier0,
-            color,
-            round: Math.random() < 0.4,
-            star: tier0 >= 2 && k === 0 && i % 3 === 0,
-            delay: dist(x, y) * (res.kind === 'blast' ? 22 : 30) + Math.random() * 40,
-          });
-        }
-      });
-      setBits(out);
-      later(1100 + Math.min(14, n0) * 30, () => setBits((b) => (b.length && b[0].key.endsWith(`-${now}`) ? [] : b)));
+    const heart = n === 0 ? pos(...at) : null;
+    setFreshFrom(step.freshFrom);
+    setGhosts(step.cleared.map(({ tile, c, r }) => ({ key: `${tile.id}-${now}`, tile, ...pos(c, r), delay: step.blasts.length ? Math.min(Math.abs(c - at[0]) + Math.abs(r - at[1]), 8) * 16 : 0 })));
+    if (step.spawned.length) {
+      const ids = step.spawned.map((x) => x.id);
+      setBorn(new Set(ids));
+      later(600, () => setBorn(new Set()));
     }
-    if (res.blasts.length && !reduced) {
+    const mean = step.cleared.reduce((m, { c, r }) => ({ x: m.x + pos(c, r).x / step.cleared.length, y: m.y + pos(c, r).y / step.cleared.length }), { x: 0, y: 0 });
+    const from = heart ?? mean;
+    const every = Math.max(1, Math.ceil((step.cleared.length * 2) / BIT_CAP));
+    const out: Bit[] = [];
+    step.cleared.forEach(({ tile, c, r }, i) => {
+      if (i % every) return;
+      const p = pos(c, r);
+      const base = p.x === from.x && p.y === from.y ? Math.random() * Math.PI * 2 : Math.atan2(p.y - from.y, p.x - from.x);
+      const color = tile.kind < 0 ? ['#ffd6ec', '#d9ceff', '#c4f5ee', '#ffe9b8'][i % 4] : DESIGN_COLORS[design(tile.kind)];
+      for (let k = 0; k < 2; k++) {
+        const a = base + (Math.random() - 0.5) * 1.6;
+        const d = 26 + Math.random() * 46;
+        out.push({ key: `${tile.id}-${k}-${now}`, x: p.x + cell / 2, y: p.y + cell / 2, dx: Math.cos(a) * d, dy: Math.sin(a) * d - 26 - Math.random() * 30, rot: (Math.random() - 0.5) * 900, size: 5 + Math.random() * 5, color, round: Math.random() < 0.4, star: step.blasts.length > 0 && k === 0 && i % 4 === 0, delay: Math.random() * 40 });
+      }
+    });
+    setBits(out);
+    if (step.blasts.length) {
       setBeams(
-        res.blasts.map((b, i) => {
-          const p = pos(b.c, b.r);
-          return {
-            key: `${now}-${i}`,
-            fx: b.fx,
-            x: p.x + cell / 2,
-            y: p.y + cell / 2,
-            targets: b.fx === 'bolt' ? b.cells.slice(0, 40).map(([x, y]) => ({ x: pos(x, y).x + cell / 2, y: pos(x, y).y + cell / 2 })) : [],
-            color: DESIGN_COLORS[design(b.kind)],
-            delay: i * 90,
-          };
-        }),
+        step.blasts.slice(0, 24).map((b, i) => ({
+          key: `${now}-${i}`,
+          fx: b.fx,
+          x: pos(b.c, b.r).x + cell / 2,
+          y: pos(b.c, b.r).y + cell / 2,
+          targets: b.fx === 'bolt' ? b.cells.slice(0, 40).map(([x, y]) => ({ x: pos(x, y).x + cell / 2, y: pos(x, y).y + cell / 2 })) : [],
+          color: DESIGN_COLORS[design(b.kind)],
+          delay: i * 30,
+          reach: b.reach,
+        })),
       );
-      later(800 + res.blasts.length * 90, () => setBeams([]));
-    }
-    const n = res.cleared.length;
-    const tier = Math.max(tierOf(res.kind === 'pop' ? res.group : n), res.blasts.length >= 3 ? 3 : res.blasts.length ? 1 : 0);
-    const title = res.kind === 'blast' ? (res.blasts.length > 1 ? `CHAIN ×${res.blasts.length}!` : BOOSTER_NAME[res.blasts[0].fx]) : res.group >= 6 ? `${TIER_WORD[tier]} ${hoardMultiplier(res.group)}×` : '';
-    setFloater({ key: now, title, points: res.points, x: Math.min(Math.max(origin.x + cell / 2, 80), board.width - 80), y: origin.y - cell * 0.3, tier });
-    if (tier >= 3 && !reduced) {
-      setFlash({ key: now, x: origin.x + cell / 2, y: origin.y + cell / 2 });
-      later(700, () => setFlash((f) => (f?.key === now ? null : f)));
-    }
-    if (tier >= 1 && !reduced) {
-      setShock({ key: now, x: origin.x + cell / 2, y: origin.y + cell / 2, tier });
-      if (tier >= 2) {
-        const a = tier === 3 ? 7 : 4;
-        boardRef.current?.animate(
-          [
-            { transform: 'translate(0,0) scale(1)' },
-            { transform: `translate(${a}px, ${-a}px) scale(${1 + a / 400})`, offset: 0.15 },
-            { transform: `translate(${-a}px, ${a * 0.6}px)`, offset: 0.35 },
-            { transform: `translate(${a * 0.5}px, ${-a * 0.3}px)`, offset: 0.6 },
-            { transform: 'translate(0,0) scale(1)' },
-          ],
-          { duration: tier === 3 ? 540 : 380, easing: 'ease-out' },
-        );
+      later(700, () => setBeams([]));
+      if (step.cleared.length >= 9) {
+        const a = step.cleared.length >= 20 ? 7 : 4;
+        boardRef.current?.animate([{ transform: 'translate(0,0)' }, { transform: `translate(${a}px, ${-a}px)`, offset: 0.15 }, { transform: `translate(${-a}px, ${a * 0.6}px)`, offset: 0.4 }, { transform: 'translate(0,0)' }], { duration: 380, easing: 'ease-out' });
       }
     }
-    if (res.transformed.length) {
-      setMorph(new Set(res.transformed));
-      later(700, () => setMorph(new Set()));
+    feedback(step.blasts.length || step.cleared.length >= 9 ? 'clear' : 'pop');
+  };
+
+  /* Swipe a sticker, or tap it and then a neighbor. A picked power-up goes off on a second tap. */
+  const down = (e: RPointerEvent, at: Cell) => {
+    if (session.result || busy.current) return;
+    drag.current = { cell: at, x: e.clientX, y: e.clientY, done: false };
+  };
+  const slide = (e: RPointerEvent) => {
+    const d = drag.current;
+    if (!d || d.done) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < cell * 0.4) return;
+    d.done = true;
+    const to: Cell = Math.abs(dx) > Math.abs(dy) ? [d.cell[0] + Math.sign(dx), d.cell[1]] : [d.cell[0], d.cell[1] - Math.sign(dy)];
+    if (state.cols[to[0]]?.[to[1]]) move({ from: d.cell, to });
+  };
+  const click = (at: Cell) => {
+    const swiped = drag.current?.done;
+    drag.current = null;
+    if (swiped || session.result || busy.current) return;
+    if (picked && picked[0] === at[0] && picked[1] === at[1]) {
+      if (state.cols[at[0]][at[1]].fx) move({ from: at });
+      else setPicked(null);
+      return;
     }
-    if (res.spawned) {
-      setBorn(res.spawned.id);
-      later(600, () => setBorn(null));
+    if (picked && adjacent(picked, at)) {
+      move({ from: picked, to: at });
+      return;
     }
-    if (res.wave) {
-      setFreshFrom(Math.min(res.wave.freshFrom, res.refilledFrom ?? Infinity));
-      setBanner({ key: now, text: `WAVE ${res.wave.number} OF ${WAVES}!` });
-      later(1600, () => setBanner(null));
-    } else {
-      setFreshFrom(res.refilledFrom);
-    }
-    feedback(tier >= 3 ? 'unlock' : res.blasts.length || n >= 9 ? 'clear' : 'pop');
+    setPicked(at);
+    feedback('select');
   };
 
   const onHint = () => {
-    const best = bestTap(state);
-    if (!best) return;
-    const t = state.cols[best.c][best.r];
-    const ids = t.fx ? [t.id] : groupsOf(state, 2).find((g) => g.some(([x, y]) => x === best.c && y === best.r))?.map(([x, y]) => state.cols[x][y].id) ?? [t.id];
-    setHint(new Set(ids));
+    if (busy.current) return;
+    const m = bestMove(state);
+    if (!m) return;
+    setHint(m);
     session.noteHint();
     feedback('tap');
   };
 
-  const left = tilesToGo(state);
-  const reserve = state.reserve ?? 0;
-  const waves = state.mode === 'waves';
+  const run = state.mode === 'waves';
+  const pickedTile = picked && !shown ? state.cols[picked[0]][picked[1]] : null;
+  const isAt = (k: Cell | null | undefined, c: number, r: number) => Boolean(k && k[0] === c && k[1] === r);
+  const tip = pickedTile?.fx
+    ? `${BOOSTER_NAME[pickedTile.fx]}: ${BOOSTER_DOES[pickedTile.fx]}. Tap again to set it off, or swap it.`
+    : pickedTile
+      ? 'Now tap a neighbor to swap.'
+      : 'Swipe a sticker to swap it with its neighbor.';
 
   return (
-    <MiniGameShell session={session} onHint={onHint} hudChip={waves ? { label: 'Wave', value: `${state.wave}/${WAVES}`, highlight: state.wave === WAVES } : { label: 'Left', value: left }}>
-      <div ref={boardRef} className="relative h-full w-full overflow-hidden" onPointerUp={() => setPress(null)} onPointerCancel={() => setPress(null)} onPointerLeave={() => setPress(null)}>
-        {board.width > 0 && (
-          <>
-            <div className="absolute flex items-center justify-between font-display text-[11px] uppercase tracking-wider text-game-muted" style={{ left: ox, width: W, top: oy - 24 }}>
-              <span>{left} left</span>
-              <span className="truncate px-2">{reserve > 0 ? `↓ ${reserve} to drop` : waves && state.wave < WAVES ? `wave ${state.wave + 1} next` : 'last sheet!'}</span>
-              <span>Biggest ×{state.biggest}</span>
-            </div>
-            {/* The sheet's backing card */}
-            <div
-              className="absolute overflow-hidden rounded-2xl ring-1 ring-game-line"
-              style={{ left: ox - 6, top: oy - 6, width: W + 12, height: H + 12, background: 'rgb(var(--g-surface))', boxShadow: '0 10px 24px -10px rgba(22,19,32,0.55), inset 0 0 0 4px rgba(255,255,255,0.05)' }}
-            >
-              <div className="absolute inset-0 opacity-60" style={{ background: 'radial-gradient(rgb(var(--g-line)) 1px, transparent 1.4px) 0 0 / 10px 10px' }} />
-            </div>
-          </>
-        )}
-        {board.width > 0 &&
-          state.cols.map((col, c) =>
-            col.map((t, r) => {
-              const p = pos(c, r);
-              const isNudge = nudge?.id === t.id;
-              const isFresh = freshFrom !== null && t.id >= freshFrom && t.id !== born;
-              const label = t.fx ? BOOSTER_NAME[t.fx].replace('!', '') : t.kind < 0 ? 'blank chameleon sticker' : `${DESIGN_NAMES[design(t.kind)]} sticker`;
-              const lifted = press?.ids.has(t.id);
-              const land = landed?.delays.get(t.id);
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  aria-label={label}
-                  onClick={() => onTap(c, r)}
-                  onPointerDown={() => onPress(c, r)}
-                  className="absolute left-0 top-0 p-[2px] transition-transform duration-[260ms] ease-[cubic-bezier(0.3,1.3,0.5,1)]"
-                  style={{ transform: `translate(${p.x}px, ${p.y}px)`, width: cell, height: cell, zIndex: lifted ? 7 : t.fx ? 2 : 1 }}
-                >
-                  <span
-                    key={isNudge ? `n${nudge?.n}` : 'n'}
-                    className={cx('block h-full w-full', isNudge && 'animate-shake', hint?.has(t.id) && 'animate-hint', born === t.id && 'animate-pop-in', lifted && (press?.big ? 'p2-lift p2-lift-big' : 'p2-lift'))}
-                    style={isFresh ? ({ ['--drop' as string]: `${-(state.height - r + 2) * cell}px`, animation: `tile-drop 0.5s cubic-bezier(0.3, 1.2, 0.5, 1) ${c * 22 + r * 8}ms both` } as CSSProperties) : undefined}
-                  >
-                    <span key={land !== undefined ? `l${landed?.key}` : 'l'} className="block h-full w-full" style={land !== undefined ? { animation: `p2-land 0.36s ease-out ${land}ms both`, transformOrigin: '50% 100%' } : undefined}>
-                      <Sticker tile={t} design={design(t.kind)} morph={morph.has(t.id)} />
-                    </span>
-                  </span>
-                </button>
-              );
-            }),
-          )}
-        {/* One holographic sweep across the whole sheet (cheaper than animating every sticker). */}
-        {board.width > 0 && !reduced && <span className="p2-sweep pointer-events-none absolute z-[3] overflow-hidden rounded-xl" style={{ left: ox, top: oy, width: W, height: H }} />}
-        {/* Live hoard multipliers */}
-        {board.width > 0 &&
-          pills.map((p) => {
-            const at = pos(p.c, p.r);
+    <MiniGameShell
+      session={session}
+      onHint={onHint}
+      victoryDelay={hold}
+      movesChip={{ label: 'Swaps left', value: state.swaps, highlight: state.swaps <= 3 && !session.result }}
+      hudChip={run ? { label: 'Sheet', value: `${state.wave}/${sheetsIn(state.mode)}` } : undefined}
+    >
+      <div className="flex h-full flex-col">
+        {/* The order */}
+        <div className="mx-3 mt-2 flex items-center justify-center gap-4 rounded-2xl bg-game-surface px-3 py-2 ring-1 ring-game-line" aria-label="This sheet's order">
+          {goals.map((g) => {
+            const left = goalLeft(g);
             return (
-              <span
-                key={p.key}
-                className={cx('p2-pill pointer-events-none absolute z-[6] -translate-x-1/2 whitespace-nowrap rounded-full px-1.5 font-display leading-none text-white', p.mult >= 12 && 'p2-pill-mega')}
-                style={{ left: at.x + cell / 2, top: at.y - 7, fontSize: p.mult >= 12 ? 11 : 10, paddingTop: 3, paddingBottom: 3 }}
-                aria-label={`A group of ${p.n} is worth ${p.mult} times`}
-              >
-                {p.mult}×{p.mult >= 12 ? ' MEGA' : ''}
+              <span key={g.kind} className="flex items-center gap-1.5" aria-label={g.kind === 'foil' ? `${left} foil squares to peel` : `${left} ${DESIGN_NAMES[design(g.kind)]} stickers to collect`}>
+                <span className="block h-9 w-9">{g.kind === 'foil' ? <FoilIcon /> : <Sticker tile={{ id: -1, kind: g.kind }} design={design(g.kind)} />}</span>
+                <span className="min-w-[1.4em] font-display text-xl tabular-nums text-game-ink">
+                  <span key={left} className="inline-block animate-pop-in">{left || '✓'}</span>
+                </span>
               </span>
             );
           })}
-        {ghosts.map((g) => (
-          <span key={g.key} className="pointer-events-none absolute left-0 top-0 z-20 p-[2px]" style={{ transform: `translate(${g.x}px, ${g.y}px)`, width: cell, height: cell }}>
-            <span className="block h-full w-full" style={{ animation: `squish-pop 0.36s ease-in ${g.delay}ms both` }}>
-              <Sticker tile={g.tile} design={design(g.tile.kind)} />
-            </span>
-          </span>
-        ))}
-        {beams.map((b) =>
-          b.fx === 'zap-h' ? (
-            <span key={b.key} className="p2-beam-h pointer-events-none absolute z-[24] rounded-full" style={{ left: ox - 4, width: W + 8, top: b.y - cell * 0.18, height: cell * 0.36, background: `linear-gradient(90deg, transparent, #fff 20%, ${b.color} 50%, #fff 80%, transparent)`, animationDelay: `${b.delay}ms` }} />
-          ) : b.fx === 'zap-v' ? (
-            <span key={b.key} className="p2-beam-v pointer-events-none absolute z-[24] rounded-full" style={{ top: oy - 4, height: H + 8, left: b.x - cell * 0.18, width: cell * 0.36, background: `linear-gradient(180deg, transparent, #fff 20%, ${b.color} 50%, #fff 80%, transparent)`, animationDelay: `${b.delay}ms` }} />
-          ) : b.fx === 'bomb' ? (
-            <span key={b.key} className="pointer-events-none absolute z-[24] rounded-full border-[4px]" style={{ left: b.x - cell * 1.5, top: b.y - cell * 1.5, width: cell * 3, height: cell * 3, borderColor: b.color, animation: `pop-shock 0.5s ease-out ${b.delay}ms both`, ['--grow' as string]: 1.6 } as CSSProperties} />
-          ) : (
-            <svg key={b.key} className="pointer-events-none absolute inset-0 z-[24] h-full w-full overflow-visible" aria-hidden="true">
-              {b.targets.map((t, i) => {
-                const mx = (b.x + t.x) / 2 + ((i * 37) % 21) - 10;
-                const my = (b.y + t.y) / 2 + ((i * 53) % 21) - 10;
-                return <path key={i} d={`M${b.x} ${b.y} L${mx} ${my} L${t.x} ${t.y}`} className="p2-arc" stroke="#fff6c8" strokeWidth={2.4} fill="none" strokeLinejoin="round" style={{ animationDelay: `${b.delay + i * 12}ms`, filter: `drop-shadow(0 0 4px ${b.color})` }} />;
-              })}
-            </svg>
-          ),
-        )}
-        {bits.map((b) => (
-          <span
-            key={b.key}
-            className="pointer-events-none absolute z-[27] grid place-items-center leading-none"
-            style={
-              {
-                left: b.x - b.size / 2,
-                top: b.y - b.size / 2,
-                width: b.size,
-                height: b.star ? b.size : b.round ? b.size : b.size * 0.55,
-                background: b.star ? 'transparent' : b.color,
-                borderRadius: b.round ? '50%' : 2,
-                color: '#fff',
-                fontSize: b.size * 1.7,
-                boxShadow: b.star ? undefined : '0 0 0 1px rgba(255,255,255,0.8)',
-                textShadow: b.star ? `0 0 6px ${b.color}` : undefined,
-                ['--dx' as string]: `${b.dx}px`,
-                ['--dy' as string]: `${b.dy}px`,
-                ['--rot' as string]: `${b.rot}deg`,
-                animation: `pop-bit 0.9s cubic-bezier(0.2, 0.7, 0.4, 1) ${b.delay}ms both`,
-              } as CSSProperties
-            }
-          >
-            {b.star ? '★' : null}
-          </span>
-        ))}
-        {flash && (
-          <span
-            key={`flash${flash.key}`}
-            className="pointer-events-none absolute inset-0 z-[26]"
-            style={{ background: `radial-gradient(circle at ${flash.x}px ${flash.y}px, rgba(255,255,255,0.9), rgba(255,214,236,0.45) 35%, transparent 70%)`, animation: 'screen-flash 0.65s ease-out forwards' }}
-          />
-        )}
-        {press && board.width > 0 && (
-          <span
-            className="pointer-events-none absolute z-[29] -translate-x-1/2 -translate-y-full"
-            style={{ left: Math.min(Math.max(pos(press.c, press.r).x + cell / 2, 50), board.width - 50), top: pos(press.c, press.r).y - 4 }}
-          >
-            <span className={cx('flex flex-col items-center whitespace-nowrap rounded-xl px-2.5 py-1 font-display leading-none text-white shadow-lift animate-pop-in', press.big ? 'p2-holo' : 'bg-game-ink')}>
-              <span className="text-[15px]">{press.label}</span>
-              <span className="mt-0.5 text-[9px] uppercase tracking-wider opacity-85">{press.sub}</span>
-            </span>
-          </span>
-        )}
-        {shock && <span key={`shock${shock.key}`} className="pointer-events-none absolute z-[25] rounded-full border-[3px] border-white" style={{ left: shock.x - cell, top: shock.y - cell, width: cell * 2, height: cell * 2, animation: `pop-shock ${shock.tier >= 2 ? 0.55 : 0.4}s ease-out forwards`, ['--grow' as string]: shock.tier >= 3 ? 4.4 : shock.tier === 2 ? 3.2 : 2.2 } as CSSProperties} />}
-        {floater && (
-          <span key={`pts${floater.key}`} className="pointer-events-none absolute z-30" style={{ left: floater.x, top: floater.y }}>
-            <span className={cx('block whitespace-nowrap font-display', floater.title ? 'p2-holo rounded-xl px-2.5 py-1 text-white shadow-lift animate-float-up-big' : 'text-2xl text-game-ink animate-float-up')}>
-              {floater.title ? (
-                <span className="flex flex-col items-center leading-none">
-                  <span style={{ fontSize: 11 + floater.tier * 2 }}>{floater.title}</span>
-                  <span style={{ fontSize: 20 + floater.tier * 5 }}>+{formatNumber(floater.points)}</span>
-                </span>
-              ) : (
-                `+${formatNumber(floater.points)}`
+        </div>
+        <div ref={boardRef} className="relative min-h-0 w-full flex-1 touch-none overflow-hidden" onPointerMove={slide}>
+          {board.width > 0 && (
+            <>
+              <div className="absolute overflow-hidden rounded-2xl ring-1 ring-game-line" style={{ left: ox - 6, top: oy - 6, width: W + 12, height: H + 12, background: 'rgb(var(--g-surface))', boxShadow: '0 10px 24px -10px rgba(22,19,32,0.55)' }} />
+              {foil.map((col, c) =>
+                col.map((layers, r) => {
+                  const p = pos(c, r);
+                  return (
+                    <span key={`${c}-${r}`} className="absolute" style={{ left: p.x, top: p.y, width: cell, height: cell, padding: 1 }}>
+                      <span className={cx('block h-full w-full rounded-[7px] transition-all duration-300', layers ? 'p2-foil' : 'bg-game-bg/60')} style={layers > 1 ? { boxShadow: 'inset 0 0 0 3px #b8860b' } : undefined} />
+                    </span>
+                  );
+                }),
               )}
+              {cols.map((col, c) =>
+                col.map((t, r) => {
+                  const p = pos(c, r);
+                  const shaking = nudge?.ids.includes(t.id);
+                  const fresh = !reduced && freshFrom !== null && t.id >= freshFrom && !born.has(t.id) && shown;
+                  const up = !shown && isAt(picked, c, r);
+                  const near = !shown && picked && adjacent(picked, [c, r]);
+                  const label = t.fx ? BOOSTER_NAME[t.fx] : t.kind < 0 ? 'wild sticker' : `${DESIGN_NAMES[design(t.kind)]} sticker`;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-label={`${label}, column ${c + 1}, row ${state.height - r}`}
+                      aria-pressed={up || undefined}
+                      onClick={() => click([c, r])}
+                      onPointerDown={(e) => down(e, [c, r])}
+                      className="absolute left-0 top-0 touch-none transition-transform duration-[240ms] ease-[cubic-bezier(0.3,1.2,0.5,1)]"
+                      style={{ transform: `translate(${p.x}px, ${p.y}px)`, width: cell, height: cell, padding: Math.max(3, cell * 0.085), zIndex: up ? 7 : t.fx ? 2 : 1 }}
+                    >
+                      <span
+                        key={shaking ? `n${nudge?.n}` : 'n'}
+                        className={cx('block h-full w-full rounded-[24%]', shaking && 'animate-shake', !shown && hint && (isAt(hint.from, c, r) || isAt(hint.to, c, r)) && 'animate-hint', born.has(t.id) && 'animate-pop-in', up && 'p2-lift p2-lift-big', near && 'ring-2 ring-game-accent/70')}
+                        style={fresh ? ({ ['--drop' as string]: `${-(state.height - r + 1) * cell}px`, animation: `tile-drop 0.36s cubic-bezier(0.3, 1.2, 0.5, 1) ${c * 10}ms both` } as CSSProperties) : undefined}
+                      >
+                        <Sticker tile={t} design={design(t.kind)} />
+                      </span>
+                    </button>
+                  );
+                }),
+              )}
+            </>
+          )}
+          {ghosts.map((g) => (
+            <span key={g.key} className="pointer-events-none absolute left-0 top-0 z-20 p-1" style={{ transform: `translate(${g.x}px, ${g.y}px)`, width: cell, height: cell }}>
+              <span className="block h-full w-full" style={{ animation: `squish-pop 0.32s ease-in ${g.delay}ms both` }}>
+                <Sticker tile={g.tile} design={design(g.tile.kind)} />
+              </span>
             </span>
-          </span>
-        )}
-        {banner && (
-          <div key={banner.key} className="pointer-events-none absolute inset-x-0 top-[38%] z-40 flex justify-center">
-            <span className="p2-holo rounded-2xl px-5 py-2 font-display text-2xl text-white shadow-lift animate-pop-in">{banner.text}</span>
-          </div>
-        )}
+          ))}
+          {beams.map((b) =>
+            b.fx === 'zap-h' ? (
+              <span key={b.key} className="p2-beam-h pointer-events-none absolute z-[24] rounded-full" style={{ left: ox - 4, width: W + 8, top: b.y - cell * 0.18, height: cell * 0.36, background: `linear-gradient(90deg, transparent, #fff 20%, ${b.color} 50%, #fff 80%, transparent)`, animationDelay: `${b.delay}ms` }} />
+            ) : b.fx === 'zap-v' ? (
+              <span key={b.key} className="p2-beam-v pointer-events-none absolute z-[24] rounded-full" style={{ top: oy - 4, height: H + 8, left: b.x - cell * 0.18, width: cell * 0.36, background: `linear-gradient(180deg, transparent, #fff 20%, ${b.color} 50%, #fff 80%, transparent)`, animationDelay: `${b.delay}ms` }} />
+            ) : b.fx === 'bomb' ? (
+              <span key={b.key} className="pointer-events-none absolute z-[24] rounded-full border-[4px]" style={{ left: b.x - cell * ((b.reach ?? 1) + 0.5), top: b.y - cell * ((b.reach ?? 1) + 0.5), width: cell * (2 * (b.reach ?? 1) + 1), height: cell * (2 * (b.reach ?? 1) + 1), borderColor: b.color, animation: `pop-shock 0.5s ease-out ${b.delay}ms both`, ['--grow' as string]: 1.25 } as CSSProperties} />
+            ) : (
+              <svg key={b.key} className="pointer-events-none absolute inset-0 z-[24] h-full w-full overflow-visible" aria-hidden="true">
+                {b.targets.map((t, i) => {
+                  const mx = (b.x + t.x) / 2 + ((i * 37) % 21) - 10;
+                  const my = (b.y + t.y) / 2 + ((i * 53) % 21) - 10;
+                  return <path key={i} d={`M${b.x} ${b.y} L${mx} ${my} L${t.x} ${t.y}`} className="p2-arc" stroke="#fff6c8" strokeWidth={2.4} fill="none" strokeLinejoin="round" style={{ animationDelay: `${b.delay + i * 12}ms`, filter: `drop-shadow(0 0 4px ${b.color})` }} />;
+                })}
+              </svg>
+            ),
+          )}
+          {bits.map((b) => (
+            <span
+              key={b.key}
+              className="pointer-events-none absolute z-[27] grid place-items-center leading-none"
+              style={
+                {
+                  left: b.x - b.size / 2,
+                  top: b.y - b.size / 2,
+                  width: b.size,
+                  height: b.star ? b.size : b.round ? b.size : b.size * 0.55,
+                  background: b.star ? 'transparent' : b.color,
+                  borderRadius: b.round ? '50%' : 2,
+                  color: '#fff',
+                  fontSize: b.size * 1.7,
+                  boxShadow: b.star ? undefined : '0 0 0 1px rgba(255,255,255,0.8)',
+                  textShadow: b.star ? `0 0 6px ${b.color}` : undefined,
+                  ['--dx' as string]: `${b.dx}px`,
+                  ['--dy' as string]: `${b.dy}px`,
+                  ['--rot' as string]: `${b.rot}deg`,
+                  animation: `pop-bit 0.9s cubic-bezier(0.2, 0.7, 0.4, 1) ${b.delay}ms both`,
+                } as CSSProperties
+              }
+            >
+              {b.star ? '★' : null}
+            </span>
+          ))}
+          {floater && (
+            <span key={floater.key} className="pointer-events-none absolute left-1/2 z-30" style={{ top: oy + H * 0.36 }}>
+              <span className="p2-holo block whitespace-nowrap rounded-xl px-3 py-1.5 text-center font-display text-white shadow-lift animate-float-up-big">
+                <span className="block text-[15px] leading-tight">{floater.title}</span>
+                <span className="block text-2xl leading-none">+{formatNumber(floater.points)}</span>
+              </span>
+            </span>
+          )}
+          {banner && (
+            <div key={banner.key} className="pointer-events-none absolute inset-x-0 top-[38%] z-40 flex justify-center">
+              <span className="p2-holo rounded-2xl px-5 py-2 font-display text-2xl text-white shadow-lift animate-pop-in">{banner.text}</span>
+            </div>
+          )}
+        </div>
+        <p className="min-h-[2.6em] px-4 pb-1 text-center text-[13px] leading-tight text-game-muted" role="status">
+          {orderFilled(state) ? 'Order filled!' : tip}
+        </p>
       </div>
     </MiniGameShell>
   );

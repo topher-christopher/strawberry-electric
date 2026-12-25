@@ -9,8 +9,11 @@
  * or self-drawn hand, Flowers) multiply the score so it's clear what's worth
  * chasing.
  *
- * Modes: Coach (default; glows, a Ready tracker and tips in the view), Free
- * Play (no helpers) and Strategy Drills (8 "what would you discard?" hands).
+ * Modes: Guided Table (default: pick a hand to go for, the coach helps every
+ * turn), Strategy Drills (8 "what would you discard?" hands), Hand Quest (one
+ * special hand to land, from a head-start deal), Free Play (one hand, no
+ * helpers) and East Round (four hands for points; first place wins). Free Play
+ * and East Round let you pick how sharp the other three are.
  *
  * Pure and deterministic: the wall is shuffled at the deal and the AI only
  * uses the state (its occasional "relaxed" choices come from a hash), so a
@@ -18,7 +21,8 @@
  */
 import type { GameEngine } from '@/games/types';
 import type { RunHeadline } from '@/store/useArcadeStore';
-import type { Rng } from '@/utils/seededRandom';
+import { Rng } from '@/utils/seededRandom';
+import { ALL_GOALS, fitGoal, goalMet, goalName, isGoalId, type GoalId } from './goals';
 import {
   countsOf,
   FLOWER_IDS,
@@ -39,8 +43,31 @@ import {
   type Pattern,
 } from './tiles';
 
-export type MahjongMode = 'coach' | 'free' | 'drills';
-export type MahjongOptions = { mode: MahjongMode };
+export type MahjongMode = 'coach' | 'free' | 'drills' | 'match' | 'quest';
+/** How the other three play: Relaxed slips now and then, Sharp doesn't and plays defense. */
+export type TableLevel = 'relaxed' | 'steady' | 'sharp';
+export type MahjongOptions = { mode: MahjongMode; level: TableLevel };
+
+/** One finished hand of an East Round. */
+export interface MatchHand {
+  /** -1: the wall ran out. */
+  winner: number;
+  selfDrawn: boolean;
+  /** Who threw the winning tile (null: self-drawn or a draw). */
+  from: number | null;
+  /** Points each seat gained or lost. */
+  delta: number[];
+  patterns: string[];
+}
+
+export interface MatchState {
+  /** 0-based hand being played. */
+  hand: number;
+  points: number[];
+  log: MatchHand[];
+  /** Shuffles for the hands still to come (fixed at the deal, so a seed is a whole round). */
+  seeds: number[];
+}
 
 export interface Player {
   hand: number[];
@@ -95,6 +122,13 @@ export interface MahjongState {
    * simply don't have it yet.
    */
   coach?: { asked: number; matched: number };
+  /** The hand you're going for (Guided Table); undefined until you pick one. */
+  goal?: GoalId;
+  /** Hand Quest: the hand to land. */
+  quest?: GoalId;
+  /** Missing on older saves and helper modes: relaxed. */
+  level?: TableLevel;
+  match?: MatchState;
 }
 
 // The other three are SpongeBob's friends Chip, Napkin and Penny (right, across, left).
@@ -102,6 +136,18 @@ export const SEAT_NAMES = ['You', 'Chip', 'Napkin', 'Penny'];
 export const DRILLS = 8;
 /** Drills you need right to count the set as a win. */
 export const DRILL_PASS = 6;
+/** Hands in an East Round, and what everybody starts with. */
+export const MATCH_HANDS = 4;
+export const MATCH_START = 2000;
+/** East Round: what one share of a plain win is worth. */
+const SHARE = 100;
+
+const AI: Record<TableLevel, { slip: number; pong: number; chow: number; defends: boolean }> = {
+  relaxed: { slip: 0.22, pong: 0.55, chow: 0.3, defends: false },
+  steady: { slip: 0.08, pong: 0.8, chow: 0.6, defends: false },
+  sharp: { slip: 0, pong: 1, chow: 0.9, defends: true },
+};
+const aiOf = (s: MahjongState) => AI[s.level ?? 'relaxed'];
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -200,7 +246,38 @@ function endHand(s: MahjongState, winner: number | null, selfDrawn: boolean) {
     const p = s.players[winner];
     s.patterns = patternsOf(p.hand, p.melds, p.flowers.length, selfDrawn);
   }
+  if (s.match) s.match = settle(s, s.match);
 }
+
+/**
+ * East Round scoring: a win on somebody's throw costs that player two shares
+ * and the others one each; drawing it yourself costs everybody two. A share is
+ * 100 times the hand's multiplier.
+ */
+function settle(s: MahjongState, m: MatchState): MatchState {
+  const winner = s.winner ?? -1;
+  const from = winner >= 0 && !s.selfDrawn ? (s.lastDiscard?.from ?? null) : null;
+  const delta = [0, 0, 0, 0];
+  if (winner >= 0) {
+    const share = Math.round(SHARE * multiplierOf(s.patterns));
+    for (let seat = 0; seat < 4; seat++) {
+      if (seat === winner) continue;
+      const pay = share * (s.selfDrawn || seat === from ? 2 : 1);
+      delta[seat] -= pay;
+      delta[winner] += pay;
+    }
+  }
+  return {
+    ...m,
+    points: m.points.map((p, i) => p + delta[i]),
+    log: [...m.log, { winner, selfDrawn: s.selfDrawn, from, delta, patterns: winner >= 0 ? s.patterns.map((p) => p.name) : [] }],
+  };
+}
+
+/** Your place in an East Round, 1–4 (you win ties). */
+export const matchPlace = (m: MatchState) => 1 + m.points.filter((p, i) => i !== 0 && p > m.points[0]).length;
+/** Which seat throws first in a given hand of an East Round: it moves one seat each hand. */
+export const firstSeat = (hand: number) => hand % 4;
 
 /** A seat has a fresh 14 (drawn or called): it wins, or it discards. AI only. */
 function aiTurn(s: MahjongState, seat: number) {
@@ -209,9 +286,16 @@ function aiTurn(s: MahjongState, seat: number) {
     endHand(s, seat, true);
     return;
   }
+  const ai = aiOf(s);
   const ranked = rankDiscards(p.hand, p.melds.length, seenKinds(s, seat));
   // Relaxed players sometimes keep a tile they shouldn't.
-  const pick = ranked.length > 1 && roll(s, seat, 1) < 0.22 ? ranked[1] : ranked[0];
+  let pick = ranked.length > 1 && roll(s, seat, 1) < ai.slip ? ranked[1] : ranked[0];
+  if (ai.defends && ranked[0].shanten >= 2) {
+    // Sharp players who are far off throw what a dangerous neighbour already threw.
+    const danger = s.players.filter((o, i) => i !== seat && (o.melds.length >= 3 || (o.melds.length >= 2 && s.wall.length < 30)));
+    const safe = danger.length ? ranked.find((o) => o.shanten <= ranked[0].shanten + 1 && danger.every((d) => d.discards.some((id) => kindOf(id) === o.kind))) : undefined;
+    if (safe) pick = safe;
+  }
   const i = p.hand.findIndex((id) => kindOf(id) === pick.kind);
   discardFrom(s, seat, p.hand[i]);
 }
@@ -260,7 +344,7 @@ function resolveDiscard(s: MahjongState, askYou: boolean) {
     const kong = opts.find((c) => c.kind === 'kong');
     const pong = opts.find((c) => c.kind === 'pong');
     const k = kindOf(tile);
-    if ((kong || pong) && (isHonor(k) || roll(s, seat, 2) < 0.55)) {
+    if ((kong || pong) && (isHonor(k) || roll(s, seat, 2) < aiOf(s).pong)) {
       const c = countsOf(p.hand);
       c[k] -= 2;
       if (shanten(c, p.melds.length + 1) <= before) {
@@ -269,7 +353,7 @@ function resolveDiscard(s: MahjongState, askYou: boolean) {
       }
     }
     const chow = opts.find((c): c is Extract<Claim, { kind: 'chow' }> => c.kind === 'chow');
-    if (chow && roll(s, seat, 3) < 0.3) {
+    if (chow && roll(s, seat, 3) < aiOf(s).chow) {
       const c = countsOf(p.hand);
       c[chow.with[0]]--, c[chow.with[1]]--;
       if (shanten(c, p.melds.length + 1) < before) {
@@ -329,6 +413,28 @@ function nextDraw(s: MahjongState, seat: number) {
 
 function begin(state: MahjongState): MahjongState {
   return { ...state, wall: state.wall.slice(), players: clonePlayers(state.players), events: [], claims: state.claims.slice() };
+}
+
+/** Go for this hand (Guided Table). You can change your mind any time. */
+export function setGoal(state: MahjongState, goal: GoalId): MahjongState | null {
+  if (state.mode !== 'coach' || state.phase === 'over' || !isGoalId(goal)) return null;
+  return { ...state, goal };
+}
+
+/** The hand the coach is helping toward. */
+export const goalOf = (s: MahjongState): GoalId => s.quest ?? s.goal ?? 'any';
+
+/** Unseen copies of each kind, from your seat. */
+export const unseen = (s: MahjongState): number[] => seenKinds(s, 0).map((n) => Math.max(0, 4 - n));
+
+/** East Round: the hand is settled and there's another to play. */
+export const canNextHand = (s: MahjongState) => Boolean(s.match && s.phase === 'over' && s.match.hand + 1 < MATCH_HANDS);
+
+/** Deal the next hand of an East Round. */
+export function nextHand(state: MahjongState): MahjongState | null {
+  if (!canNextHand(state) || !state.match) return null;
+  const hand = state.match.hand + 1;
+  return dealTable({ ...state, match: { ...state.match, hand } }, new Rng(state.match.seeds[hand - 1]), firstSeat(hand));
 }
 
 /* ------------------------------------------------------------------ */
@@ -541,15 +647,72 @@ export function drillCorrect(drill: Drill, kind: number): boolean {
 export const drillScore = (s: MahjongState) => s.drillPicks.reduce((n, k, i) => n + (s.drills[i] && drillCorrect(s.drills[i], k) ? 1 : 0), 0);
 
 /* ------------------------------------------------------------------ */
+/* Dealing                                                             */
+/* ------------------------------------------------------------------ */
+
+const freshPlayers = (): Player[] => Array.from({ length: 4 }, () => ({ hand: [], melds: [], discards: [], flowers: [] }));
+
+/** Shuffle, deal 13 each, and play up to your first decision. */
+function dealTable(base: MahjongState, rng: Rng, first = 0): MahjongState {
+  const s: MahjongState = {
+    ...base,
+    wall: rng.shuffle(Array.from({ length: TILE_COUNT }, (_, i) => i)),
+    players: freshPlayers(),
+    turn: first,
+    phase: 'discard',
+    lastDiscard: null,
+    claims: [],
+    drawn: null,
+    winner: null,
+    selfDrawn: false,
+    events: [],
+    patterns: [],
+  };
+  for (let round = 0; round < 13; round++) for (let seat = 0; seat < 4; seat++) drawFor(s, seat);
+  s.events = [];
+  // Whoever is first draws their 14th. When that's you, it's your move.
+  nextDraw(s, first);
+  if (first === 0) s.events = s.events.filter((e) => e.what === 'flower');
+  return s;
+}
+
+/** Steps away a Hand Quest starts (at most). */
+export const QUEST_STEPS = 3;
+
+/** Hand Quest: pick a hand, then trade tiles with the wall until your deal leans toward it. */
+function dealQuest(base: MahjongState, rng: Rng): MahjongState {
+  const quest = rng.pick(ALL_GOALS);
+  const s = dealTable({ ...base, quest }, rng);
+  const hand = s.players[0].hand;
+  for (let i = 0; i < 10; i++) {
+    const fit = fitGoal(countsOf(hand), [], quest);
+    if (!fit || fit.steps <= QUEST_STEPS) break;
+    const want = countsOf(fit.target.map((k) => k * 4));
+    const spare = rng.shuffle(hand.filter((id) => want[kindOf(id)]-- <= 0));
+    const swap = rng.shuffle(fit.missing).map((k) => s.wall.findIndex((id) => !isFlower(id) && kindOf(id) === k)).find((at) => at >= 0);
+    if (swap === undefined || !spare.length) break;
+    const out = hand.indexOf(spare[0]);
+    if (s.drawn === hand[out]) s.drawn = s.wall[swap];
+    [hand[out], s.wall[swap]] = [s.wall[swap], hand[out]];
+  }
+  return s;
+}
+
+/* ------------------------------------------------------------------ */
 /* Engine                                                              */
 /* ------------------------------------------------------------------ */
 
 const WIN_BASE = 600;
 const READY_POINTS = 120;
 const DRILL_POINTS = 150;
+/** Hand Quest: landing the hand it asked for. */
+export const QUEST_BONUS = 400;
+/** East Round: what each place adds to your final score. */
+export const PLACE_BONUS = [1000, 500, 200, 0];
 
 export function handScore(s: MahjongState): number {
   if (s.mode === 'drills') return drillScore(s) * DRILL_POINTS;
+  if (s.match) return Math.max(0, s.match.points[0]);
   if (s.winner === 0) return Math.round(WIN_BASE * multiplierOf(s.patterns));
   return 0;
 }
@@ -557,7 +720,7 @@ export function handScore(s: MahjongState): number {
 export const mahjongEngine: GameEngine<MahjongState, MahjongOptions> = {
   id: 'mahjong',
   saveVersion: 1,
-  defaultOptions: { mode: 'coach' },
+  defaultOptions: { mode: 'coach', level: 'relaxed' },
   optionDefs: [
     {
       key: 'mode',
@@ -566,15 +729,26 @@ export const mahjongEngine: GameEngine<MahjongState, MahjongOptions> = {
         { value: 'coach', label: 'Guided Table (Coach)' },
         { value: 'drills', label: 'Strategy Drills' },
         { value: 'free', label: 'Open Table (Free Play)' },
+        { value: 'match', label: 'East Round (4 hands)' },
+        { value: 'quest', label: 'Hand Quest' },
+      ],
+    },
+    {
+      key: 'level',
+      label: 'Opponents (Free Play and East Round)',
+      choices: [
+        { value: 'relaxed', label: 'Relaxed' },
+        { value: 'steady', label: 'Steady' },
+        { value: 'sharp', label: 'Sharp' },
       ],
     },
   ],
   variantOf: (o) => o.mode,
-  create(rng, { mode }) {
+  create(rng, { mode, level }) {
     const base: MahjongState = {
       mode,
       wall: [],
-      players: Array.from({ length: 4 }, () => ({ hand: [], melds: [], discards: [], flowers: [] })),
+      players: freshPlayers(),
       turn: 0,
       phase: 'discard',
       lastDiscard: null,
@@ -591,17 +765,19 @@ export const mahjongEngine: GameEngine<MahjongState, MahjongOptions> = {
       drillPicks: [],
     };
     if (mode === 'drills') return { ...base, drills: makeDrills(rng) };
-    const s = { ...base, wall: rng.shuffle(Array.from({ length: TILE_COUNT }, (_, i) => i)) };
-    for (let round = 0; round < 13; round++) for (let seat = 0; seat < 4; seat++) drawFor(s, seat);
-    s.events = [];
-    // You open: draw your 14th and it's your move.
-    nextDraw(s, 0);
-    s.events = s.events.filter((e) => e.what === 'flower');
-    return s;
+    if (mode === 'quest') return dealQuest(base, rng);
+    if (mode === 'free') return dealTable({ ...base, level }, rng);
+    if (mode === 'match') {
+      const seeds = Array.from({ length: MATCH_HANDS - 1 }, () => rng.int(1, 2 ** 30));
+      return dealTable({ ...base, level, match: { hand: 0, points: [0, 0, 0, 0].map(() => MATCH_START), log: [], seeds } }, rng);
+    }
+    return dealTable(base, rng);
   },
   status(s) {
     if (s.mode === 'drills') return s.drillIndex >= s.drills.length ? (drillScore(s) >= DRILL_PASS ? 'won' : 'lost') : 'playing';
-    if (s.phase !== 'over') return 'playing';
+    if (s.phase !== 'over' || canNextHand(s)) return 'playing';
+    if (s.match) return matchPlace(s.match) === 1 ? 'won' : 'lost';
+    if (s.quest) return s.winner === 0 && goalMet(s.quest, s.patterns) ? 'won' : 'lost';
     return s.winner === 0 ? 'won' : 'lost';
   },
   score: handScore,
@@ -615,8 +791,32 @@ export const mahjongEngine: GameEngine<MahjongState, MahjongOptions> = {
         headline: { label: 'Drills right', value: right, of: s.drills.length, format: 'int' },
       };
     }
+    if (s.match) {
+      const place = matchPlace(s.match);
+      const mine = s.match.log.filter((h) => h.winner === 0);
+      const points = Math.max(0, s.match.points[0]);
+      const done = s.match.log.length >= MATCH_HANDS;
+      const names: Record<string, string> = { 'All Chows': 'all-chows', 'All Pongs': 'all-pongs', 'Full Straight': 'straight', 'Half Flush': 'half-flush', 'All Honors': 'half-flush', 'Full Flush': 'full-flush', 'Dragon Pong': 'dragon-pong' };
+      return {
+        // Points kept over 1,000, plus the place you finished in.
+        score: done ? Math.max(0, points - 1000) + PLACE_BONUS[place - 1] : Math.round(Math.max(0, points - MATCH_START) / 2),
+        metrics: done ? [{ key: 'best-round', label: 'Best East Round (points)', value: points, better: 'higher', format: 'int' }] : [],
+        flags: [...new Set(mine.flatMap((h) => h.patterns.map((n) => names[n]).filter(Boolean)))],
+        headline: { label: 'Points', value: points, format: 'int', detail: done ? `${['1st', '2nd', '3rd', '4th'][place - 1]} place` : 'stopped early' },
+      };
+    }
     const me = s.players[0];
     const ready = shanten(countsOf(me.hand), me.melds.length) === 0;
+    if (s.quest) {
+      const won = s.winner === 0;
+      const base = won ? Math.round(WIN_BASE * multiplierOf(s.patterns)) : ready ? READY_POINTS : 0;
+      return {
+        score: base + (cleared ? QUEST_BONUS : 0),
+        metrics: cleared ? [{ key: 'quest-turns', label: 'Fastest Hand Quest (your turns)', value: s.myTurns, better: 'lower', format: 'int' }] : [],
+        flags: cleared ? s.patterns.map((p) => p.id) : [],
+        headline: { label: 'Your turns', value: s.myTurns, format: 'int', detail: cleared ? goalName(s.quest) : won ? 'won with another hand' : handOutcome(s, false, ready) },
+      };
+    }
     const score = cleared ? handScore(s) : ready ? READY_POINTS : 0;
     return {
       headline: tableHeadline(s, cleared, ready),

@@ -15,9 +15,10 @@
  * nudges for an export about once a week.
  */
 import { toast } from '@/components/ui/Toast';
+import { isProfileId } from '@/config/profiles';
 import { dayKey } from '@/utils/seededRandom';
 import { ARCADE_STORAGE_KEY, arcade, useArcadeStore } from './useArcadeStore';
-import { boot, onStorageFull, pickRestore, shouldReplace, shrinkAllowed, snapshotsToDrop, summarizeSave, writesBlocked, type Snapshot } from './saveGuard';
+import { boot, onStorageFull, pickRestore, shouldReplace, shrinkAllowed, snapshotKey, snapshotsToDrop, summarizeSave, writesBlocked, type Snapshot } from './saveGuard';
 
 const DB_NAME = 'strawberry-electric-backups';
 const STORE = 'snapshots';
@@ -64,6 +65,16 @@ async function run<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => I
   });
 }
 
+/** Snapshots taken before anyone signed in belong to whoever claims the save. */
+export async function claimSnapshots(owner: string): Promise<void> {
+  for (const s of await listBackups()) if (!s.profile) await run('readwrite', (st) => st.put({ ...s, profile: owner }));
+}
+
+/** The newest automatic backup of one person's save that has any play in it. */
+export async function newestBackupOf(owner: string): Promise<Snapshot | null> {
+  return pickRestore((await listBackups()).filter((s) => s.profile === owner));
+}
+
 /** Every automatic backup on this device, newest first. */
 export async function listBackups(): Promise<Snapshot[]> {
   const all = (await run<Snapshot[]>('readonly', (s) => s.getAll() as IDBRequest<Snapshot[]>)) ?? [];
@@ -87,10 +98,11 @@ export async function backupNow(): Promise<void> {
   if (!raw || raw === lastWritten) return;
   const summary = summarizeSave(raw);
   if (!summary) return;
-  const day = dayKey();
+  const { owner, ...totals } = summary;
+  const day = snapshotKey(dayKey(), owner);
   const existing = await run<Snapshot | undefined>('readonly', (s) => s.get(day) as IDBRequest<Snapshot | undefined>);
   if (!shouldReplace(existing, summary, shrinkAllowed())) return;
-  const ok = await run('readwrite', (s) => s.put({ day, savedAt: Date.now(), ...summary, raw } satisfies Snapshot));
+  const ok = await run('readwrite', (s) => s.put({ day, savedAt: Date.now(), ...totals, ...(owner ? { profile: owner } : {}), raw } satisfies Snapshot));
   if (ok === null) return;
   lastWritten = raw;
   const days = ((await run<IDBValidKey[]>('readonly', (s) => s.getAllKeys())) ?? []).map(String);
@@ -100,6 +112,8 @@ export async function backupNow(): Promise<void> {
 /** Put a snapshot back (Settings). */
 export function restoreBackup(snapshot: Snapshot): boolean {
   const ok = arcade().importData(snapshot.raw);
+  // A snapshot from before profiles, brought back after a wipe: it still knows who claimed it.
+  if (ok && !arcade().profile.id && isProfileId(snapshot.profile)) arcade().claimProfile(snapshot.profile, '');
   if (ok) void backupNow();
   return ok;
 }
@@ -124,13 +138,18 @@ function requestPersistence(): void {
   }
 }
 
-let started = false;
+let started: Promise<void> | null = null;
+/** Never keep the sign-in screen waiting longer than this for a backup check. */
+const RESTORE_WAIT_MS = 2500;
 let timer: number | undefined;
 
 /** Run once at launch (App): restore a missing save, then keep the backups current. */
-export async function initSaveSafety(): Promise<void> {
-  if (started || typeof window === 'undefined') return;
-  started = true;
+export function initSaveSafety(): Promise<void> {
+  started ??= typeof window === 'undefined' ? Promise.resolve() : startSaveSafety();
+  return Promise.race([started, new Promise<void>((done) => setTimeout(done, RESTORE_WAIT_MS))]);
+}
+
+async function startSaveSafety(): Promise<void> {
   requestPersistence();
   onStorageFull(() => toast("This device's storage is full, so progress isn't saving. Free some space, or export a backup in Settings.", { tone: 'warn', sticky: true }));
 
@@ -138,7 +157,7 @@ export async function initSaveSafety(): Promise<void> {
     toast("Your saved progress couldn't be loaded. It's been left untouched and nothing new is being saved over it. Restore a backup in Settings → Your data.", { tone: 'warn', sticky: true });
   } else if (boot.startedEmpty) {
     const best = pickRestore(await listBackups());
-    if (best && totalPlays() === 0 && restoreBackup(best)) {
+    if (best && totalPlays() === 0 && !arcade().profile.id && restoreBackup(best)) {
       toast(`Your progress went missing on this device, so it was restored from the automatic backup of ${backupDate(best.savedAt)} (${best.plays} games).`, { tone: 'success', icon: 'download', sticky: true });
     }
   }
@@ -157,9 +176,12 @@ export async function initSaveSafety(): Promise<void> {
 /* Export                                                              */
 /* ------------------------------------------------------------------ */
 
+/** Each person on a device has their own export reminder. */
+const exportKey = () => `${LAST_EXPORT_KEY}:${arcade().profile.id ?? ''}`;
+
 export function lastExportAt(): number | null {
   try {
-    const v = Number(localStorage.getItem(LAST_EXPORT_KEY));
+    const v = Number(localStorage.getItem(exportKey()) ?? localStorage.getItem(LAST_EXPORT_KEY));
     return Number.isFinite(v) && v > 0 ? v : null;
   } catch {
     return null;
@@ -168,7 +190,7 @@ export function lastExportAt(): number | null {
 
 function markExported(): void {
   try {
-    localStorage.setItem(LAST_EXPORT_KEY, String(Date.now()));
+    localStorage.setItem(exportKey(), String(Date.now()));
   } catch {
     /* ignore */
   }
@@ -180,7 +202,7 @@ function markExported(): void {
  */
 export async function exportBackup(): Promise<void> {
   const raw = readSaveRaw() ?? '{}';
-  const name = `strawberry-electric-backup-${dayKey()}.json`;
+  const name = `strawberry-electric-${arcade().profile.id ?? 'backup'}-${dayKey()}.json`;
   try {
     const file = new File([raw], name, { type: 'application/json' });
     if (navigator.canShare?.({ files: [file] })) {

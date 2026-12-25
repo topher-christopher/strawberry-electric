@@ -6,6 +6,8 @@ import type { ReactNode } from 'react';
 import { artManifest, isWideTopper } from '@/config/artManifest';
 import { ALANI_FLAVORS, HANGERS, POSTERS, TOPPERS, WALLPAPERS, WALL_STRINGS, isOwned, milestoneFor, nextCopy, type DecorId, type ProgressSummary } from '@/config/decorCatalog';
 import { milestoneDone, progressText, seasonMissed, seasonOpens, tallyText, type Milestone } from '@/config/milestones';
+import { ProfileIcon } from '@/components/ProfileIcon';
+import { PROFILE_ICON_IDS, type ProfileIconId } from '@/config/profileIcons';
 import { ArtSlot } from '@/components/ArtSlot';
 import { AlaniCanArt, PosterArt, TopperArt, WallStringArt } from '@/components/fallbacks/RoomArt';
 import { HangerArt } from '@/components/fallbacks/HangersArt';
@@ -18,6 +20,7 @@ import { cx, formatNumber } from '@/utils/format';
 /** A decoration's artwork at thumbnail size (fills its parent's height). */
 export function DecorThumb({ id }: { id: DecorId }) {
   const lavaColor = useArcadeStore((s) => s.decor.lavaColor);
+  if ((PROFILE_ICON_IDS as readonly string[]).includes(id)) return <ProfileIcon id={id as ProfileIconId} className="h-full rounded-full" />;
   if (POSTERS.some((p) => p.id === id)) {
     const key = id as (typeof POSTERS)[number]['id'];
     return <ArtSlot art={artManifest.room.posters[key]} fallback={<PosterArt id={key} />} badge={false} className="h-full" />;

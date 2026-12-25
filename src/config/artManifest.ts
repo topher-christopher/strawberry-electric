@@ -9,6 +9,7 @@
  * Settings → "Art Slot Checklist" shows every slot below with live status.
  */
 import type { GameId } from './gameIds';
+import { PROFILE_ICON_IDS, PROFILE_ICON_NAMES, type ProfileIconId } from './profileIcons';
 
 export type AspectRatio = '1:1' | '1:2' | '2:1' | '3:4' | '4:1' | '4:3' | '4:5' | '5:7' | '16:10';
 
@@ -113,6 +114,16 @@ export const POSTER_IDS = [
   'poster-astoria-sealions',
   'poster-luray',
   'poster-zenon',
+  // v1.11: made for particular people (see `audience` in milestones.ts)
+  'poster-tesla-coast',
+  'poster-tesla-cybertruck',
+  'poster-tesla-charge',
+  'poster-tesla-space',
+  'poster-golden',
+  'poster-golden-beach',
+  'poster-mississippi',
+  'poster-ole-miss',
+  'poster-blue-crab',
 ] as const;
 export type PosterId = (typeof POSTER_IDS)[number];
 
@@ -186,6 +197,15 @@ const POSTER_LABELS: Record<PosterId, string> = {
   'poster-astoria-sealions': 'Wall poster — sea lions on the docks in Astoria, Oregon',
   'poster-luray': 'Wall poster — Luray Caverns, Virginia',
   'poster-zenon': 'Wall poster — Zenon: Girl of the 21st Century',
+  'poster-tesla-coast': 'Wall poster — red Tesla on a sunset coast road',
+  'poster-tesla-cybertruck': 'Wall poster — Cybertruck, retro neon desert',
+  'poster-tesla-charge': 'Wall poster — Tesla at the Superchargers at night',
+  'poster-tesla-space': 'Wall poster — the Roadster in space, "Don\'t Panic"',
+  'poster-golden': 'Wall poster — golden retriever, "Good Dog"',
+  'poster-golden-beach': 'Wall poster — golden retriever with a stick on the beach',
+  'poster-mississippi': 'Wall poster — Mississippi: magnolia and a riverboat',
+  'poster-ole-miss': 'Wall poster — Ole Miss Rebels, "Hotty Toddy!"',
+  'poster-blue-crab': 'Wall poster — Maryland blue crab',
 };
 
 /** The Alani Nu flavors on the TV-top can topper (pick one, two or all three). */
@@ -226,6 +246,12 @@ export const TOPPER_IDS = [
   'topper-vase',
   'topper-orchid',
   'topper-pete',
+  // v1.11
+  'topper-tesla',
+  'topper-cybertruck',
+  'topper-supercharger',
+  'topper-golden',
+  'topper-blue-crab',
 ] as const;
 export type TopperId = (typeof TOPPER_IDS)[number];
 
@@ -267,6 +293,11 @@ const TOPPER_LABELS: Record<TopperArtId, string> = {
   'topper-vase': 'TV topper — the empty glass vase (flowers are drawn into it from their own slots)',
   'topper-orchid': 'TV topper — orchid in a pot, full bloom (the live one grows from leaves to blooms)',
   'topper-pete': 'TV topper — Pete, a small penguin',
+  'topper-tesla': 'TV topper — little red Tesla (side view)',
+  'topper-cybertruck': 'TV topper — little Cybertruck (side view)',
+  'topper-supercharger': 'TV topper — mini Supercharger stall with its cable',
+  'topper-golden': 'TV topper — sitting golden retriever with a tennis ball',
+  'topper-blue-crab': 'TV topper — Maryland blue crab, claws up',
 };
 
 /** Vase flowers (1:1, transparent; drawn standing in the vase, wilting is added in code). */
@@ -298,6 +329,8 @@ export const WALLPAPER_IDS = [
   'wp-newyear',
   'wp-flowers',
   'wp-bamboo',
+  'wp-night-drive',
+  'wp-paws',
 ] as const;
 export type WallpaperId = (typeof WALLPAPER_IDS)[number];
 
@@ -318,6 +351,9 @@ export const HANGER_IDS = [
   'hang-krusty-window',
   'hang-shot-glasses',
   'hang-plant-shelf',
+  // v1.11
+  'hang-tesla-neon',
+  'hang-paw-neon',
 ] as const;
 export type HangerId = (typeof HANGER_IDS)[number];
 
@@ -342,6 +378,8 @@ const HANGER_LABELS: Record<HangerArtId, string> = {
   'hang-stitch-jan-4': 'Wall hanger — cheesy cross-stitch hoop: "January 4th, 2025"',
   'hang-krusty-window': 'Wall hanger — the porthole window into the Krusty Krab kitchen',
   'hang-shot-glasses': 'Wall hanger (wide) — a little shelf of shot glasses',
+  'hang-tesla-neon': 'Wall hanger — neon Tesla sign',
+  'hang-paw-neon': 'Wall hanger — neon paw print',
 };
 
 /** Photos clipped to the photo strings (instant-film frames, 4:5). */
@@ -389,6 +427,10 @@ const flowers = Object.fromEntries(
 const hangers = Object.fromEntries(
   HANGER_IDS.filter((id): id is HangerArtId => !LIVE_HANGERS.includes(id)).map((id) => [id, art('Room · Wall Hangers', `room.hangers.${id}`, `${ROOM}/hangers/${id}.png`, '1:1', HANGER_LABELS[id])]),
 ) as Record<HangerArtId, ArtEntry>;
+
+const icons = Object.fromEntries(
+  PROFILE_ICON_IDS.map((id) => [id, art('Profile icons', `room.icons.${id}`, `${ROOM}/icons/${id}.png`, '1:1', `Profile icon — ${PROFILE_ICON_NAMES[id]}`)]),
+) as Record<ProfileIconId, ArtEntry>;
 
 /* ------------------------------------------------------------------ */
 /* Mini-games                                                          */
@@ -470,6 +512,7 @@ export const gameArt = {
     ...shelf('butter-melt', 'Butter Melt'),
     meltDoodle: art('Butter Melt', 'games.butter-melt.melt-doodle', `${G}/butter-melt/melt-doodle.png`, '4:3', 'Win card art (butter in the skillet)'),
   },
+  wordberry: shelf('wordberry', 'Wordberry'),
   'pop-them-2': {
     ...shelf('pop-them-2', 'Pop Them! 2'),
     stamps: numbered('pop-them-2', 'Pop Them! 2', 'p2-stamp', 5, '1:1', 'Glossy doodle sticker'),
@@ -493,7 +536,7 @@ export const gameArt = {
 };
 
 export const artManifest = {
-  room: { posters, cans, toppers, lavaExtras, stringPhotos, wahPhotos, wallpapers, hangers, flowers },
+  room: { posters, cans, toppers, lavaExtras, stringPhotos, wahPhotos, wallpapers, hangers, flowers, icons },
   lava,
   games: gameArt,
   shared: sharedArt,

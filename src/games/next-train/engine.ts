@@ -1,6 +1,7 @@
 /**
- * Next Train (CH 13) — Rush Hour: clear the rail yard (see `rush.ts`), in DC
- * Metro colors. v1.7 split the real-time Flow mode out into its own tape,
+ * Next Train (CH 13) — a rail yard traffic jam (see `rush.ts`), in DC Metro
+ * colors. v1.11 made it a real puzzle: trains point every way, five berths, up
+ * to six lines, and yards that don't clear by habit. v1.7 split the real-time Flow mode out into its own tape,
  * Track Operator (CH 16).
  */
 import type { GameEngine } from '@/games/types';
@@ -11,22 +12,22 @@ export type NextTrainOptions = { difficulty: RushDifficulty };
 export type NextTrainState = RushState;
 
 /** Official WMATA line colors, in line-number order. */
-export const LINE_COLORS = ['#BF0D3E', '#ED8B00', '#009CDE', '#919D9D'];
-export const LINE_NAMES = ['Red', 'Orange', 'Blue', 'Silver'];
+export const LINE_COLORS = ['#BF0D3E', '#ED8B00', '#009CDE', '#8b9698', '#00A651', '#FFD100'];
+export const LINE_NAMES = ['Red', 'Orange', 'Blue', 'Silver', 'Green', 'Yellow'];
 
 const RUSH_BASE = { easy: 450, medium: 700, hard: 950 } as const;
-const RUSH_PAR = { easy: 60, medium: 110, hard: 170 } as const;
+const RUSH_PAR = { easy: 80, medium: 170, hard: 280 } as const;
 const LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
 
 export const nextTrainEngine: GameEngine<NextTrainState, NextTrainOptions> = {
   id: 'next-train',
-  // v2 (v1.7): Flow saves moved to Track Operator, so older Next Train saves are set aside.
-  saveVersion: 2,
+  // v3 (v1.11): the four-way yard. Older yards are set aside.
+  saveVersion: 3,
   defaultOptions: { difficulty: 'medium' },
   optionDefs: [
     {
       key: 'difficulty',
-      label: 'Rush Hour yard',
+      label: 'Rail yard',
       choices: [
         { value: 'easy', label: 'Easy' },
         { value: 'medium', label: 'Medium' },

@@ -18,6 +18,8 @@ import {
   type TopperId,
   type WallpaperId,
 } from './artManifest';
+import { EARNED_ICON_IDS, FREE_ICON_IDS, PROFILE_ICON_NAMES, isFreeIcon, type EarnedIconId, type ProfileIconId } from './profileIcons';
+import { isFor, PROFILES, type ProfileId, type ProfileState } from './profiles';
 import { MILESTONES, milestoneDone, seasonMissed, timesEarned, type Milestone } from './milestones';
 import type { ProgressSummary } from './progress';
 import { seasonState } from './seasons';
@@ -173,6 +175,15 @@ export const POSTERS = items<PosterId>(POSTER_IDS, {
   'poster-astoria-sealions': 'Sea Lion Docks',
   'poster-luray': 'Luray Caverns',
   'poster-zenon': 'Zenon: Girl of the 21st Century',
+  'poster-tesla-coast': 'The Long Way Home',
+  'poster-tesla-cybertruck': 'Cybertruck',
+  'poster-tesla-charge': 'Fully Charged',
+  'poster-tesla-space': "Don't Panic",
+  'poster-golden': 'Good Dog',
+  'poster-golden-beach': 'Best Day Ever',
+  'poster-mississippi': 'Mississippi',
+  'poster-ole-miss': 'Ole Miss Rebels',
+  'poster-blue-crab': 'Maryland Blue Crab',
 });
 
 export interface PosterFamily {
@@ -201,6 +212,8 @@ const FAMILY_GROUPS: PosterFamily[] = [
   // v1.8: Red Rocks joins the new concert posters.
   { id: 'concerts', name: 'Concerts', variants: ['poster-red-rocks', 'poster-flipturn', 'poster-arcy-drive', 'poster-djo', 'poster-hippo-campus'] },
   { id: 'x-rays', name: 'X-Rays', variants: ['poster-xray-elbow', 'poster-xray-ankle'] },
+  { id: 'tesla', name: 'Tesla', variants: ['poster-tesla-coast', 'poster-tesla-cybertruck', 'poster-tesla-charge', 'poster-tesla-space'] },
+  { id: 'golden', name: 'Golden Retrievers', variants: ['poster-golden', 'poster-golden-beach'] },
   { id: 'astoria', name: 'Astoria', variants: ['poster-astoria-fishermen', 'poster-astoria-sealions'] },
 ];
 
@@ -246,6 +259,11 @@ export const TOPPERS = items<TopperId>(TOPPER_IDS, {
   'topper-vase': 'Vase & Flowers',
   'topper-orchid': 'Orchid',
   'topper-pete': 'Pete the Penguin',
+  'topper-tesla': 'Little Red Tesla',
+  'topper-cybertruck': 'Mini Cybertruck',
+  'topper-supercharger': 'Mini Supercharger',
+  'topper-golden': 'Golden Retriever',
+  'topper-blue-crab': 'Maryland Blue Crab',
 });
 
 /** Living decor: the vase (earned flowers) and the orchid (grows when watered). */
@@ -291,6 +309,8 @@ export const WALLPAPERS = items<WallpaperId>(WALLPAPER_IDS, {
   'wp-newyear': "Midnight Fireworks '27",
   'wp-flowers': 'Sky Flowers',
   'wp-bamboo': 'Tiki Bamboo',
+  'wp-night-drive': 'Night Drive',
+  'wp-paws': 'Paws & Tennis Balls',
 });
 
 export const HANGERS = items<HangerId>(HANGER_IDS, {
@@ -309,10 +329,12 @@ export const HANGERS = items<HangerId>(HANGER_IDS, {
   'hang-krusty-window': 'Krusty Krab Kitchen Window',
   'hang-shot-glasses': 'Shot Glass Shelf',
   'hang-plant-shelf': 'Plant Shelf',
+  'hang-tesla-neon': 'Tesla Neon',
+  'hang-paw-neon': 'Good Dog Neon',
 });
 
-export type DecorId = PosterId | TopperId | AlaniId | Exclude<WallStringId, 'none'> | WallpaperId | HangerId;
-export type DecorKind = 'poster' | 'topper' | 'alani' | 'string' | 'wallpaper' | 'hanger';
+export type DecorId = PosterId | TopperId | AlaniId | Exclude<WallStringId, 'none'> | WallpaperId | HangerId | EarnedIconId;
+export type DecorKind = 'poster' | 'topper' | 'alani' | 'string' | 'wallpaper' | 'hanger' | 'icon';
 
 export interface Collectible {
   id: DecorId;
@@ -320,7 +342,19 @@ export interface Collectible {
   kind: DecorKind;
 }
 
-/** Every collectible (the can topper is collected one flavor at a time). */
+/** Was this item made for this person? (Items without an audience are for everyone.) */
+export function isMine(id: DecorId, who: ProfileId | null | undefined): boolean {
+  return isFor(milestoneFor(id)?.audience, who);
+}
+
+/** Every collectible this person can have. */
+export const collectiblesFor = (who: ProfileId | null | undefined): Collectible[] => allCollectibles().filter((c) => isMine(c.id, who));
+
+/** The posters in Decorate, leaving out designs made for somebody else. */
+export const posterFamiliesFor = (who: ProfileId | null | undefined): PosterFamily[] =>
+  POSTER_FAMILIES.map((f) => ({ ...f, variants: f.variants.filter((v) => isMine(v, who)) })).filter((f) => f.variants.length > 0);
+
+/** Every collectible there is (the can topper is collected one flavor at a time). */
 export function allCollectibles(): Collectible[] {
   const tag = (kind: DecorKind) => (i: DecorItem<string>) => ({ id: i.id as DecorId, name: i.name, kind });
   return [
@@ -330,6 +364,7 @@ export function allCollectibles(): Collectible[] {
     ...HANGERS.map(tag('hanger')),
     ...WALLPAPERS.map(tag('wallpaper')),
     ...WALL_STRINGS.filter((w) => w.id !== 'none').map(tag('string')),
+    ...EARNED_ICON_IDS.map((id) => ({ id, name: PROFILE_ICON_NAMES[id], kind: 'icon' as const })),
   ];
 }
 
@@ -359,6 +394,15 @@ export function isOwned(id: DecorId | 'none', p: ProgressSummary): boolean {
   if (id === 'topper-cans') return ALANI_FLAVORS.some((f) => isOwned(f.id, p));
   const m = milestoneFor(id);
   return m ? milestoneDone(m, p) : false;
+}
+
+/** Profile icons: four are free, the rest are earned. */
+export const ownsIcon = (id: ProfileIconId, p: ProgressSummary): boolean => isFreeIcon(id) || isOwned(id as EarnedIconId, p);
+export const iconsFor = (who: ProfileId | null | undefined): ProfileIconId[] => [...FREE_ICON_IDS, ...EARNED_ICON_IDS.filter((id) => isMine(id, who))];
+/** The badge next to a name: the chosen one while it's owned, else that person's starter. */
+export function shownIcon(profile: ProfileState, p: ProgressSummary): ProfileIconId {
+  if (profile.icon && ownsIcon(profile.icon, p)) return profile.icon;
+  return profile.id ? PROFILES[profile.id].icon : 'icon-strawberry';
 }
 
 /** How many of a poster can hang at once: one per time its milestone was earned. */

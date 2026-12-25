@@ -3,11 +3,14 @@
  * when the other choice would be right, how your hand reads, and what the
  * other three players are showing you.
  *
- * Its picks are about speed first (fewest steps to Ready, then the most unseen
+ * You choose the hand to go for (v1.11, `goals.ts`); with one picked, every
+ * piece of advice aims there, and `planCheck` speaks up when another hand has
+ * pulled ahead. With "Fastest win", its picks are about speed first (fewest steps to Ready, then the most unseen
  * tiles that help). One-suit chasing and safety only break ties or get called
  * out as "if you'd rather…", and nothing here ever changes the table.
  */
-import { concealedKongs, SEAT_NAMES, seenKinds, type Claim, type MahjongState } from './engine';
+import { concealedKongs, goalOf, SEAT_NAMES, seenKinds, unseen, type Claim, type MahjongState } from './engine';
+import { fitGoal, goalDraws, goalMet, goalName, infoOf, rankForGoal, suggestHands, type GoalDiscard, type GoalId, type Suggestion } from './goals';
 import {
   countsOf,
   improvingKinds,
@@ -15,6 +18,7 @@ import {
   isDragon,
   isHonor,
   isTerminal,
+  patternsOf,
   kindName,
   kindOf,
   rankDiscards,
@@ -25,6 +29,7 @@ import {
   suitOf,
   winningKinds,
   type DiscardOption,
+  type Meld,
   type Suit,
 } from './tiles';
 
@@ -723,11 +728,198 @@ export function followsCoach(advice: Advice, move: Move): boolean {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Going for the hand you picked                                       */
+/* ------------------------------------------------------------------ */
+
+/** Your concealed tiles for judging a plan: 13 (or a full 14 on your turn). */
+export function suggestions(s: MahjongState): { fastest: Suggestion | null; hands: Suggestion[] } {
+  const p = s.players[0];
+  return suggestHands(p.hand, p.melds, unseen(s), s.quest ?? s.goal);
+}
+
+export interface PlanCheck {
+  /** `gone`: can't happen any more. `better`: another hand is clearly closer. */
+  kind: 'gone' | 'better';
+  text: string;
+  /** What to switch to. */
+  to: Suggestion;
+}
+
+/** Is the plan still a good one? Null when it is (or there isn't one). */
+export function planCheck(s: MahjongState, now = suggestions(s)): PlanCheck | null {
+  const goal = s.goal;
+  if (s.mode !== 'coach' || !goal || !now.fastest || s.phase === 'over') return null;
+  const mine = goal === 'any' ? now.fastest : now.hands.find((h) => h.goal === goal);
+  const best = now.hands.find((h) => h.goal !== goal && h.fit === 'great');
+  if (!mine) return { kind: 'gone', text: `${goalName(goal)} can't happen any more.`, to: best ?? now.fastest };
+  // A hand that pays more and is just as close is always worth a look.
+  const upgrade = now.hands.find((h) => h.goal !== goal && h.times > mine.times && h.steps <= mine.steps);
+  if (upgrade) return { kind: 'better', text: `${upgrade.name} is ${upgrade.steps < mine.steps ? 'closer' : 'just as close'} and pays more (×${upgrade.times}).`, to: upgrade };
+  if (goal !== 'any' && mine.steps - now.fastest.steps >= 3) return { kind: 'better', text: `${goalName(goal)} is ${plural(mine.steps - now.fastest.steps, 'step')} slower than simply winning.`, to: best && best.steps < mine.steps ? best : now.fastest };
+  return null;
+}
+
+const planDistance = (steps: number, name: string) => (steps <= 0 ? `Ready for ${name}` : `${plural(steps, 'step')} from Ready for ${name}`);
+
+/** Why a tile isn't needed for the plan. */
+function offPlan(goal: GoalId, c: number[], k: number, inTarget: boolean): string {
+  const family = infoOf(goal)?.family;
+  const name = goalName(goal);
+  if (!inTarget) {
+    if ((family === 'half-flush' || family === 'full-flush') && (isHonor(k) ? family === 'full-flush' : suitName(suitOf(k)) !== name.split(' in ')[1])) return `It's the wrong suit for ${name}, so it can never be part of it.`;
+    if (family === 'all-pongs' && c[k] === 1) return `All Pongs is built from pairs and triples, and this is a single.`;
+    if (family === 'all-chows' && isHonor(k)) return `Winds and Dragons never make runs, so they don't help All Chows.`;
+    return `${name} doesn't need it.`;
+  }
+  return `Of the tiles ${name} could use, this one is the hardest to finish.`;
+}
+
+function goalTurn(s: MahjongState, goal: GoalId): Advice | null {
+  const p = s.players[0];
+  const melds = p.melds.length;
+  const c = countsOf(p.hand);
+  // A finished hand is a win, whatever the plan was: the usual advice says so.
+  if (isComplete(c.slice(), melds)) {
+    const won = turnAdvice(s);
+    if (goalMet(goal, patternsOf(p.hand, p.melds, 0, true))) return { ...won, why: `You landed it: ${goalName(goal)}. ${won.why}` };
+    return s.quest ? { ...won, why: `This isn't ${goalName(goal)}, but it wins. A Hand Quest only counts with the hand it asks for, so taking it scores the points and leaves the quest for next time.` } : won;
+  }
+  const left = unseen(s);
+  const ranked = rankForGoal(p.hand, p.melds, goal, left);
+  if (!ranked) return null;
+  const name = goalName(goal);
+  const seen = seenKinds(s, 0);
+
+  for (const k of concealedKongs(s)) {
+    const rest = countsOf(without(p.hand, [k, k, k, k]));
+    const kong: Meld = { kind: 'kong', tiles: [k * 4, k * 4 + 1, k * 4 + 2, k * 4 + 3] };
+    const fit = fitGoal(rest, [...p.melds, kong], goal, left);
+    if (fit && fit.steps <= ranked[0].steps) {
+      return {
+        move: { type: 'kong', kind: k },
+        headline: `Declare a Kong of ${kindName(k)}`,
+        why: `You hold all four, and they fit ${name}. It finishes a set and gives you a free extra draw.`,
+        tiles: [k, k, k, k],
+        notes: [{ title: 'What is a Kong?', body: 'Four identical tiles. It counts as one set, and you draw a replacement so you aren’t short.' }],
+        whatIf: [],
+        choices: [],
+        reading: readingNotes(rest, melds + 1, seen),
+      };
+    }
+  }
+
+  const same = (o: GoalDiscard) => o.steps === ranked[0].steps && o.helpful === ranked[0].helpful;
+  const who = threats(s);
+  const pick = ranked.filter(same).reduce((best, o) => (threwIt(s, o.kind, who).length > threwIt(s, best.kind, who).length ? o : best));
+  const after = c.slice();
+  after[pick.kind]--;
+  const fit = fitGoal(after, p.melds, goal, left);
+  const fast = rankDiscards(p.hand, melds, seen)[0];
+  const notes: Note[] = [
+    { title: 'Why this tile', body: offPlan(goal, c, pick.kind, fit ? fit.target.includes(pick.kind) : false), tiles: [pick.kind] },
+    { title: `What you're building: ${name}`, body: infoOf(goal)!.what + (fit ? ` You still need ${fit.missing.length === 1 ? 'this' : 'these'} (or something similar):` : ''), tiles: fit?.missing },
+    {
+      title: `What you're hoping to draw (${pick.helpful} tiles)`,
+      body: pick.helpful ? 'Any of these brings the plan one step closer:' : 'Nothing left to draw helps directly. Watch the plan: a switch may be smarter.',
+      tiles: pick.draws,
+    },
+  ];
+  if (who.length) {
+    const safe = threwIt(s, pick.kind, who);
+    notes.push({ title: safe.length ? 'Safety check: looks OK' : 'Safety check', body: safe.length ? `${safe.join(' and ')} already threw ${kindName(pick.kind)}.` : `${who.map((r) => r.name).join(' and ')} ${who.length === 1 ? 'is' : 'are'} worth watching, and nobody dangerous has thrown ${kindName(pick.kind)} yet.` });
+  }
+  const whatIf: Note[] = [];
+  if (fast.kind !== pick.kind) whatIf.push({ title: 'If you only wanted the fastest win', body: `Throw ${kindName(fast.kind)}: you'd be ${distance(fast.shanten)} for any hand at all.`, tiles: [fast.kind] });
+  const check = planCheck(s);
+  if (check) whatIf.unshift({ title: 'Is the plan still right?', body: `${check.text} You can switch to ${check.to.name} any time from the plan bar.` });
+  return {
+    move: { type: 'discard', kind: pick.kind },
+    headline: `Throw ${kindName(pick.kind)}`,
+    why: `${notes[0].body} You'll be ${planDistance(pick.steps, name)}, with ${plural(pick.helpful, 'unseen tile')} that ${pick.helpful === 1 ? 'helps' : 'help'}.`,
+    tiles: [pick.kind],
+    notes,
+    whatIf,
+    choices: ranked.map((o) => ({
+      label: kindName(o.kind),
+      tiles: [o.kind],
+      result: `${planDistance(o.steps, name)}${o.steps === ranked[0].steps ? ` · ${o.helpful} helpful` : ''}`,
+      best: same(o),
+    })),
+    reading: readingNotes(after, melds, seen),
+  };
+}
+
+function goalClaim(s: MahjongState, goal: GoalId): Advice | null {
+  const base = claimAdvice(s);
+  // A win is a win. (On a Hand Quest too: the points still count.)
+  if (s.claims.some((x) => x.kind === 'mahjong')) return base;
+  const p = s.players[0];
+  const c = countsOf(p.hand);
+  const left = unseen(s);
+  const now = fitGoal(c, p.melds, goal, left);
+  if (!now) return null;
+  const name = goalName(goal);
+  const tileId = s.lastDiscard!.tile;
+  const tile = kindOf(tileId);
+  const from = SEAT_NAMES[s.lastDiscard!.from];
+  const seen = seenKinds(s, 0);
+
+  const calls = s.claims.flatMap((claim) => {
+    if (claim.kind === 'mahjong') return [];
+    const used = claim.kind === 'chow' ? [...claim.with] : claim.kind === 'pong' ? [tile, tile] : [tile, tile, tile];
+    const kinds = claim.kind === 'chow' ? chowKinds(claim, tile) : [...used, tile];
+    const meld: Meld = { kind: claim.kind, tiles: kinds.map((k) => k * 4), from: s.lastDiscard!.from };
+    const rest = without(p.hand, used);
+    const label = claim.kind === 'chow' ? `Chow ${kinds.map(rankOf).join('-')}` : claim.kind === 'pong' ? 'Pong' : 'Kong';
+    const best = claim.kind === 'kong' ? null : rankForGoal(rest, [...p.melds, meld], goal, left)?.[0];
+    const steps = claim.kind === 'kong' ? fitGoal(countsOf(rest), [...p.melds, meld], goal, left)?.steps : best?.steps;
+    return [{ claim, label, tiles: kinds, steps: steps ?? null, then: best?.kind ?? null, rest: best ? without(rest, [best.kind]) : rest }];
+  });
+  const take = calls.filter((x) => x.steps !== null && x.steps < now.steps).sort((a, b) => a.steps! - b.steps!)[0] ?? null;
+  const result = (x: (typeof calls)[number]) => (x.steps === null ? `breaks ${name}` : `${planDistance(x.steps, name)}${x.then !== null ? `, then throw ${kindName(x.then)}` : ''}`);
+  const u = goalDraws(c.slice(), p.melds, goal, left).reduce((n, d) => n + d.left, 0);
+  const choices: Choice[] = [
+    ...calls.map((x) => ({ label: x.label, tiles: x.tiles, result: result(x), best: x === take })),
+    { label: 'Pass', tiles: [], result: `stay ${planDistance(now.steps, name)}`, best: !take },
+  ];
+  const basics = [...new Set(calls.map((x) => x.claim.kind))].map((k) => WHAT_IS[k]);
+  const speed = base.move.type !== (take ? 'claim' : 'pass') ? [{ title: 'If you only wanted the fastest win', body: `${base.headline}. ${base.why}` }] : [];
+  if (take) {
+    const word = take.label.split(' ')[0];
+    const gain = `It fits ${name} and takes you from ${plural(now.steps, 'step')} to ${take.steps! <= 0 ? 'Ready' : plural(take.steps!, 'step')}.`;
+    return {
+      move: { type: 'claim', claim: take.claim },
+      headline: `Take the ${word}`,
+      why: `${from} threw ${kindName(tile)}. ${gain}`,
+      tiles: take.tiles,
+      notes: [...basics, { title: `Why ${word} is right for ${name}`, body: gain, tiles: take.tiles }],
+      whatIf: speed,
+      choices,
+      reading: readingNotes(countsOf(take.rest), p.melds.length + 1, seen),
+    };
+  }
+  const why = calls.every((x) => x.steps === null)
+    ? `Calling it would end ${name}: that set doesn't belong in it.`
+    : `It wouldn't bring ${name} any closer. You're ${planDistance(now.steps, name)}, and ${plural(u, 'unseen tile')} can still help.`;
+  return {
+    move: { type: 'pass' },
+    headline: 'Pass',
+    why: `${from} threw ${kindName(tile)} and you could ${calls.map((x) => x.label).join(' or ')}. ${why}`,
+    tiles: [tile],
+    notes: [...basics, { title: 'Why passing is right for the plan', body: why }],
+    whatIf: speed.length ? speed : [{ title: 'You would call if it fit the plan', body: `A set that belongs in ${name} and brings you a step closer is always worth taking.` }],
+    choices,
+    reading: readingNotes(c, p.melds.length, seen),
+  };
+}
+
 /** What to do right now, or null when it isn't your move. */
 export function advise(s: MahjongState): Advice | null {
   if (s.mode === 'drills') return null;
-  if (s.phase === 'claim' && s.lastDiscard) return claimAdvice(s);
-  if (s.phase === 'discard' && s.turn === 0) return turnAdvice(s);
+  const goal = goalOf(s);
+  if (s.phase === 'claim' && s.lastDiscard) return (goal !== 'any' && goalClaim(s, goal)) || claimAdvice(s);
+  if (s.phase === 'discard' && s.turn === 0) return (goal !== 'any' && goalTurn(s, goal)) || turnAdvice(s);
   return null;
 }
 
@@ -737,6 +929,9 @@ export function recap(s: MahjongState): Note | null {
   if (s.winner === -1) return { title: 'Nobody finished', body: 'The wall ran out. If you were Ready you still score 120, so getting Ready is worth it even late.' };
   const tile = s.lastDiscard && !s.selfDrawn ? kindOf(s.lastDiscard.tile) : null;
   if (s.winner === 0) {
+    const plan = s.quest ?? s.goal;
+    if (plan && plan !== 'any' && goalMet(plan, s.patterns)) return { title: `You called it: ${goalName(plan)}`, body: `That was the plan, and you landed it. It pays ×${infoOf(plan)!.times} on its own${s.patterns.length > 1 ? `, plus ${s.patterns.length - 1} more bonus${s.patterns.length > 2 ? 'es' : ''}` : ''}.` };
+    if (s.quest) return { title: 'A win, but not the quest', body: `The quest was ${goalName(s.quest)}. The points still count; try another quest for that hand.` };
     const got = s.patterns.map((x) => x.name);
     return { title: 'Why your score is what it is', body: got.length ? `600 for winning, plus half again for each bonus point: ${got.join(', ')}.` : '600 for winning. No bonus pattern this time, which is completely normal while learning.' };
   }
@@ -760,7 +955,7 @@ export const TILE_GUIDE: Note[] = [
   { title: 'Winds (no numbers)', body: '東 East · 南 South · 西 West · 北 North. They can only make Pairs, Pongs and Kongs, never runs.', tiles: run(27, 4) },
   { title: 'Dragons (no numbers)', body: 'Red, Green (發) and White (a blue frame). On a real set the Red Dragon shows 中; here it wears the Strawberry Electric stamp. Three of one Dragon is a bonus.', tiles: run(31, 3) },
   { title: 'Flowers', body: 'Bonus tiles. They’re set aside automatically and replaced. Each one adds +½ to a winning score.', tiles: run(34, 4) },
-  { title: 'Good to know', body: 'This is simplified Chinese-style Mahjong. American Mahjong uses the same suits but has Jokers and a yearly card of hands, so its rules are quite different.' },
+  { title: 'Good to know', body: 'This is simplified Chinese-style Mahjong. American Mahjong uses the same suits but has Jokers and a card of hands that the National Mah Jongg League replaces every spring. The suggested hands here aren’t from that card, so they never go out of date.' },
 ];
 
 export const BASICS: Note[] = [
@@ -774,6 +969,6 @@ export const BASICS: Note[] = [
   { title: '8. Good shapes, weak shapes', body: 'An open run like 4-5 takes a 3 or a 6 (up to 8 tiles). A gap like 4-6 or an edge like 1-2 takes just one number (up to 4 tiles).', tiles: [12, 13, 21, 23, 0, 1] },
   { title: '9. Watching the others', body: 'Their called sets show what they’re collecting. Their thrown tiles show what they don’t want. A tile they threw is usually safer to throw at them. With 3 sets showing, assume they’re close.' },
   { title: '10. Counting tiles', body: 'There are only four of each. If three 5 Dots are already showing, waiting on 5 Dots is a long shot.' },
-  { title: '11. Bonus hands', body: 'All Chows ×1.5 · All Pongs ×2.5 · Half Flush (one suit + Winds/Dragons) ×2.5 · Full Flush (one suit) ×4 · +½ each for Self-Drawn, Concealed, a Dragon Pong and every Flower. Bonuses add up. A plain hand still wins.' },
+  { title: '11. Bonus hands', body: 'All Chows ×1.5 · All Pongs ×2.5 · Half Flush (one suit + Winds/Dragons) ×2.5 · Full Straight (1 to 9 in one suit) ×2 · Full Flush (one suit) ×4 · +½ each for Self-Drawn, Concealed, a Dragon Pong and every Flower. Bonuses add up. A plain hand still wins.' },
   { title: 'Words', body: 'Wall: the face-down draw pile. Discard: a thrown tile. Meld: a set shown face up. Suit: Dots, Bamboo or Characters. Honors: Winds and Dragons. Step: one useful tile you still need before you’re Ready.' },
 ];

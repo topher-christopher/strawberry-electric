@@ -11,7 +11,7 @@ import { formatDuration, formatNumber } from '@/utils/format';
 import { SECRET_TIME_LABEL, usePeek } from '@/components/ui/SecretTime';
 import { useReceiptShare } from '@/hooks/useReceiptShare';
 import type { ReceiptSpec } from '@/utils/receiptImage';
-import { ReceiptCard, ReceiptRule, copyReceipt } from './ReceiptCard';
+import { ReceiptCard, ReceiptRule, copyReceipt, useSigned } from './ReceiptCard';
 
 export function ShareCardSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const stats = useArcadeStore((s) => s.stats);
@@ -20,13 +20,14 @@ export function ShareCardSheet({ open, onClose }: { open: boolean; onClose: () =
   const ranked = rankGames(stats).filter((id) => stats[id].timesPlayed > 0);
   const top = ranked.slice(0, 3);
   const progress = useProgress();
+  const who = useSigned();
   const [peek, togglePeek] = usePeek();
   const totalSeconds = Object.values(stats).reduce((s, g) => s + g.totalSecondsPlayed, 0);
   const totalHints = Object.values(stats).reduce((s, g) => s + g.totalHints, 0);
   const date = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
   const text = [
-    '🍓⚡ Strawberry Electric — my couch arcade',
+    `🍓⚡ Strawberry Electric — ${who.name}'s couch arcade`,
     ...top.map((id, i) => `${['🥇', '🥈', '🥉'][i]} ${GAMES_BY_ID[id].title} — ${stats[id].timesPlayed} games · HI ${formatNumber(stats[id].highScore)}`),
     `📼 ${progress.totalPlays} games · ✅ ${progress.totalWins} wins · ⏱ ${SECRET_TIME_LABEL.toLowerCase()}`,
     `💡 ${progress.hintFreeWins} no-hint wins · ${totalHints} hints used`,
@@ -35,6 +36,7 @@ export function ShareCardSheet({ open, onClose }: { open: boolean; onClose: () =
   const spec: ReceiptSpec = {
     title: 'COUCH ARCADE REPORT',
     date,
+    who,
     lines: [
       ...(top.length === 0
         ? [{ kind: 'text' as const, text: 'NO TAPES RENTED YET', size: 19 }]
@@ -76,7 +78,7 @@ export function ShareCardSheet({ open, onClose }: { open: boolean; onClose: () =
       }
     >
       <p className="mb-3 text-xs text-room-muted">Share sends this card as a picture. The copy button grabs it as text.</p>
-      <ReceiptCard title="COUCH ARCADE REPORT" date={date}>
+      <ReceiptCard title="COUCH ARCADE REPORT" date={date} who={who}>
         {top.length === 0 ? (
           <div className="py-4 text-center text-[17px]">NO TAPES RENTED YET</div>
         ) : (

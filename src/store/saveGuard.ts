@@ -162,11 +162,15 @@ export interface SnapshotSummary {
   wins: number;
   /** Days with play. */
   days: number;
+  /** Who it belongs to (null before profiles). */
+  owner?: string | null;
 }
 
 export interface Snapshot extends SnapshotSummary {
-  /** dayKey the snapshot belongs to (one per day). */
+  /** `2026-12-25@lynn` (one per day and person); plain `2026-12-25` before v1.11. */
   day: string;
+  /** Whose save it is (missing on snapshots nobody has claimed yet). */
+  profile?: string;
   savedAt: number;
   /** The save exactly as it sits in localStorage (`{ state, version }`), so Import reads it. */
   raw: string;
@@ -179,6 +183,7 @@ export function summarizeSave(raw: string): SnapshotSummary | null {
     const data = (parsed && typeof parsed === 'object' && 'state' in parsed ? parsed.state : parsed) as {
       stats?: Record<string, { timesPlayed?: number; timesCleared?: number }>;
       days?: { total?: number };
+      profile?: { id?: string | null };
     } | null;
     if (!data || typeof data !== 'object' || !data.stats) return null;
     const list = Object.values(data.stats);
@@ -186,6 +191,7 @@ export function summarizeSave(raw: string): SnapshotSummary | null {
       plays: list.reduce((n, s) => n + (s?.timesPlayed ?? 0), 0),
       wins: list.reduce((n, s) => n + (s?.timesCleared ?? 0), 0),
       days: data.days?.total ?? 0,
+      owner: data.profile?.id ?? null,
     };
   } catch {
     return null;
@@ -212,6 +218,13 @@ export function pickRestore(snapshots: Snapshot[]): Snapshot | null {
 /** Days kept (newest first); older snapshots are dropped. */
 export const SNAPSHOT_DAYS = 10;
 
-export function snapshotsToDrop(days: string[], keep = SNAPSHOT_DAYS): string[] {
-  return [...days].sort().reverse().slice(keep);
+/** The person part of a snapshot key (`''` for one from before profiles). */
+export const snapshotOwner = (key: string): string => key.split('@')[1] ?? '';
+export const snapshotKey = (day: string, owner: string | null | undefined): string => (owner ? `${day}@${owner}` : day);
+
+/** Every person on the device keeps their own `keep` days. */
+export function snapshotsToDrop(keys: string[], keep = SNAPSHOT_DAYS): string[] {
+  const byOwner = new Map<string, string[]>();
+  for (const k of [...keys].sort().reverse()) byOwner.set(snapshotOwner(k), [...(byOwner.get(snapshotOwner(k)) ?? []), k]);
+  return [...byOwner.values()].flatMap((list) => list.slice(keep));
 }

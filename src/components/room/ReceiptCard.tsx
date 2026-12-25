@@ -3,9 +3,20 @@
  * share card and the Daily receipt, plus a Web Share / copy helper.
  */
 import type { ReactNode } from 'react';
+import { ProfileIcon } from '@/components/ProfileIcon';
+import { shownIcon } from '@/config/decorCatalog';
+import type { ProfileIconId } from '@/config/profileIcons';
+import { profileName } from '@/config/profiles';
+import { useArcadeStore, useProgress } from '@/store/useArcadeStore';
 import { toast } from '@/components/ui/Toast';
 
-export function ReceiptCard({ title, date, children }: { title: string; date: string; children: ReactNode }) {
+/** Who the receipt belongs to: goes on the card and into the shared picture. */
+export function useSigned(): { name: string; icon: ProfileIconId } {
+  const profile = useArcadeStore((s) => s.profile);
+  return { name: profileName(profile), icon: shownIcon(profile, useProgress()) };
+}
+
+export function ReceiptCard({ title, date, who, children }: { title: string; date: string; who?: { name: string; icon: ProfileIconId }; children: ReactNode }) {
   return (
     <div className="mx-auto max-w-[340px] rotate-[-0.6deg] rounded-md bg-[#fbf7ee] p-4 font-crt text-[#2b2233] shadow-[0_14px_30px_-10px_rgba(0,0,0,0.6)]">
       <div className="text-center">
@@ -13,6 +24,12 @@ export function ReceiptCard({ title, date, children }: { title: string; date: st
         <div className="font-display text-[13px] leading-tight text-[#2f5d8a]">⚡ ELECTRIC ⚡</div>
         <div className="mt-1 text-[15px] tracking-[0.3em]">{title}</div>
         <div className="text-[14px] opacity-70">{date}</div>
+        {who && (
+          <div className="mt-2 flex items-center justify-center gap-2">
+            <ProfileIcon id={who.icon} size={42} />
+            <span className="min-w-0 truncate font-display text-[19px] leading-none">{who.name.toUpperCase()}</span>
+          </div>
+        )}
       </div>
       <ReceiptRule />
       {children}

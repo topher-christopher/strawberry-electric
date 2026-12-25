@@ -188,6 +188,37 @@ const PAPERS: Record<WallpaperId, Paper> = {
       ].join(''),
     },
   },
+  'wp-night-drive': {
+    base: 'linear-gradient(180deg, #10122b 0%, #1d1f45 100%)',
+    tile: {
+      w: 200,
+      h: 160,
+      svg: [
+        `<path d='M0 40H200M0 120H200' stroke='#2b2f5e' stroke-width='34'/><path d='M0 40H200M100 120H300M-100 120H100' stroke='#ffd45a' stroke-width='2.4' stroke-dasharray='16 14' opacity='0.8'/>`,
+        ...([[30, 29, '#d3202f', 1], [138, 29, '#f1f3f6', 1], [84, 109, '#3f7fd6', -1], [176, 109, '#c5ccd5', -1]] as [number, number, string, number][]).map(
+          ([x, y, c, dir]) =>
+            `<g transform='translate(${x} ${y}) scale(${dir} 1)'><path d='M18 7L56 -2V20L18 13Z' fill='#fff3b0' opacity='0.28'/><rect x='-20' y='0' width='40' height='18' rx='7' fill='${c}'/><path d='M-9 3H8Q12 9 8 15H-9Q-12 9 -9 3Z' fill='#1a2130'/><rect x='17' y='2' width='3' height='4' fill='#fff8d0'/><rect x='17' y='12' width='3' height='4' fill='#fff8d0'/><rect x='-20' y='2' width='2.500' height='14' fill='#ff4a3d'/></g>`,
+        ),
+        dots([[10, 76, 1.2], [58, 82, 1], [104, 76, 1.4], [150, 82, 1], [190, 78, 1.2], [34, 158, 1], [122, 156, 1.200]], '#ffe9a8'),
+      ].join(''),
+    },
+  },
+  'wp-paws': {
+    base: '#f3dcae',
+    tile: {
+      w: 150,
+      h: 150,
+      svg: [
+        ...([[34, 38, -18, 1], [112, 112, 16, 1], [118, 34, 8, 0.7], [32, 116, -10, 0.7]] as [number, number, number, number][]).map(
+          ([x, y, a, k]) =>
+            `<g transform='translate(${x} ${y}) rotate(${a}) scale(${k})' fill='#c58a3c'><path d='M0 -2C9 -2 17 8 15 16C13 23 5 19 0 19C-5 19 -13 23 -15 16C-17 8 -9 -2 0 -2Z'/><ellipse cx='-17' cy='-5' rx='5' ry='7.5'/><ellipse cx='17' cy='-5' rx='5' ry='7.5'/><ellipse cx='-6.5' cy='-14' rx='5' ry='8'/><ellipse cx='6.5' cy='-14' rx='5' ry='8'/></g>`,
+        ),
+        ...([[76, 72, 11], [76, 4, 7], [76, 146, 7], [4, 76, 7], [146, 76, 7]] as [number, number, number][]).map(
+          ([x, y, r]) => `<g transform='translate(${x} ${y}) scale(${r / 10})'><circle r='10' fill='#cfe63f'/><path d='M-8.500 -5Q0 0 -8.500 5M8.500 -5Q0 0 8.500 5' stroke='#fff' stroke-width='1.8' fill='none'/></g>`,
+        ),
+      ].join(''),
+    },
+  },
   'wp-waluigi': {
     base: '#4a1a7a',
     tile: { w: 80, h: 72, svg: `<path d='M0 18L20 6L40 18L60 6L80 18' fill='none' stroke='#6b2fa3' stroke-width='9'/><path d='M0 54L20 42L40 54L60 42L80 54' fill='none' stroke='#2b0f45' stroke-width='9'/><path d='M33 26H39V36L44 36V38H33Z' fill='#ffd400' transform='translate(4 -1)'/>` },

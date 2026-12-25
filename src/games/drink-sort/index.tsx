@@ -10,7 +10,7 @@ import { useElementSize } from '@/hooks/useElementSize';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
 import { drinkEngine, drinkFor, isTall, POUR_ALL, type DrinkDef, type DrinkMode, type DrinkOptions, type DrinkState } from './engine';
-import { nextKind, tallHint, tapCup, type TallMove } from './tall';
+import { nextKind, oneDrink, pourCup, serve, tallHint, type TallMove } from './tall';
 
 const art = artManifest.games['drink-sort'];
 
@@ -244,11 +244,11 @@ function topRunHint(tubes: number[][]): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Tall Order (v1.10)                                                  */
+/* Tall Order (one drink since v1.11)                                  */
 /* ------------------------------------------------------------------ */
 
-/** The tall bottle: the order ticket drawn as faint layers, filling in solid as it's poured. */
-function TallBottle({ recipe, filled, resolve, width, height, glow, onTap }: { recipe: number[]; filled: number; resolve: (k: number) => DrinkDef; width: number; height: number; glow: boolean; onTap: () => void }) {
+/** The tall glass: a dashed outline of the drink it wants, filling in solid as it's poured. */
+function TallBottle({ recipe, filled, resolve, width, height, glow, ready, shake, onTap }: { recipe: number[]; filled: number; resolve: (k: number) => DrinkDef; width: number; height: number; glow: boolean; ready: boolean; shake: number; onTap: () => void }) {
   const layers: { kind: number; from: number; count: number }[] = [];
   recipe.forEach((k, i) => {
     const last = layers[layers.length - 1];
@@ -257,11 +257,11 @@ function TallBottle({ recipe, filled, resolve, width, height, glow, onTap }: { r
   });
   const unit = 86 / recipe.length;
   return (
-    <button type="button" onClick={onTap} className="relative flex flex-col items-center" style={{ width }} aria-label={`Tall bottle: ${filled} of ${recipe.length} sips poured`}>
+    <button type="button" key={shake} onClick={onTap} className={cx('relative flex flex-col items-center', shake > 0 && 'animate-shake')} style={{ width }} aria-label={`Tall glass: ${filled} of ${recipe.length} sips poured`}>
       {/* neck + cap */}
       <span className="block rounded-t-md bg-white/25 ring-2 ring-white/70" style={{ width: width * 0.34, height: height * 0.07 }} />
       <span className="-mt-px block bg-[#ff2a5f] shadow" style={{ width: width * 0.42, height: 6, borderRadius: 3 }} />
-      <span className={cx('relative mt-1 block overflow-hidden border-[3px] border-white/80 bg-white/15 shadow-[inset_0_0_14px_rgba(255,255,255,0.5),0_10px_18px_-8px_rgba(0,0,0,0.5)] transition-shadow', glow && 'animate-hint')} style={{ width, height: height * 0.88, borderRadius: `${width * 0.28}px ${width * 0.28}px ${width * 0.18}px ${width * 0.18}px` }}>
+      <span className={cx('relative mt-1 block overflow-hidden border-[3px] border-white/80 bg-white/15 shadow-[inset_0_0_14px_rgba(255,255,255,0.5),0_10px_18px_-8px_rgba(0,0,0,0.5)] transition-shadow', glow && 'animate-hint', ready && 'ring-4 ring-game-accent')} style={{ width, height: height * 0.88, borderRadius: `${width * 0.28}px ${width * 0.28}px ${width * 0.18}px ${width * 0.18}px` }}>
         <span className="absolute inset-x-0 bottom-0 flex flex-col-reverse" style={{ height: '100%' }}>
           {layers.map((l, i) => {
             const d = resolve(l.kind);
@@ -269,8 +269,8 @@ function TallBottle({ recipe, filled, resolve, width, height, glow, onTap }: { r
             const isNext = filled >= l.from && filled < l.from + l.count;
             return (
               <span key={i} className="relative block w-full" style={{ height: `${l.count * unit}%` }}>
-                {/* the ticket: what this layer will be */}
-                <span className={cx('absolute inset-[2px] rounded-sm border-2 border-dashed', isNext && 'animate-pulse-soft')} style={{ borderColor: d.color === '#111115' ? '#d5d9e1' : d.color, background: `${d.color}26` }} />
+                {/* what this layer will be */}
+                <span className={cx('absolute inset-[2px] rounded-sm border-2 border-dashed', isNext && layers.length > 1 && 'animate-pulse-soft')} style={{ borderColor: d.color === '#111115' ? '#d5d9e1' : d.color, background: `${d.color}26` }} />
                 {/* what's been poured so far */}
                 <span className="absolute inset-x-0 bottom-0 transition-[height] duration-300 ease-out" style={{ height: `${(poured / l.count) * 100}%`, backgroundColor: d.color, ...layerFx(d) }} />
               </span>
@@ -278,6 +278,12 @@ function TallBottle({ recipe, filled, resolve, width, height, glow, onTap }: { r
           })}
         </span>
         <span className="absolute bottom-[6%] left-[10%] top-[6%] w-[9%] rounded-full bg-white/30" />
+        {/* sip marks */}
+        <span className="absolute inset-y-0 right-0 flex w-[16%] flex-col-reverse" aria-hidden="true">
+          {recipe.map((_, i) => (
+            <span key={i} className="block border-t-2 border-white/45" style={{ height: `${unit}%` }} />
+          ))}
+        </span>
       </span>
     </button>
   );
@@ -288,9 +294,14 @@ function TallOrder({ session, modeSwitch }: { session: GameSession<DrinkState, D
   const order = state.order!;
   const [boardRef, board] = useElementSize<HTMLDivElement>();
   const [shake, setShake] = useState<Record<number, number>>({});
-  const [lifted, setLifted] = useState<number | null>(null);
+  // Tap a cup to pick it up, then tap where it goes.
+  const [held, setHeld] = useState<number | null>(null);
+  const [glassShake, setGlassShake] = useState(0);
   const [hint, setHint] = useState<TallMove | null>(null);
-  useEffect(() => setHint(null), [state]);
+  useEffect(() => {
+    setHint(null);
+    setHeld(null);
+  }, [state]);
 
   const resolve = (k: number) => drinkFor(state, k);
   const cups = state.tubes.map((t, i) => ({ t, i }));
@@ -303,18 +314,49 @@ function TallOrder({ session, modeSwitch }: { session: GameSession<DrinkState, D
   const want = nextKind(state);
   const wantDrink = want !== undefined ? resolve(want) : null;
 
+  const nope = (i: number) => {
+    feedback('invalid');
+    setShake((s) => ({ ...s, [i]: (s[i] ?? 0) + 1 }));
+  };
+  const onTop = (i: number) => state.tubes[i][state.tubes[i].length - 1];
+
   const tap = (i: number) => {
     if (session.result) return;
-    const res = tapCup(state, i);
-    if (!res) {
-      feedback('invalid');
-      setShake((s) => ({ ...s, [i]: (s[i] ?? 0) + 1 }));
+    if (held === null) {
+      if (!state.tubes[i].length) return nope(i);
+      setHeld(i);
+      feedback('select');
       return;
     }
-    setLifted(i);
-    window.setTimeout(() => setLifted((l) => (l === i ? null : l)), 220);
-    feedback(res.move.kind === 'serve' ? 'clear' : 'move');
-    session.apply(res.next);
+    if (held === i) {
+      setHeld(null);
+      feedback('tap');
+      return;
+    }
+    const next = pourCup(state, held, i);
+    if (next) {
+      feedback('move');
+      session.apply(next);
+      return;
+    }
+    // Not a pour: pick this cup up instead.
+    nope(i);
+    setHeld(state.tubes[i].length ? i : null);
+  };
+
+  const tapGlass = () => {
+    if (session.result || want === undefined) return;
+    // With nothing in hand, any cup that has the drink on top will do.
+    const from = held ?? state.tubes.findIndex((t) => t.length > 0 && t[t.length - 1] === want);
+    const next = from >= 0 ? serve(state, from) : null;
+    if (!next) {
+      feedback('invalid');
+      setGlassShake((n) => n + 1);
+      toast(`This glass only takes ${resolve(want).name}`, { icon: 'info' });
+      return;
+    }
+    feedback('clear');
+    session.apply(next);
   };
 
   const onHint = () => {
@@ -336,7 +378,7 @@ function TallOrder({ session, modeSwitch }: { session: GameSession<DrinkState, D
           capacity={state.capacity}
           width={cupW}
           ratio={1.5}
-          selected={lifted === i}
+          selected={held === i}
           hinted={hint !== null && (hint.from === i || (hint.kind === 'pour' && hint.to === i))}
           shake={shake[i] ?? 0}
           complete={false}
@@ -352,7 +394,7 @@ function TallOrder({ session, modeSwitch }: { session: GameSession<DrinkState, D
         <div className="mx-3 mt-2 flex items-center justify-center gap-2 rounded-xl bg-black/40 px-3 py-1.5 text-[12px] font-semibold text-game-ink shadow-lift ring-1 ring-white/10 backdrop-blur-sm">
           {wantDrink ? (
             <>
-              <span className="text-game-muted">Next for the bottle:</span>
+              <span className="text-game-muted">{oneDrink(state) ? 'Fill the glass with' : 'Next for the glass:'}</span>
               <span className="h-3 w-3 rounded-full ring-1 ring-white/70" style={{ background: wantDrink.color, boxShadow: wantDrink.fx === 'cola' ? 'inset 0 1px 0 #d5d9e1' : undefined }} />
               {wantDrink.name}
             </>
@@ -367,12 +409,12 @@ function TallOrder({ session, modeSwitch }: { session: GameSession<DrinkState, D
           {board.width > 0 && (
             <>
               {column(left)}
-              <TallBottle recipe={order.recipe} filled={order.filled} resolve={resolve} width={bottleW} height={bottleH} glow={hint?.kind === 'serve'} onTap={() => wantDrink && toast(`Tap a cup with ${wantDrink.name} on top to pour it in`, { icon: 'info' })} />
+              <TallBottle recipe={order.recipe} filled={order.filled} resolve={resolve} width={bottleW} height={bottleH} glow={hint?.kind === 'serve'} ready={held !== null && onTop(held) === want} shake={glassShake} onTap={tapGlass} />
               {column(right)}
             </>
           )}
         </div>
-        <p className="pb-2 text-center text-xs text-game-muted">Tap a cup: the bottle takes the next drink on the order, anything else pours cup to cup.</p>
+        <p className="pb-2 text-center text-[13px] text-game-muted">{held === null ? 'Tap a cup to pick it up.' : `Now tap another cup${onTop(held) === want ? ', or the tall glass' : ' to pour it in'}.`}</p>
       </div>
     </MiniGameShell>
   );

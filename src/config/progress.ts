@@ -4,6 +4,7 @@
  */
 import type { FeatId } from './feats';
 import type { GameId } from './gameIds';
+import type { ProfileId } from './profiles';
 import type { SeasonId } from './seasons';
 
 export interface GameProgress {
@@ -34,11 +35,23 @@ export interface SeasonProgress {
   dailyStarts: number;
   dailies: number;
   dailyWins: number;
+  /** Days with every Daily Tape finished. */
+  sweeps: number;
 }
+
+/**
+ * The day the per-person decor arrived (v1.11). Its goals count from here, so someone with
+ * thousands of games and someone brand new both start them at zero.
+ */
+export const GIFTS_FROM = '2026-12-25';
 
 export interface ProgressSummary {
   /** `YYYY-MM-DD` the summary was built for. */
   today: string;
+  /** Who is signed in (decides which personal decor exists for them). */
+  profile: ProfileId | null;
+  /** Play since `GIFTS_FROM`. */
+  gifts: SeasonProgress;
   /** At least one game has been played today. */
   playedToday: boolean;
   /** Tapes whose Daily Tape has been finished today. */

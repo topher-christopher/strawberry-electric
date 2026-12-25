@@ -17,12 +17,13 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { GAME_IDS, PLAYABLE_IDS, type GameId } from '@/config/gameIds';
-import { POSTER_SLOTS, SLOT_LABELS, allCollectibles, isOwned, isSlotOpen, isWideTopper, plantsShown, previewTopper, shelfPlantShown, visibleDecor, type DecorKind, type DecorSlot, type PosterSlot, type TopperSlot } from '@/config/decorCatalog';
+import { POSTER_SLOTS, SLOT_LABELS, isOwned, isSlotOpen, isWideTopper, collectiblesFor, plantsShown, previewTopper, shelfPlantShown, visibleDecor, type DecorKind, type DecorSlot, type PosterSlot, type TopperSlot } from '@/config/decorCatalog';
 import { FLOWER_BY_ID, FLOWERS } from '@/config/garden';
 import { shelfPages } from '@/config/shelf';
+import { PROFILES } from '@/config/profiles';
 import { CIRCUIT_NAME, CIRCUIT_TAPES, circuitFromSeed } from '@/config/circuits';
 import { getGame } from '@/config/gamesRegistry';
-import { SPOT_UPGRADES, TROPHIES, milestoneDone } from '@/config/milestones';
+import { SPOT_UPGRADES, milestoneDone, trophiesFor } from '@/config/milestones';
 import { artManifest, type TopperId } from '@/config/artManifest';
 import { ArtSlot } from '@/components/ArtSlot';
 import { WallpaperArt } from '@/components/fallbacks/Wallpapers';
@@ -41,7 +42,7 @@ import { CrtTv } from './CrtTv';
 import { WallPoster, TvTopper, WallString, WallHanger, hangerClearance, stringHeight } from './WallDecor';
 import { TvConsole } from './TvConsole';
 import { VhsShelf, type VhsShelfHandle } from './VhsShelf';
-import { DecorPanel, type DecorPreview, type DecorReveal } from './DecorPanel';
+import { DecorPanel, type DecorTab, type DecorPreview, type DecorReveal } from './DecorPanel';
 import { CircuitSheet } from './CircuitSheet';
 import { BottomDock, type RoomTab } from './BottomDock';
 import { StatsSheet } from './StatsSheet';
@@ -62,26 +63,28 @@ const TABLET_LANDSCAPE = '(orientation: landscape) and (min-width: 900px) and (m
 /** After a tape slides in: the CRT's 200ms static, then a beat before a seeded launch. */
 const LAUNCH_AFTER_LOAD_MS = 420;
 
-import { LETTERS } from '@/config/letters';
+import { lettersFor } from '@/config/letters';
 import { LetterSheet, type MailTarget } from './LetterSheet';
 import { PostItNote } from './PostItNote';
 
 type SheetId = 'settings' | 'share' | 'seed' | 'trophies' | 'daily' | 'receipt' | 'circuit' | null;
 
 /** Where an unlocked item lives in Decorate. */
-const KIND_SLOT: Record<DecorKind, DecorSlot> = { poster: 'posterLeft', topper: 'topper', alani: 'topper', hanger: 'hanger', wallpaper: 'wallpaper', string: 'wallString' };
+const KIND_SLOT: Record<DecorKind, DecorTab> = { poster: 'posterLeft', topper: 'topper', alani: 'topper', hanger: 'hanger', wallpaper: 'wallpaper', string: 'wallString', icon: 'icon' };
 
 export function LivingRoom() {
   const [tab, setTab] = useState<RoomTab>('arcade');
   const [sheet, setSheet] = useState<SheetId>(() => takePendingRoomSheet());
   const [mail, setMail] = useState<MailTarget | null>(null);
   const lettersRead = useArcadeStore((s) => s.lettersRead);
-  const unreadLetters = LETTERS.filter((l) => !lettersRead.includes(l.id));
+  const who = useArcadeStore((s) => s.profile.id);
+  const letters = lettersFor(who);
+  const unreadLetters = letters.filter((l) => !lettersRead.includes(l.id));
   /** The mail icon opens the newest new letter, or the inbox (or the only letter there is). */
-  const openMail = () => setMail(unreadLetters.length ? unreadLetters[unreadLetters.length - 1].id : LETTERS.length === 1 ? LETTERS[0].id : 'list');
+  const openMail = () => setMail(unreadLetters.length ? unreadLetters[unreadLetters.length - 1].id : letters.length === 1 ? letters[0].id : 'list');
   const [zen, setZen] = useState(false);
   const [loadingId, setLoadingId] = useState<GameId | null>(null);
-  const [decorTab, setDecorTab] = useState<DecorSlot>('posterLeft');
+  const [decorTab, setDecorTab] = useState<DecorTab>('posterLeft');
   const [preview, setPreview] = useState<DecorPreview | null>(null);
   const [reveal, setReveal] = useState<DecorReveal | null>(null);
   const loadingRef = useRef<GameId | null>(null);
@@ -100,16 +103,17 @@ export function LivingRoom() {
   const markUnlocksSeen = useArcadeStore((s) => s.markUnlocksSeen);
 
   const progress = useProgress();
+  const trophies = trophiesFor(who);
 
   // Which tapes have an in-progress board, which were never played, and the shelf order (read once per visit to the room).
   const [savedIds] = useState(() => new Set(GAME_IDS.filter((id) => listSaves(id).length > 0)));
   const [shelf] = useState(() => {
     const stats = useArcadeStore.getState().stats;
-    return { pages: shelfPages(stats), fresh: new Set(GAME_IDS.filter((id) => stats[id].timesPlayed === 0)) };
+    return { pages: shelfPages(stats, who ? PROFILES[who].pinned : undefined), fresh: new Set(GAME_IDS.filter((id) => stats[id].timesPlayed === 0)) };
   });
 
   /** Jump to Decorate with one item (or spot) open, e.g. from an unlock banner. */
-  const openDecor = (slot: DecorSlot, id?: string) => {
+  const openDecor = (slot: DecorTab, id?: string) => {
     feedback('select');
     dismissStickyToasts();
     setSheet(null);
@@ -121,11 +125,11 @@ export function LivingRoom() {
 
   // Celebrate decor and room spots unlocked since the last visit.
   useEffect(() => {
-    const fresh: { id: string; name: string; slot: DecorSlot; item?: string }[] = [
+    const fresh: { id: string; name: string; slot: DecorTab; item?: string }[] = [
       ...SPOT_UPGRADES.filter((m) => milestoneDone(m, progress)).map((m) => ({ id: m.id, name: `${m.name} spot`, slot: m.slots?.[0] ?? 'posterLeft' })),
-      ...allCollectibles()
+      ...collectiblesFor(who)
         .filter((i) => isOwned(i.id, progress))
-        .map((i) => ({ id: i.id as string, name: i.kind === 'poster' || i.kind === 'wallpaper' ? `${i.name} ${i.kind}` : i.name, slot: i.kind === 'poster' ? posterSpot() : KIND_SLOT[i.kind], item: i.id as string })),
+        .map((i) => ({ id: i.id as string, name: i.kind === 'poster' || i.kind === 'wallpaper' || i.kind === 'icon' ? `${i.name} ${i.kind}` : i.name, slot: i.kind === 'poster' ? posterSpot() : KIND_SLOT[i.kind], item: i.id as string })),
     ].filter((i) => !seenUnlocks.includes(i.id));
     if (fresh.length === 0) return;
     const t = window.setTimeout(() => {
@@ -421,7 +425,7 @@ export function LivingRoom() {
           onPaper={Boolean(shown.wallpaper)}
           wide={wide}
           nav={wide ? <BottomDock tab={tab} onChange={setTab} inline /> : null}
-          trophies={{ done: TROPHIES.filter((m) => milestoneDone(m, progress)).length, total: TROPHIES.length }}
+          trophies={{ done: trophies.filter((m) => milestoneDone(m, progress)).length, total: trophies.length }}
           unreadMail={unreadLetters.length}
           onMail={openMail}
           progress={progress}
@@ -558,7 +562,7 @@ export function LivingRoom() {
       />
       <LetterSheet target={mail} onClose={() => setMail(null)} />
       <ShareCardSheet open={sheet === 'share'} onClose={closeSheet} />
-      <SettingsSheet open={sheet === 'settings'} onClose={closeSheet} />
+      <SettingsSheet open={sheet === 'settings'} onClose={closeSheet} onPickIcon={() => openDecor('icon')} />
       <SeedSheet open={sheet === 'seed'} onClose={closeSheet} selectedId={selectedId} onLaunch={launchSeed} onCircuit={() => setSheet('circuit')} />
       <CircuitSheet open={sheet === 'circuit'} onClose={closeSheet} onPlayLeg={playCircuitLeg} />
       <TrophiesSheet open={sheet === 'trophies'} onClose={closeSheet} progress={progress} />

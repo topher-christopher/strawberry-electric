@@ -22,7 +22,7 @@ import { DAILY_TAPES, dailyLineup, dailyModeFor } from '@/utils/daily';
 import { formatDuration, formatNumber, cx } from '@/utils/format';
 import { useReceiptShare } from '@/hooks/useReceiptShare';
 import type { ReceiptLine, ReceiptSpec } from '@/utils/receiptImage';
-import { ReceiptCard, ReceiptRule, copyReceipt } from './ReceiptCard';
+import { ReceiptCard, ReceiptRule, copyReceipt, useSigned } from './ReceiptCard';
 
 export function useToday() {
   const today = dayKey();
@@ -188,10 +188,12 @@ function Stat({ label, value, sub, highlight, aria }: { label: string; value: st
 
 export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { entries, streak, lineup, played, total, won, records, seconds, newHigh, bestTotal } = useToday();
+  const who = useSigned();
   const date = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   const spec: ReceiptSpec = {
     title: 'DAILY TAPE RECEIPT',
     date,
+    who,
     lines: [
       { kind: 'pair', left: 'STREAK', right: `🔥 ${streak} DAY${streak === 1 ? '' : 'S'}` },
       { kind: 'pair', left: 'TAPES RENTED', right: `${played.length}/${DAILY_TAPES}` },
@@ -216,7 +218,7 @@ export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: (
   };
 
   const text = [
-    `🍓⚡ Strawberry Electric — Daily Tapes ${dayKey()}`,
+    `🍓⚡ Strawberry Electric — ${who.name}'s Daily Tapes ${dayKey()}`,
     `🔥 ${streak}-day streak · ${played.length}/${DAILY_TAPES} tapes`,
     ...lineup.map((id) => {
       const e = entries[id];
@@ -245,7 +247,7 @@ export function DailyReceiptSheet({ open, onClose }: { open: boolean; onClose: (
       }
     >
       <p className="mb-3 text-xs text-room-muted">Share sends this receipt as a picture (great for texts). The copy button grabs it as text.</p>
-      <ReceiptCard title="DAILY TAPE RECEIPT" date={date}>
+      <ReceiptCard title="DAILY TAPE RECEIPT" date={date} who={who}>
         <div className="flex justify-between text-[16px] leading-none">
           <span>STREAK</span>
           <span>🔥 {streak} DAY{streak === 1 ? '' : 'S'}</span>

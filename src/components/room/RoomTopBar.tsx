@@ -8,6 +8,7 @@ import { toggleMusic } from '@/utils/music';
 import { DAILY_TAPES, dailyLineup } from '@/utils/daily';
 import { cx } from '@/utils/format';
 import type { ProgressSummary } from '@/config/progress';
+import { PROFILES } from '@/config/profiles';
 import { TrophyNudge } from './TrophyNudge';
 
 interface Props {
@@ -52,8 +53,8 @@ export function RoomTopBar({ trophies, onPaper, wide, nav, unreadMail, progress,
             aria-label="Strawberry Electric"
             aria-expanded={note}
           >
-            <span className={`block font-display text-[12px] min-[400px]:text-[17px] ${night ? 'text-[#ff4f8b] [text-shadow:0_0_10px_rgb(255_79_139/0.55)]' : 'text-[#d81e5b] [text-shadow:0_1px_0_rgb(255_255_255/0.6)]'}`}>Strawberry</span>
-            <span className={`flex items-center gap-0.5 font-display text-[10px] min-[400px]:text-[13px] ${night ? 'text-[#5fe4ff] [text-shadow:0_0_10px_rgb(95_228_255/0.55)]' : 'text-[#1477a3] [text-shadow:0_1px_0_rgb(255_255_255/0.6)]'}`}>
+            <span className={`block font-display text-[12px] min-[414px]:text-[14px] min-[460px]:text-[17px] ${night ? 'text-[#ff4f8b] [text-shadow:0_0_10px_rgb(255_79_139/0.55)]' : 'text-[#d81e5b] [text-shadow:0_1px_0_rgb(255_255_255/0.6)]'}`}>Strawberry</span>
+            <span className={`flex items-center gap-0.5 font-display text-[10px] min-[414px]:text-[11px] min-[460px]:text-[13px] ${night ? 'text-[#5fe4ff] [text-shadow:0_0_10px_rgb(95_228_255/0.55)]' : 'text-[#1477a3] [text-shadow:0_1px_0_rgb(255_255_255/0.6)]'}`}>
               <span aria-hidden="true">⚡</span>Electric
             </span>
           </button>
@@ -121,6 +122,7 @@ export function RoomTopBar({ trophies, onPaper, wide, nav, unreadMail, progress,
 
 /** The easter egg behind the logo: a taped-up note that goes away on its own or with a tap. */
 function LoveNote({ onClose }: { onClose: () => void }) {
+  const who = useArcadeStore((s) => s.profile.id);
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
@@ -136,7 +138,7 @@ function LoveNote({ onClose }: { onClose: () => void }) {
     <button type="button" onClick={onClose} className="fixed inset-0 z-[60] cursor-pointer text-left" aria-label="Close the note">
       <span role="status" className="love-note absolute left-4 top-[calc(env(safe-area-inset-top)+66px)] block w-[min(260px,78vw)] rounded-[4px] bg-[#fff6e6] px-5 pb-4 pt-6 text-[#4a2233] shadow-[0_18px_34px_-10px_rgba(0,0,0,0.65)]">
         <span className="absolute -top-2.5 left-1/2 h-5 w-16 -translate-x-1/2 -rotate-3 bg-[#ffd9a0]/85 shadow-sm" aria-hidden="true" />
-        <span className="block font-serif text-[22px] leading-snug">Hi! Have fun tapping, I love you.</span>
+        <span className="block font-serif text-[22px] leading-snug">{PROFILES[who ?? 'kristee'].logoNote}</span>
         <span className="mt-2 block text-right text-[22px] leading-none text-[#ff3d6e]" aria-hidden="true">
           ♥
         </span>

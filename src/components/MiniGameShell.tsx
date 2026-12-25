@@ -51,6 +51,8 @@ interface MiniGameShellProps<S, O extends GameOptions> {
   stuckMessage?: string;
   /** Hide the stuck banner (game shows its own affordance). */
   suppressStuck?: boolean;
+  /** No Undo button (games where a move tells you something, like a word guess). */
+  noUndo?: boolean;
   /** Let a finishing animation play (ms) before the results card slides up. */
   victoryDelay?: number;
 }
@@ -67,6 +69,7 @@ export function MiniGameShell<S, O extends GameOptions>({
   stuckMessage = 'No moves left — try Undo or a new deal.',
   suppressStuck,
   victoryDelay = 0,
+  noUndo,
 }: MiniGameShellProps<S, O>) {
   const { gameId, exitToRoom } = useGameLaunch();
   const meta = getGame(gameId);
@@ -132,7 +135,7 @@ export function MiniGameShell<S, O extends GameOptions>({
   };
 
   const bottomActions: ShellAction[] = [
-    { id: 'undo', label: 'Undo', icon: 'undo', onClick: session.undo, disabled: !session.canUndo, badge: session.undos > 0 ? session.undos : undefined },
+    ...(noUndo ? [] : [{ id: 'undo', label: 'Undo', icon: 'undo' as IconName, onClick: session.undo, disabled: !session.canUndo, badge: session.undos > 0 ? session.undos : undefined }]),
     ...(onHint ? [{ id: 'hint', label: 'Hint', icon: 'bulb' as IconName, onClick: onHint, disabled: Boolean(session.result), badge: session.hints > 0 ? session.hints : undefined }] : []),
     ...actions,
     { id: 'options', label: 'Options', icon: 'sliders', onClick: () => setOptionsOpen(true) },

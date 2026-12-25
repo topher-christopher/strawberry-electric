@@ -16,13 +16,17 @@ import {
   HANGERS,
   LAVA_COLORS,
   POSTERS,
-  POSTER_FAMILIES,
   POSTER_SLOTS,
   SLOT_LABELS,
   TOPPERS,
   TOPPER_SLOTS,
   WALLPAPERS,
   WALL_STRINGS,
+  iconsFor,
+  isMine,
+  ownsIcon,
+  posterFamiliesFor,
+  shownIcon,
   equipPoster,
   equipTopper,
   isOwned,
@@ -42,6 +46,9 @@ import {
   type ProgressSummary,
   type TopperSlot,
 } from '@/config/decorCatalog';
+import { PROFILE_ICON_NAMES, isFreeIcon, type ProfileIconId } from '@/config/profileIcons';
+import type { ProfileId } from '@/config/profiles';
+import { ProfileIcon } from '@/components/ProfileIcon';
 import { progressText } from '@/config/milestones';
 import type { PosterId, TopperId } from '@/config/artManifest';
 import { TopperArt } from '@/components/fallbacks/RoomArt';
@@ -66,12 +73,16 @@ export interface DecorPreview {
 type ItemId = DecorId | 'topper-cans';
 type Focus = { key: string; id: ItemId };
 
-const CATEGORIES: { id: string; label: string; icon: IconName; slots: DecorSlot[] }[] = [
+/** A spot in the room, or the profile icon (which doesn't hang anywhere). */
+export type DecorTab = DecorSlot | 'icon';
+
+const CATEGORIES: { id: string; label: string; icon: IconName; slots: DecorTab[] }[] = [
   { id: 'posters', label: 'Posters', icon: 'poster', slots: ['posterLeft', 'posterLeft2', 'posterRight2', 'posterRight'] },
   { id: 'toppers', label: 'TV Top', icon: 'topper', slots: ['topper', 'topper2'] },
   { id: 'hanger', label: 'Hanger', icon: 'hanger', slots: ['hanger'] },
   { id: 'paper', label: 'Wallpaper', icon: 'wallpaper', slots: ['wallpaper'] },
   { id: 'string', label: 'String', icon: 'garland', slots: ['wallString'] },
+  { id: 'icon', label: 'Icon', icon: 'star', slots: ['icon'] },
 ];
 
 const isPosterSlot = (t: DecorSlot): t is PosterSlot => (POSTER_SLOTS as string[]).includes(t);
@@ -88,11 +99,12 @@ interface GridItem {
 
 const single = (i: { id: string; name: string }): GridItem => ({ key: i.id, name: i.name, ids: [i.id as ItemId] });
 
-function itemsFor(slot: DecorSlot): GridItem[] {
-  if (isPosterSlot(slot)) return POSTER_FAMILIES.map((f) => ({ key: f.id, name: f.name, ids: f.variants }));
-  if (isTopperSlot(slot)) return TOPPERS.map(single);
+function itemsFor(slot: DecorSlot, who: ProfileId | null): GridItem[] {
+  const mine = (i: { id: string }) => isMine(i.id as DecorId, who);
+  if (isPosterSlot(slot)) return posterFamiliesFor(who).map((f) => ({ key: f.id, name: f.name, ids: f.variants }));
+  if (isTopperSlot(slot)) return TOPPERS.filter(mine).map(single);
   if (slot === 'wallString') return WALL_STRINGS.filter((w) => w.id !== 'none').map(single);
-  return (slot === 'wallpaper' ? WALLPAPERS : HANGERS).map(single);
+  return [...(slot === 'wallpaper' ? WALLPAPERS : HANGERS)].filter(mine).map(single);
 }
 
 /** The can topper is tracked through its flavors; Pink Slush is the first one earned. */
@@ -108,14 +120,127 @@ export interface DecorReveal {
 
 interface Props {
   progress: ProgressSummary;
-  slot: DecorSlot;
-  onSlot: (slot: DecorSlot) => void;
+  slot: DecorTab;
+  onSlot: (slot: DecorTab) => void;
   onPreview: (preview: DecorPreview | null) => void;
   reveal?: DecorReveal | null;
   wide?: boolean;
 }
 
-export function DecorPanel({ progress, slot, onSlot, onPreview, reveal, wide }: Props) {
+export function DecorPanel(props: Props) {
+  return props.slot === 'icon' ? <IconPanel {...props} /> : <SpotPanel {...props} slot={props.slot} />;
+}
+
+const panelClass = (wide?: boolean) => cx('flex flex-col gap-1.5 rounded-xl bg-black/35 p-2 shadow-[inset_0_6px_14px_rgba(0,0,0,0.6)]', wide ? 'h-[min(250px,32dvh)]' : 'h-[clamp(224px,calc(100dvh_-_462px),350px)]');
+
+/** Posters · TV Top · Hanger · Wallpaper · String · Icon */
+function CategoryTabs({ slot, progress, onSlot }: Pick<Props, 'slot' | 'progress' | 'onSlot'>) {
+  const viewed = useArcadeStore((s) => s.viewedDecor);
+  const open = (s: DecorTab) => s === 'icon' || isSlotOpen(s, progress);
+  const ids = (s: DecorTab): ItemId[] => (s === 'icon' ? iconsFor(progress.profile).filter((i) => !isFreeIcon(i)).map((i) => i as ItemId) : itemsFor(s, progress.profile).flatMap((i) => i.ids));
+  return (
+    <div className="flex shrink-0 gap-1" role="tablist" aria-label="Decoration types">
+      {CATEGORIES.map((c) => {
+        const selected = c.slots.includes(slot);
+        const shut = c.slots.every((s) => !open(s));
+        const fresh = ids(c.slots[0]).some((id) => isOwned(id, progress) && !viewed.includes(statusId(id)));
+        return (
+          <button
+            key={c.id}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            onClick={() => {
+              feedback('tap');
+              onSlot(c.slots.find(open) ?? c.slots[0]);
+            }}
+            className={cx(
+              'relative flex h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-[10px] font-bold leading-none transition active:scale-95',
+              selected ? 'bg-room-accent text-white shadow-[0_0_10px_rgb(var(--room-accent)/0.55)]' : 'bg-white/10 text-white/85 ring-1 ring-white/10',
+            )}
+          >
+            <Icon name={c.icon} size={18} />
+            <span className="max-w-full truncate">{c.label}</span>
+            {shut && <Icon name="lock" size={10} className="absolute right-1 top-1 opacity-70" />}
+            {fresh && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-black/50" aria-label="New items" />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Your profile icon: tap an unlocked one to wear it, a locked one to see how it's earned. */
+function IconPanel({ progress, slot, onSlot, onPreview, reveal, wide }: Props) {
+  const profile = useArcadeStore((s) => s.profile);
+  const viewed = useArcadeStore((s) => s.viewedDecor);
+  const setIcon = useArcadeStore((s) => s.setProfileIcon);
+  const markViewed = useArcadeStore((s) => s.markDecorViewed);
+  const current = shownIcon(profile, progress);
+  const [focus, setFocus] = useState<ProfileIconId>((reveal?.id as ProfileIconId) in PROFILE_ICON_NAMES ? (reveal!.id as ProfileIconId) : current);
+  useEffect(() => onPreview(null), [onPreview]);
+  useEffect(() => {
+    if (reveal && reveal.id in PROFILE_ICON_NAMES) setFocus(reveal.id as ProfileIconId);
+  }, [reveal]);
+  const free: DecorStatus = { owned: true, earned: false, tally: null, milestone: undefined, ended: false, opens: null, bar: null, copyBadge: null };
+  const status = (id: ProfileIconId): DecorStatus => (isFreeIcon(id) ? free : decorStatus(id as DecorId, progress));
+  const ratio = (id: ProfileIconId) => {
+    const s = status(id);
+    return s.ended ? -2 : s.opens ? -1 : s.bar ? s.bar.current / s.bar.target : 0;
+  };
+  const all = iconsFor(progress.profile);
+  const sorted = [...all.filter((id) => ownsIcon(id, progress)), ...all.filter((id) => !ownsIcon(id, progress)).sort((a, b) => ratio(b) - ratio(a))];
+  const st = status(focus);
+  return (
+    <div className={cx('px-3 pb-2 pt-1.5', wide && 'pb-[max(env(safe-area-inset-bottom),8px)]')}>
+      <div className={panelClass(wide)}>
+        <CategoryTabs slot={slot} progress={progress} onSlot={onSlot} />
+        <div className="flex shrink-0 items-center gap-2.5 rounded-lg bg-room-panel p-1.5 text-room-ink ring-1 ring-room-line/70">
+          <ProfileIcon id={focus} size={46} className={cx('shrink-0 rounded-full', !st.owned && 'opacity-50 grayscale')} />
+          <div className="min-w-0 flex-1 leading-tight">
+            <div className="truncate text-[13px] font-bold">{PROFILE_ICON_NAMES[focus]}</div>
+            <div className="text-[10.5px] leading-[1.2] text-room-muted">{st.milestone ? `${st.milestone.name}: ${st.milestone.desc}` : 'Yours from the start'}</div>
+            {st.bar ? (
+              <ProgressBar small current={st.bar.current} target={st.bar.target} label={st.bar.label} className="mt-0.5" />
+            ) : (
+              <div className={cx('text-[10px] font-bold', st.owned ? 'text-emerald-500' : 'text-room-muted')}>{st.owned ? (focus === current ? `Next to ${profile.name}'s name` : 'Unlocked: tap to wear it') : st.ended ? 'This season has ended' : st.opens}</div>
+            )}
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-lg p-1 scrollbar-none">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(76px,1fr))] gap-1.5">
+            {sorted.map((id) => {
+              const owned = ownsIcon(id, progress);
+              return (
+                <DecorCard
+                  key={id}
+                  itemKey={id}
+                  name={PROFILE_ICON_NAMES[id]}
+                  status={{ ...status(id), tally: null }}
+                  thumb={<ProfileIcon id={id} className="h-full rounded-full" />}
+                  equipped={id === current}
+                  focused={id === focus}
+                  isNew={!isFreeIcon(id) && owned && !viewed.includes(id as DecorId)}
+                  note={owned ? 'Yours' : undefined}
+                  onClick={() => {
+                    setFocus(id);
+                    if (!owned) return feedback('tap');
+                    feedback('select');
+                    if (!isFreeIcon(id)) markViewed(id as DecorId);
+                    setIcon(id);
+                  }}
+                />
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SpotPanel({ progress, slot, onSlot, onPreview, reveal, wide }: Props & { slot: DecorSlot }) {
+  const who = progress.profile;
   const decor = useArcadeStore((s) => s.decor);
   const viewed = useArcadeStore((s) => s.viewedDecor);
   const setDecor = useArcadeStore((s) => s.setDecor);
@@ -125,7 +250,7 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, reveal, wide }: 
   const opening = (s: DecorSlot): Focus | null => {
     const id = decor[s] as ItemId | 'none' | null;
     if (!id || id === 'none') return null;
-    const item = itemsFor(s).find((i) => i.ids.includes(id));
+    const item = itemsFor(s, who).find((i) => i.ids.includes(id));
     return item && (item.ids.length > 1 || hasVariants(id)) ? { key: item.key, id } : null;
   };
   /** The tile whose details are showing, and which of its designs. */
@@ -146,7 +271,7 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, reveal, wide }: 
   useEffect(() => {
     if (!reveal) return;
     const target = (ALANI_FLAVORS.some((f) => f.id === reveal.id) ? 'topper-cans' : reveal.id) as ItemId;
-    const item = itemsFor(slot).find((i) => i.ids.includes(target));
+    const item = itemsFor(slot, who).find((i) => i.ids.includes(target));
     if (!item) return;
     setFocus({ key: item.key, id: target });
     if (isOwned(target, progress)) markViewed(statusId(target));
@@ -226,7 +351,7 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, reveal, wide }: 
   };
 
   // Owned first (catalog order), then locked with the closest to unlocking up front.
-  const items = itemsFor(slot);
+  const items = itemsFor(slot, who);
   const ownedAny = (item: GridItem) => item.ids.some(owns);
   const sorted = [...items.filter(ownedAny), ...items.filter((i) => !ownedAny(i)).sort((a, b) => ratio(lead(b)) - ratio(lead(a)))];
 
@@ -275,38 +400,13 @@ export function DecorPanel({ progress, slot, onSlot, onPreview, reveal, wide }: 
 
   return (
     <div className={cx('px-3 pb-2 pt-1.5', wide && 'pb-[max(env(safe-area-inset-bottom),8px)]')}>
-      <div className={cx('flex flex-col gap-1.5 rounded-xl bg-black/35 p-2 shadow-[inset_0_6px_14px_rgba(0,0,0,0.6)]', wide ? 'h-[min(250px,32dvh)]' : 'h-[clamp(224px,calc(100dvh_-_462px),350px)]')}>
-        {/* What kind of thing */}
-        <div className="flex shrink-0 gap-1" role="tablist" aria-label="Decoration types">
-          {CATEGORIES.map((c) => {
-            const selected = c.id === category.id;
-            const shut = c.slots.every((s) => !open(s));
-            const fresh = itemsFor(c.slots[0]).some((i) => i.ids.some(isNew));
-            return (
-              <button
-                key={c.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => pickSlot(c.slots.find(open) ?? c.slots[0])}
-                className={cx(
-                  'relative flex h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-[10px] font-bold leading-none transition active:scale-95',
-                  selected ? 'bg-room-accent text-white shadow-[0_0_10px_rgb(var(--room-accent)/0.55)]' : 'bg-white/10 text-white/85 ring-1 ring-white/10',
-                )}
-              >
-                <Icon name={c.icon} size={18} />
-                <span className="max-w-full truncate">{c.label}</span>
-                {shut && <Icon name="lock" size={10} className="absolute right-1 top-1 opacity-70" />}
-                {fresh && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-black/50" aria-label="New items" />}
-              </button>
-            );
-          })}
-        </div>
+      <div className={panelClass(wide)}>
+        <CategoryTabs slot={slot} progress={progress} onSlot={onSlot} />
 
         {/* Which spot */}
         {category.slots.length > 1 && (
           <div className="flex shrink-0 gap-1" role="tablist" aria-label="Spots">
-            {category.slots.map((s) => (
+            {(category.slots as DecorSlot[]).map((s) => (
               <button
                 key={s}
                 type="button"

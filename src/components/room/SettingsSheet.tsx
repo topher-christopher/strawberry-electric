@@ -9,15 +9,16 @@ import { useArcadeStore } from '@/store/useArcadeStore';
 import { setMusic } from '@/utils/music';
 import { clearAllSaves } from '@/store/saves';
 import { backupDate, exportBackup, lastExportAt, listBackups, restoreBackup } from '@/store/backups';
+import { importSave } from '@/store/profiles';
+import { ProfileSettings } from './ProfileSettings';
 import type { Snapshot } from '@/store/saveGuard';
 import { cx } from '@/utils/format';
 
-export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function SettingsSheet({ open, onClose, onPickIcon }: { open: boolean; onClose: () => void; onPickIcon: () => void }) {
   const settings = useArcadeStore((s) => s.settings);
   const setSetting = useArcadeStore((s) => s.setSetting);
   const resetAllStats = useArcadeStore((s) => s.resetAllStats);
   const markAllLettersUnread = useArcadeStore((s) => s.markAllLettersUnread);
-  const importData = useArcadeStore((s) => s.importData);
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -30,12 +31,19 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
 
   const onImport = async (file: File | undefined) => {
     if (!file) return;
-    const ok = importData(await file.text());
-    toast(ok ? 'Stats restored from backup' : "That file isn't a Strawberry Electric backup", { tone: ok ? 'success' : 'warn' });
+    const result = await importSave(await file.text());
+    if (result === 'invalid') toast("That file isn't a Strawberry Electric backup", { tone: 'warn' });
+    else if (result === 'no-room') toast("There isn't enough room on this device to keep both saves, so nothing changed.", { tone: 'warn' });
+    else if (result === 'signed-in') toast(`Signed in as ${useArcadeStore.getState().profile.name}, progress and all`, { tone: 'success' });
+    else toast('Stats restored from backup', { tone: 'success' });
   };
 
   return (
     <Sheet open={open} onClose={onClose} tall title={<span className="flex items-center gap-2"><Icon name="sliders" /> Settings</span>}>
+      <Section title="Profile">
+        <ProfileSettings open={open} onPickIcon={onPickIcon} />
+      </Section>
+
       <Section title="TV & feel">
         <Toggle checked={settings.music} onChange={(v) => setMusic(v)} label="Music" description="A quiet looping soundtrack. Off by default so nothing talks over your show or audiobook. Games make no other sounds." />
         <Toggle checked={settings.haptics} onChange={(v) => setSetting('haptics', v)} label="Haptic taps" description="Tiny vibrations on supported phones." />
@@ -114,16 +122,17 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
 
 /** The daily automatic snapshots kept on this device (IndexedDB), newest first, each one restorable. */
 function AutoBackups({ open }: { open: boolean }) {
+  const who = useArcadeStore((s) => s.profile.id);
   const [list, setList] = useState<Snapshot[] | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
     let live = true;
-    void listBackups().then((l) => live && setList(l));
+    void listBackups().then((l) => live && setList(l.filter((b) => !b.profile || b.profile === who)));
     return () => {
       live = false;
     };
-  }, [open]);
+  }, [open, who]);
   if (!list) return null;
   return (
     <div className="mt-3 pb-1">

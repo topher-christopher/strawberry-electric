@@ -18,7 +18,7 @@ import { feedback } from '@/utils/feedback';
 import { cx, formatNumber, formatTime } from '@/utils/format';
 import { useReceiptShare } from '@/hooks/useReceiptShare';
 import type { ReceiptSpec } from '@/utils/receiptImage';
-import { ReceiptCard, ReceiptRule, shareText } from './ReceiptCard';
+import { ReceiptCard, ReceiptRule, shareText, useSigned } from './ReceiptCard';
 
 interface Props {
   open: boolean;
@@ -32,6 +32,7 @@ const OUTCOME_LABEL: Record<CircuitOutcome, string> = { win: 'You won', loss: 'T
 export function CircuitSheet({ open, onClose, onPlayLeg }: Props) {
   const circuit = useArcadeStore((s) => s.circuit);
   const record = useArcadeStore((s) => s.circuitRecord);
+  const who = useSigned();
   const startCircuit = useArcadeStore((s) => s.startCircuit);
   const settleCircuit = useArcadeStore((s) => s.settleCircuit);
   const quitCircuit = useArcadeStore((s) => s.quitCircuit);
@@ -96,6 +97,7 @@ export function CircuitSheet({ open, onClose, onPlayLeg }: Props) {
   const resultSpec: ReceiptSpec = {
     title: 'TRIPLE FEATURE',
     date: card?.code ?? '',
+    who,
     lines: [
       ...(card?.legs ?? []).map((leg, i) => {
         const r = circuit?.results[i];
@@ -106,7 +108,7 @@ export function CircuitSheet({ open, onClose, onPlayLeg }: Props) {
       { kind: 'text', text: 'SAME CODE = SAME 3 BOARDS. BEAT IT!', size: 15 },
     ],
   };
-  const resultText = card ? `🍓⚡ ${CIRCUIT_NAME} ${card.code}: ${formatNumber(total)}\n${card.legs.map((l, i) => `${i + 1}. ${getGame(l.id).title} — ${formatNumber(circuit?.results[i]?.score ?? 0)}`).join('\n')}` : '';
+  const resultText = card ? `🍓⚡ ${who.name} · ${CIRCUIT_NAME} ${card.code}: ${formatNumber(total)}\n${card.legs.map((l, i) => `${i + 1}. ${getGame(l.id).title} — ${formatNumber(circuit?.results[i]?.score ?? 0)}`).join('\n')}` : '';
   const { share: shareResult } = useReceiptShare(resultSpec, open && finished, `triple-feature-${card?.code ?? 'TF'}.png`, resultText);
 
   const shareLine = card ? `🍓⚡ Strawberry Electric ${CIRCUIT_NAME} — ${card.code}\n${card.legs.map((l, i) => `${i + 1}. ${getGame(l.id).title} (${l.mode.label})`).join('\n')}\nSame code = same three boards. Beat my total!` : '';
@@ -280,7 +282,7 @@ export function CircuitSheet({ open, onClose, onPlayLeg }: Props) {
 
           {finished ? (
             <div className="mt-4">
-              <ReceiptCard title="TRIPLE FEATURE" date={card.code}>
+              <ReceiptCard title="TRIPLE FEATURE" date={card.code} who={who}>
                 {card.legs.map((leg, i) => (
                   <div key={leg.id} className="flex justify-between text-[16px] leading-tight">
                     <span className="truncate pr-2">{getGame(leg.id).shortTitle.toUpperCase()}</span>

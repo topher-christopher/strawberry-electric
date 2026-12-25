@@ -7,6 +7,10 @@
  * Fonts are the app's own (VT323 + Bungee via @fontsource), so the picture
  * matches what's on screen. Emoji fall back to the system emoji font.
  */
+import { artUrl, resolveArtPath } from '@/components/ArtSlot';
+import { profileIconUri } from '@/components/fallbacks/profileIconArt';
+import { artManifest } from '@/config/artManifest';
+import type { ProfileIconId } from '@/config/profileIcons';
 import { toast } from '@/components/ui/Toast';
 
 export type ReceiptLine =
@@ -21,6 +25,8 @@ export type ReceiptLine =
 export interface ReceiptSpec {
   title: string;
   date: string;
+  /** Whose receipt it is: their icon and name under the date. */
+  who?: { name: string; icon: ProfileIconId };
   lines: ReceiptLine[];
   /** Small print under the barcode. */
   footer?: string;
@@ -58,7 +64,7 @@ function spaced(ctx: CanvasRenderingContext2D, text: string, cx: number, y: numb
 }
 
 /** Lays the receipt out; draws too when `draw` is set. Returns the paper's height. */
-function paint(ctx: CanvasRenderingContext2D, spec: ReceiptSpec, x0: number, draw: boolean): number {
+function paint(ctx: CanvasRenderingContext2D, spec: ReceiptSpec, x0: number, draw: boolean, badge: HTMLImageElement | null = null): number {
   const left = x0 + PAD;
   const right = x0 + PAPER_W - PAD;
   const inner = right - left;
@@ -97,6 +103,29 @@ function paint(ctx: CanvasRenderingContext2D, spec: ReceiptSpec, x0: number, dra
     ctx.textAlign = 'center';
     ctx.fillText(spec.date, mid, y);
     ctx.globalAlpha = 1;
+  }
+
+  if (spec.who) {
+    const size = 46;
+    y += 10;
+    font(21, DISPLAY);
+    const name = fit(ctx, spec.who.name.toUpperCase(), inner - size - 14);
+    const w = size + 10 + ctx.measureText(name).width;
+    const bx = mid - w / 2;
+    if (draw) {
+      if (badge) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(bx + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(badge, bx, y, size, size);
+        ctx.restore();
+      }
+      ctx.fillStyle = INK;
+      ctx.textAlign = 'left';
+      ctx.fillText(name, bx + size + 10, y + size / 2 + 8);
+    }
+    y += size;
   }
 
   const rule = () => {
@@ -230,6 +259,19 @@ function tornEdge(ctx: CanvasRenderingContext2D, x0: number, x1: number, y: numb
   ctx.lineTo(x1, y);
 }
 
+/** The profile icon as something a canvas can draw (custom art if there is any, else the built-in one). */
+async function loadBadge(id: ProfileIconId): Promise<HTMLImageElement | null> {
+  const art = artManifest.room.icons[id];
+  const load = (src: string) =>
+    new Promise<HTMLImageElement | null>((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  return (resolveArtPath(art) && (await load(artUrl(art)))) || load(profileIconUri(id));
+}
+
 /** Draws the receipt onto a new canvas (2× for crisp phone screens). */
 export async function renderReceipt(spec: ReceiptSpec): Promise<HTMLCanvasElement> {
   try {
@@ -237,6 +279,7 @@ export async function renderReceipt(spec: ReceiptSpec): Promise<HTMLCanvasElemen
   } catch {
     /* fall back to the system fonts */
   }
+  const badge = spec.who ? await loadBadge(spec.who.icon) : null;
   const canvas = document.createElement('canvas');
   const scratch = canvas.getContext('2d')!;
   const x0 = (W - PAPER_W) / 2;
@@ -279,7 +322,7 @@ export async function renderReceipt(spec: ReceiptSpec): Promise<HTMLCanvasElemen
   ctx.closePath();
   ctx.fill();
 
-  paint(ctx, spec, x0, true);
+  paint(ctx, spec, x0, true, badge);
 
   // Sign-off on the backdrop.
   ctx.font = `13px ${DISPLAY}`;

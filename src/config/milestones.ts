@@ -21,11 +21,12 @@ import { GAME_IDS, PLAYABLE_IDS, type GameId } from './gameIds';
 import { GAME_MODES, WARMUP_RUNS } from './gameModes';
 import { getGame } from './gamesRegistry';
 import { BINGE_GAMES, REGULAR_PLAYS, type ProgressSummary, type SeasonProgress } from './progress';
+import { isFor, type Audience, type ProfileId } from './profiles';
 import { SEASONS, seasonDay, seasonState, type SeasonId } from './seasons';
 import type { DecorId, DecorSlot } from './decorCatalog';
 import { DAILY_TAPES, dailyLineup } from '@/utils/daily';
 
-export type MilestoneGroup = 'upgrade' | 'couch' | 'wins' | 'streak' | 'daily' | 'skill' | 'holiday' | 'game';
+export type MilestoneGroup = 'upgrade' | 'couch' | 'wins' | 'streak' | 'daily' | 'skill' | 'holiday' | 'personal' | 'game';
 
 export const GROUP_TITLES: Record<MilestoneGroup, string> = {
   upgrade: 'Room spots',
@@ -35,6 +36,7 @@ export const GROUP_TITLES: Record<MilestoneGroup, string> = {
   daily: 'Daily Tapes',
   skill: 'Skill',
   holiday: 'Holidays',
+  personal: 'Made for you',
   game: 'Game by game',
 };
 
@@ -59,6 +61,8 @@ export interface Milestone {
   best?: boolean;
   /** Limited holiday pack: only counts play inside the season. */
   season?: SeasonId;
+  /** Only these people have it (Chris, the admin, always does). No list = everyone. */
+  audience?: Audience;
   rewards: DecorId[];
   /** Extra line under the progress bar while unfinished. */
   detail?: (p: ProgressSummary) => string;
@@ -169,6 +173,8 @@ const COUCH = group('couch', [
     times: everyTape((g) => Math.floor(g.plays / REGULAR_PLAYS)),
     needs: { verb: 'Keep playing', missing: (p) => PLAYABLE_IDS.filter((id) => p.games[id].plays < REGULAR_PLAYS).map((id) => `${tapeName(id)} (${p.games[id].plays}/${REGULAR_PLAYS})`) },
   }),
+  ...counted((p) => p.latePlays, 'late games', [['night-owl', 'Past Your Bedtime', '🦉', 10, 'Play 10 games between midnight and 4am', 'icon-moon']]),
+  ...counted(days, 'days', [['lift-off', 'Lift Off', '🚀', 10, 'Play on 10 different days', 'icon-rocket']]),
   ...counted((p) => p.latePlays, 'late games', [['late-show', 'The Late Show', '🌙', 100, 'Play 100 games between midnight and 4am', 'poster-twilight']]),
   ...counted((p) => p.latePlays, 'late games', [['midnight-snack', 'Midnight Snack', '🍔', 250, 'Play 250 games between midnight and 4am', 'poster-sb-patrick']]),
   ...counted(days, 'days', [['flower-power', 'Flower Power', '🌺', 75, 'Play on 75 different days', 'wp-flowers']]),
@@ -187,7 +193,7 @@ const COUCH = group('couch', [
 
 const WINS = group('wins', [
   ...counted(wins, 'wins', [
-    ['opening-night', 'Opening Night', '🎟️', 1, 'Win your first game'],
+    ['opening-night', 'Opening Night', '🎟️', 1, 'Win your first game', 'icon-popcorn'],
     ['roll-credits', 'Roll Credits', '🎬', 150, 'Win 150 games', 'poster-bcn-sagrada'],
     ['page-turner', 'Page Turner', '📖', 300, 'Win 300 games', 'topper-slaughterhouse'],
     ['shutterbug', 'Shutterbug', '📷', 500, 'Win 500 games', 'topper-camera'],
@@ -226,6 +232,7 @@ const DAILY = group('daily', [
   ]),
   ...counted(dailies, 'Daily Tapes', [['star-cup', 'Star Cup', '⭐', 600, 'Finish 600 Daily Tapes', 'topper-mario-kart']]),
   ...counted(sweeps, '9/9 days', [
+    ['full-receipt', 'Full Receipt', '🧾', 1, `Finish all ${DAILY_TAPES} Daily Tapes in one day`, 'icon-rainbow'],
     ['perfect-day', 'Perfect Day', '🌈', 5, `Finish all ${DAILY_TAPES} Daily Tapes on 5 days`, 'alani-shaved-ice'],
     ['paws-up', 'Paws Up', '🐾', 15, `Finish all ${DAILY_TAPES} Daily Tapes on 15 days`, 'poster-chapman'],
     ['perfect-season', 'Perfect Season', '🪨', 45, `Finish all ${DAILY_TAPES} Daily Tapes on 45 days`, 'poster-haystack'],
@@ -263,10 +270,11 @@ const SKILL = group('skill', [
   ...counted(pure, 'pure wins', [
     ['clean-sheet', 'Clean Sheet', '🧼', 1, 'Win with no hints and no Undo'],
     ['spotless', 'Spotless', '✨', 100, 'Win 100 games with no hints and no Undo'],
-    ['immaculate', 'Immaculate', '🤍', 400, 'Win 400 games with no hints and no Undo'],
+    ['immaculate', 'Immaculate', '🤍', 400, 'Win 400 games with no hints and no Undo', 'icon-crown'],
     ['untouchable', 'Untouchable', '🕊️', 1000, 'Win 1,000 games with no hints and no Undo'],
   ]),
   ...counted((p) => p.pureGames, 'tapes', [['squeaky-clean', 'Squeaky Clean', '🫧', SET, `Win with no hints and no Undo on ${SET} different tapes`]], { cap: TAPES, times: everyTape((g) => g.feats.pureWin ?? 0), needs: { verb: 'Win with no hints and no Undo on', missing: tapesLacking((g) => g.feats.pureWin ?? 0) } }),
+  ...counted((p) => p.modesWon, 'modes', [['variety-show', 'Variety Show', '🪩', 10, 'Win 10 different game modes', 'icon-disco']], { best: true }),
   ...counted((p) => p.modesWon, 'modes', [['mode-hopper', 'Mode Hopper', '🔀', MODE_SET, `Win ${MODE_SET} different game modes`, 'wp-sage']], { best: true }),
   ...counted((p) => p.glowGames, 'tapes', [['glow-up', 'Glow Up', '📈', SET, `Beat your warm-up average by 25% on ${SET} different tapes`, 'poster-bb-weenie']], { cap: TAPES, best: true }),
 ]);
@@ -283,21 +291,59 @@ const newYear = (pick: (s: SeasonProgress) => number, unit: string, row: Row, ex
  * Hot Dog" designs, held back until closer to the date) is sketched in `seasons.ts`.
  */
 const HOLIDAY = group('holiday', [
-  ...xmas((s) => s.days, 'days', ['deck-the-walls', 'Deck the Walls', '🎄', 3, 'Play on 3 days this season', 'poster-christmas'], { repeat: 10 }),
-  ...xmas((s) => s.dailies, 'Daily Tapes', ['little-tree', 'A Little Love', '🌲', 10, 'Finish 10 Daily Tapes this season', 'topper-xmas-tree']),
-  ...xmas((s) => s.days, 'days', ['all-is-bright', 'All Is Bright', '💡', 10, 'Play on 10 days this season', 'holiday']),
-  ...xmas((s) => s.wins, 'wins', ['stockings-hung', 'Hung with Care', '🧦', 20, 'Win 20 games this season', 'stockings']),
-  // The countdown is the easiest Christmas piece: she should have it for the whole run-up.
+  // v1.11: the Christmas goals are quick on purpose, so somebody who starts on Christmas Day can still
+  // finish the pack. Goals only ever got lower, so nothing anyone had earned was taken back.
+  // The countdown is the first piece: she should have it for the whole run-up.
   ...xmas((s) => s.plays, 'games', ['counting-down', 'Counting Down', '🗓️', 1, 'Play a game this season', 'hang-xmas-countdown-26']),
-  ...xmas((s) => s.wins, 'wins', ['snow-day', 'Snow Day', '☃️', 50, 'Win 50 games this season', 'topper-snowglobe-26']),
-  // The pack's biggest grind, on the same counter as Snow Day so it can only come after the single globe.
+  ...xmas((s) => s.days, 'days', ['deck-the-walls', 'Deck the Walls', '🎄', 1, 'Play a game this season', 'poster-christmas'], { repeat: 10 }),
+  ...xmas((s) => s.dailyStarts, 'Daily Tapes', ['frosty-friend', 'Frosty Friend', '⛄', 1, 'Play a Daily Tape this season', 'icon-snowman']),
+  ...xmas((s) => s.dailies, 'Daily Tapes', ['little-tree', 'A Little Love', '🌲', 3, 'Finish 3 Daily Tapes this season', 'topper-xmas-tree']),
+  ...xmas((s) => s.wins, 'wins', ['stockings-hung', 'Hung with Care', '🧦', 3, 'Win 3 games this season', 'stockings']),
+  ...xmas((s) => s.wins, 'wins', ['snow-day', 'Snow Day', '☃️', 5, 'Win 5 games this season', 'topper-snowglobe-26']),
+  ...xmas((s) => s.wins, 'wins', ['wrapped-up', 'Wrapped Up', '🎁', 10, 'Win 10 games this season', 'wp-candy-cane']),
+  ...xmas((s) => s.days, 'days', ['all-is-bright', 'All Is Bright', '💡', 2, 'Welcome back! Play on 2 days this season', 'holiday']),
+  // The pack's centerpiece: one full 9/9 Daily day. 150 wins (the old goal) still counts, so it's never taken back.
   // A wide topper: it also needs the TV Top Right spot (800 games) before it can be put up.
-  ...xmas((s) => s.wins, 'wins', ['winter-village', 'Winter Village', '🏘️', 150, 'Win 150 games this season', 'topper-snowglobe-village-26']),
-  ...xmas((s) => s.wins, 'wins', ['wrapped-up', 'Wrapped Up', '🎁', 40, 'Win 40 games this season', 'wp-candy-cane']),
+  ...xmas((s) => Math.max(s.sweeps, Math.floor(s.wins / 150)), '9/9 days', ['winter-village', 'Winter Village', '🏘️', 1, `Finish all ${DAILY_TAPES} Daily Tapes in one day this season (or win 150 games)`, 'topper-snowglobe-village-26']),
   ...newYear((s) => s.plays, 'games', ['ring-it-in', 'Ring It In', '🎉', 1, 'Play a game this season', 'poster-newyear'], { repeat: 25 }),
   ...newYear((s) => s.dailyStarts, 'Daily Tapes', ['first-toast', 'First Toast', '🥂', 1, 'Play a Daily Tape this season', 'topper-newyear']),
   ...newYear((s) => s.dailyWins, 'Daily Tapes', ['midnight-sparks', 'Midnight Sparks', '🎆', 1, 'Win a Daily Tape this season', 'wp-newyear']),
+  ...newYear((s) => s.days, 'days', ['party-hat', 'Party Hat', '🥳', 2, 'Play on 2 days this season', 'icon-party']),
   ...newYear((s) => s.plays, 'games', ['resolution', 'Big Resolution', '✨', 25, 'Play 25 games this season', 'hang-newyear']),
+]);
+
+/**
+ * Decor made for particular people. Every goal counts play since `GIFTS_FROM`, so it starts at zero for
+ * someone with thousands of games and for someone brand new. To add more: put the item in the catalog and
+ * a row here with the right audience (Chris gets everything without being listed).
+ */
+const TESLA_FANS: Audience = ['paula', 'kristee'];
+const LYNN: Audience = ['lynn'];
+const gift = (audience: Audience, pick: (s: SeasonProgress) => number, unit: string, row: Row) => counted((p) => pick(p.gifts), unit, [row], { audience, ...(row[5]?.startsWith('poster-') ? { repeat: unit === 'days' ? 30 : 100 } : {}) });
+
+const PERSONAL = group('personal', [
+  ...gift(TESLA_FANS, (s) => s.plays, 'games', ['tesla-keys', 'Keys in Hand', '🔑', 1, 'Play a game', 'poster-tesla-coast']),
+  ...gift(TESLA_FANS, (s) => s.plays, 'games', ['tesla-first-drive', 'First Drive', '🚗', 10, 'Play 10 games', 'icon-roadster']),
+  ...gift(TESLA_FANS, (s) => s.wins, 'wins', ['tesla-ludicrous', 'Ludicrous Mode', '🏎️', 15, 'Win 15 games', 'topper-tesla']),
+  ...gift(TESLA_FANS, (s) => s.days, 'days', ['tesla-overnight', 'Overnight Charge', '🔌', 2, 'Play on 2 different days', 'poster-tesla-charge']),
+  ...gift(TESLA_FANS, (s) => s.wins, 'wins', ['tesla-bulletproof', 'Bulletproof', '🛻', 40, 'Win 40 games', 'topper-cybertruck', 'icon-cybertruck']),
+  ...gift(TESLA_FANS, (s) => s.days, 'days', ['tesla-wedge', 'Sharp Edges', '📐', 5, 'Play on 5 different days', 'poster-tesla-cybertruck']),
+  ...gift(TESLA_FANS, (s) => s.dailies, 'Daily Tapes', ['tesla-plugged-in', 'Plugged In', '⚡', 20, 'Finish 20 Daily Tapes', 'topper-supercharger']),
+  ...gift(TESLA_FANS, (s) => s.plays, 'games', ['tesla-neon', 'Neon Garage', '🚨', 150, 'Play 150 games', 'hang-tesla-neon']),
+  ...gift(TESLA_FANS, (s) => s.days, 'days', ['tesla-orbit', 'Low Orbit', '🛰️', 14, 'Play on 14 different days', 'poster-tesla-space']),
+  ...gift(TESLA_FANS, (s) => s.wins, 'wins', ['tesla-night-drive', 'Night Drive', '🌃', 150, 'Win 150 games', 'wp-night-drive']),
+
+  ...gift(LYNN, (s) => s.plays, 'games', ['good-dog', 'Good Dog', '🐶', 1, 'Play a game', 'poster-golden']),
+  ...gift(LYNN, (s) => s.plays, 'games', ['crab-feast', 'Crab Feast', '🦀', 5, 'Play 5 games', 'poster-blue-crab']),
+  ...gift(LYNN, (s) => s.plays, 'games', ['best-friend', 'Best Friend', '🦮', 10, 'Play 10 games', 'icon-golden']),
+  ...gift(LYNN, (s) => s.plays, 'games', ['fetch', 'Fetch!', '🎾', 15, 'Play 15 games', 'topper-golden']),
+  ...gift(LYNN, (s) => s.days, 'days', ['magnolia-state', 'The Magnolia State', '🌸', 2, 'Play on 2 different days', 'poster-mississippi']),
+  ...gift(LYNN, (s) => s.wins, 'wins', ['hotty-toddy', 'Hotty Toddy', '🏈', 10, 'Win 10 games', 'poster-ole-miss']),
+  ...gift(LYNN, (s) => s.wins, 'wins', ['bay-breeze', 'Bay Breeze', '🌊', 20, 'Win 20 games', 'topper-blue-crab']),
+  ...gift(LYNN, (s) => s.dailies, 'Daily Tapes', ['old-bay', 'Old Bay', '🧂', 5, 'Finish 5 Daily Tapes', 'icon-crab']),
+  ...gift(LYNN, (s) => s.days, 'days', ['beach-day', 'Beach Day', '🏖️', 5, 'Play on 5 different days', 'poster-golden-beach']),
+  ...gift(LYNN, (s) => s.plays, 'games', ['dog-park', 'Dog Park Regular', '🐾', 100, 'Play 100 games', 'hang-paw-neon']),
+  ...gift(LYNN, (s) => s.wins, 'wins', ['all-the-tennis-balls', 'All the Tennis Balls', '🥎', 60, 'Win 60 games', 'wp-paws']),
 ]);
 
 /* ------------------------------------------------------------------ */
@@ -353,7 +399,8 @@ const GAME_COPY: Record<GameId, GameCopy> = {
     fanReward: ['poster-alani'],
     masterReward: ['topper-monk-cup'],
     bestReward: ['poster-monk-roast'],
-    tricks: [{ id: 'perfect-pour', name: 'Perfect Pour', emoji: '🍓', target: 75, unit: 'wins', desc: 'Serve 75 full six-drink orders', value: modeWins('drink-sort', 'hard'), rewards: ['wp-strawberry'] }],
+    tricks: [{ id: 'perfect-pour', name: 'Perfect Pour', emoji: '🍓', target: 75, unit: 'wins', desc: 'Serve 75 full six-drink orders', value: modeWins('drink-sort', 'hard'), rewards: ['wp-strawberry'] },
+      { id: 'the-usual', name: 'The Usual', emoji: '🥤', target: 10, unit: 'wins', desc: 'Win 10 games of Cafe Fizz', value: gameWins('drink-sort'), rewards: ['icon-soda'] }],
   },
   'zen-tile-match': {
     short: 'Zen Tiles',
@@ -448,8 +495,9 @@ const GAME_COPY: Record<GameId, GameCopy> = {
     fanReward: ['poster-nyc-brooklyn'],
     bestReward: ['poster-lisbon-nata'],
     tricks: [
-      { id: 'rush-hour-hero', name: 'Rush Hour Hero', emoji: '🚉', target: 75, unit: 'wins', desc: 'Clear 75 Rush Hour yards', value: modeWins('next-train', 'rush-easy', 'rush-medium', 'rush-hard'), rewards: ['poster-bcn-guell'] },
-      { id: 'yard-master', name: 'Yard Master', emoji: '🛤️', target: 60, unit: 'wins', desc: 'Clear 60 Hard Rush Hour yards', value: modeWins('next-train', 'rush-hard'), rewards: ['poster-astoria-fishermen'] },
+      { id: 'jam-breaker', name: 'Jam Breaker', emoji: '🚌', target: 10, unit: 'wins', desc: 'Clear 10 Next Train yards', value: gameWins('next-train'), rewards: ['icon-bus'] },
+      { id: 'rush-hour-hero', name: 'Rush Hour Hero', emoji: '🚉', target: 75, unit: 'wins', desc: 'Clear 75 Next Train yards', value: modeWins('next-train', 'rush-easy', 'rush-medium', 'rush-hard'), rewards: ['poster-bcn-guell'] },
+      { id: 'yard-master', name: 'Yard Master', emoji: '🛤️', target: 60, unit: 'wins', desc: 'Clear 60 Hard Next Train yards', value: modeWins('next-train', 'rush-hard'), rewards: ['poster-astoria-fishermen'] },
     ],
   },
   'butter-melt': {
@@ -462,6 +510,7 @@ const GAME_COPY: Record<GameId, GameCopy> = {
     masterReward: ['poster-tillamook-scoop'],
     bestReward: ['topper-tillamook'],
     tricks: [
+      { id: 'spread-the-word', name: 'Spread the Word', emoji: '🧈', target: 10, unit: 'wins', desc: 'Win 10 games of Butter Melt', value: gameWins('butter-melt'), rewards: ['icon-butter'] },
       { id: 'hot-skillet', name: 'Hot Skillet', emoji: '🍳', target: 40, unit: 'boards', desc: 'Drop the butter in par (the fewest possible moves) 40 times', value: feat('butter-melt', 'parSolve'), rewards: ['wp-cheddar'] },
       { id: 'knife-skills', name: 'Knife Skills', emoji: '🔪', target: 50, unit: 'wins', desc: 'Melt 50 Fridge Cold boards (Hard: knives and heavy scales)', value: modeWins('butter-melt', 'hard'), rewards: ['hang-cheese-neon'] },
       { id: 'steady-hands', name: 'Steady Hands', emoji: '🫳', target: 100, unit: 'boards', desc: 'Melt 100 boards without the butter falling once', value: feat('butter-melt', 'noFall'), rewards: ['poster-astoria-sealions'] },
@@ -478,9 +527,9 @@ const GAME_COPY: Record<GameId, GameCopy> = {
     masterReward: ['poster-hippo-campus'],
     bestReward: ['hang-plant-shelf'],
     tricks: [
-      { id: 'mega-mega', name: 'Mega Mega Pop', emoji: '🌟', target: 150, unit: 'games', desc: `Pop ${MEGA_POP}+ stickers at once (boosters and chain blasts count) in 150 games`, value: feat('pop-them-2', 'megaPop'), rewards: ['hang-shot-glasses'] },
-      { id: 'booster-party', name: 'Booster Party', emoji: '🎉', target: 100, unit: 'games', desc: `Set off ${BOOSTER_PARTY}+ boosters in one game, 100 times`, value: feat('pop-them-2', 'boosterParty'), rewards: ['poster-arcy-drive'] },
-      { id: 'wave-rider', name: 'Wave Rider', emoji: '🌊', target: 75, unit: 'wins', desc: 'Clear all three waves of a 3-Wave Cascade 75 times', value: modeWins('pop-them-2', 'waves'), rewards: ['poster-flipturn'] },
+      { id: 'mega-mega', name: 'Mega Mega Pop', emoji: '🌟', target: 150, unit: 'games', desc: `Pop ${MEGA_POP}+ stickers with one swap (cascades and blasts count) in 150 games`, value: feat('pop-them-2', 'megaPop'), rewards: ['hang-shot-glasses'] },
+      { id: 'booster-party', name: 'Booster Party', emoji: '🎉', target: 100, unit: 'games', desc: `Set off ${BOOSTER_PARTY}+ power-ups in one game, 100 times`, value: feat('pop-them-2', 'boosterParty'), rewards: ['poster-arcy-drive'] },
+      { id: 'wave-rider', name: 'Wave Rider', emoji: '🌊', target: 75, unit: 'wins', desc: 'Finish a 3-Sheet Run 75 times', value: modeWins('pop-them-2', 'waves'), rewards: ['poster-flipturn'] },
     ],
   },
   'track-operator': {
@@ -506,9 +555,21 @@ const GAME_COPY: Record<GameId, GameCopy> = {
     master: 'Grand Master of the Table',
     best: 'Reading the Tiles',
     tricks: [
+      { id: 'panda-express', name: 'Bamboo Snack', emoji: '🐼', target: 10, unit: 'wins', desc: 'Win 10 hands or matches of Pocket Mahjong', value: gameWins('mahjong'), rewards: ['icon-panda'] },
       { id: 'pattern-collector', name: 'Pattern Collector', emoji: '🎴', target: 50, unit: 'hands', desc: 'Win 50 hands with a named pattern (All Chows, All Pongs, a Flush or a Dragon Pong)', value: feat('mahjong', 'mjPattern') },
       { id: 'teachers-pet', name: "Teacher's Pet", emoji: '🍎', target: 30, unit: 'sets', desc: 'Get all 8 Strategy Drills right, 30 times', value: feat('mahjong', 'drillAce') },
       { id: 'open-table', name: 'Open Table', emoji: '🀅', target: 75, unit: 'wins', desc: 'Win 75 hands at the Open Table (no coaching)', value: modeWins('mahjong', 'free') },
+    ],
+  },
+  wordberry: {
+    short: 'Wordberry',
+    emoji: '🔤',
+    fan: 'Word Nerd',
+    master: 'Berry Well Spoken',
+    best: 'Personal Best Seller',
+    tricks: [
+      { id: 'wordsmith', name: 'Wordsmith', emoji: '✏️', target: 5, unit: 'words', desc: 'Solve 5 words in Wordberry', value: gameWins('wordberry'), rewards: ['icon-letters'] },
+      { id: 'lightning-round', name: 'Lightning Round', emoji: '⚡', target: 3, unit: 'words', desc: 'Solve 3 bonus words in the Lightning Round (it opens when you solve in 3 tries or fewer)', value: feat('wordberry', 'boltWord'), rewards: ['icon-storm'] },
     ],
   },
   'tape-jam': {
@@ -602,14 +663,16 @@ const withNeedsDetail = (m: Milestone): Milestone => {
   };
 };
 
-export const MILESTONES: Milestone[] = [...UPGRADES, ...COUCH, ...WINS, ...STREAKS, ...DAILY, ...SKILL, ...HOLIDAY, ...PER_GAME].map(withNeedsDetail);
+export const MILESTONES: Milestone[] = [...UPGRADES, ...COUCH, ...WINS, ...STREAKS, ...DAILY, ...SKILL, ...HOLIDAY, ...PERSONAL, ...PER_GAME].map(withNeedsDetail);
 
 /** The milestones that count as trophies (room spots are tallied separately). */
 export const TROPHIES: Milestone[] = MILESTONES.filter((m) => m.group !== 'upgrade');
+/** The trophies this person has (leaves out decor made for somebody else). */
+export const trophiesFor = (who: ProfileId | null | undefined): Milestone[] => TROPHIES.filter((m) => isFor(m.audience, who));
 export const SPOT_UPGRADES: Milestone[] = MILESTONES.filter((m) => m.group === 'upgrade');
 
 export function milestoneDone(m: Milestone, p: ProgressSummary): boolean {
-  return m.value(p) >= m.target;
+  return isFor(m.audience, p.profile) && m.value(p) >= m.target;
 }
 
 /** A holiday milestone whose pack hasn't opened yet: returns e.g. `Opens Jan 1`. */

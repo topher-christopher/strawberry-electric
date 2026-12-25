@@ -4,11 +4,12 @@
  * candidate with a weight; `pickNudge()` chooses one at random, favouring the
  * ones that are closest to paying off.
  */
-import { allCollectibles, type DecorKind } from './decorCatalog';
+import { collectiblesFor, type DecorKind } from './decorCatalog';
 import { PLAYABLE_IDS as GAME_IDS } from './gameIds';
 import { DAILY_TAPES, dailyLineup } from '@/utils/daily';
 import { getGame } from './gamesRegistry';
 import { MILESTONES, milestoneDone, seasonMissed, seasonOpens, type Milestone } from './milestones';
+import { isFor } from './profiles';
 import type { ProgressSummary } from './progress';
 
 export interface Nudge {
@@ -28,10 +29,11 @@ const KIND_NOUN: Record<DecorKind, string> = {
   string: 'wall string',
   wallpaper: 'wallpaper',
   hanger: 'wall hanger',
+  icon: 'profile icon',
 };
 
 /** "the Oh Boy, 3 AM poster" — what finishing the milestone gives. */
-function rewardLabel(m: Milestone, collectibles: ReturnType<typeof allCollectibles>): string {
+function rewardLabel(m: Milestone, collectibles: ReturnType<typeof collectiblesFor>): string {
   if (m.slots?.length) return `the ${m.name} spot`;
   const found = m.rewards.map((r) => collectibles.find((c) => c.id === r)).filter((c) => c !== undefined);
   if (found.length === 0) return `the ${m.name} trophy`;
@@ -49,7 +51,7 @@ function reach(m: Milestone): number {
   return Math.min(10, Math.max(2, Math.ceil(m.target * 0.1)));
 }
 
-function closeNudge(m: Milestone, p: ProgressSummary, collectibles: ReturnType<typeof allCollectibles>): Nudge | null {
+function closeNudge(m: Milestone, p: ProgressSummary, collectibles: ReturnType<typeof collectiblesFor>): Nudge | null {
   if (milestoneDone(m, p) || seasonMissed(m, p) || seasonOpens(m, p)) return null;
   const remaining = m.target - m.value(p);
   if (remaining <= 0) return null;
@@ -103,8 +105,8 @@ function tips(p: ProgressSummary): Nudge[] {
 
 /** Every nudge that makes sense right now, with weights. */
 export function nudgesFor(p: ProgressSummary): Nudge[] {
-  const collectibles = allCollectibles();
-  const close = MILESTONES.map((m) => closeNudge(m, p, collectibles)).filter((n): n is Nudge => n !== null);
+  const collectibles = collectiblesFor(p.profile);
+  const close = MILESTONES.filter((m) => isFor(m.audience, p.profile)).map((m) => closeNudge(m, p, collectibles)).filter((n): n is Nudge => n !== null);
   return [...close, ...tips(p)];
 }
 

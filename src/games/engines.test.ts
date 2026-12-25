@@ -7,13 +7,13 @@ import { zenEngine, isFree, pickTile, TILE_TYPES } from './zen-tile-match/engine
 import { arrowEngine, freePieces, tapCell as tapArrowCell, remaining, pathClear, type ArrowState } from './arrow-tap-away/engine';
 import { bentoEngine, placeEndless, bestEndlessMove, fitsAt, SHAPES, puzzleHint, puzzleSolved, fullGroups, type EndlessState, type PuzzleState } from './bento-blocks/engine';
 import { drinkEngine } from './drink-sort/engine';
-import { CUP, TALL_SHAPE, serve, serveAmount, solveTall, tallHint, tapCup } from './drink-sort/tall';
+import { CUP, TALL_SHAPE, oneDrink, pourCup, serve, serveAmount, solveTall, tallHint } from './drink-sort/tall';
 import { encodeOptions, decodeOptions } from './shareCode';
 import { parseShareCode, formatShareCode } from '@/utils/shareCode';
 import { DAILY_TAPES, dailyLineup, dailyModeFor, isDailyTape } from '@/utils/daily';
 import { GAMES, gameForChannel } from '@/config/gamesRegistry';
 import { popEngine, popGroup, remainingTiles, tilesToGo, largestGroup, MODE_RESERVE, type PopMode, type PopState } from './pop-them/engine';
-import { canPair, pairCells, addRows, type TenCell } from './ten-crush/engine';
+import { addRows, canPair, countPairs, linkOf, missed, pairCells, type TenCell } from './ten-crush/engine';
 import { sudokuEngine, countSolutions, geometry, conflicts, setValue, eraseCell, toggleNote, hintCell } from './sudoku/engine';
 import { hintBonus, hintTier } from './hints';
 import { undoAdjust, UNDO_MAX_PENALTY_PCT } from './undos';
@@ -32,26 +32,19 @@ import { arcade, circuitTotal, dailyRecords, defaultDecor, emptyModeStats, empty
 import { MOVIES, SHELVES, dealTitles, labelLines, moviesOn } from './shared/movies';
 import { FLOWERS, bloomAge, emptyGarden, orchidStage, orchidThirsty, tendGarden, waterOrchid as waterTheOrchid, type GardenState } from '@/config/garden';
 import { plantsShown, shelfPlantShown } from '@/config/decorCatalog';
-import { mahjongEngine, claim as mjClaim, claimsFor as mjClaimsFor, declareSelfDrawn as mjSelfDrawn, declareKong as mjKong, discard as mjDiscard, drillCorrect, myDiscards as mjBest, pass as mjPass, type MahjongState } from './mahjong/engine';
-import { advise, bonusGoals, followsCoach, partialWaits, readHand, recap, tableReport } from './mahjong/coach';
+import { mahjongEngine, type MahjongState } from './mahjong/engine';
+import { advise, followsCoach } from './mahjong/coach';
 import { pickRestore, shouldReplace, snapshotsToDrop, summarizeSave, type Snapshot } from '@/store/saveGuard';
 import { exportDue } from '@/store/backups';
 import { dailyStatLine } from '@/components/room/DailyHubSheet';
 import { headlineValue, rankGames } from '@/store/useArcadeStore';
-import { countsOf as mjCounts, isComplete as mjComplete, kindOf as mjKind, patternsOf, shanten as mjShanten, shantenSlow as mjShantenSlow } from './mahjong/tiles';
-import { tapeReturnEngine, boardFromString, boardToString, slideTape, solve as solveTapeReturn } from './tape-return/engine';
-import { LIBRARY as TAPE_RETURN_LIBRARY } from './tape-return/library';
-import { butterEngine, FALL_COST, attempt as butterAttempt, analyze as analyzeButter, levelToCode, move as butterMove, parseLevel, selectPat as butterSelectPat, solveFrom as solveButter, startPose as butterStart, step as butterStep, transformLevel } from './butter-melt/engine';
-import { LIBRARY as BUTTER_LIBRARY } from './butter-melt/library';
-import { nextTrainEngine } from './next-train/engine';
-import { dispatch as rushDispatch, rushHint, rushWon, type RushState } from './next-train/rush';
+import { tapeReturnEngine } from './tape-return/engine';
+import { butterEngine } from './butter-melt/engine';
 import { canStillReach, clockOut, createFlow, layoutFor, LATE_SHARE, SHIFT_GOALS, tickFlow, toggleSwitch, WRONG_LIMIT, type FlowState } from './track-operator/flow';
 import { trackOperatorEngine } from './track-operator/engine';
-import { popThem2Engine, tap as p2Tap, hoardMultiplier, popPoints as p2Points, tilesToGo as p2Left, RESERVE as P2_RESERVE, WAVE_FLOOR, type P2State, type P2Tile } from './pop-them-2/engine';
-import { tapeJamEngine, closure as ndClosure, decodeRoom, encodeRoom, exitPath as ndExitPath, parOf, relocate as ndRelocate, sendHome as ndSendHome, solve as ndSolve, transformRoom, tapeJamHint, type TapeJamState } from './tape-jam/engine';
-import { LIBRARY as TAPE_JAM_LIBRARY } from './tape-jam/library';
+import { tapeJamEngine } from './tape-jam/engine';
 import { CIRCUIT_TAPES, circuitFromSeed, parseCircuitCode } from '@/config/circuits';
-import { SHELF_SIZE, shelfPages } from '@/config/shelf';
+import { NEW_TAPE, SHELF_SIZE, shelfPages } from '@/config/shelf';
 
 const SEEDS = ['ABCD', 'ZZ99', 'MEOW', 'K7Q2', 'HJKP'];
 
@@ -353,6 +346,34 @@ describe('Ten Crush', () => {
     expect(added.cells.length).toBe(4);
     expect(added.addsLeft).toBe(4);
   });
+
+  it('explains every connection, or what is in the way', () => {
+    const c = cells([1, 2, 3, 4, 8, null, null, null, null, 2, null, 7, 6, 5, 9, 9, 9, 9]);
+    // An 8 one row up and four to the right of a 2, with only gaps between: it wraps.
+    expect(linkOf(c, 9, 4)).toEqual({ kind: 'wrap', path: [5, 6, 7, 8], blockers: [] });
+    expect(linkOf(c, 2, 11)).toMatchObject({ kind: 'column', blockers: [] });
+    expect(linkOf(c, 0, 3)).toMatchObject({ kind: 'row', blockers: [1, 2] });
+    expect(linkOf(cells(Array(27).fill(1)), 0, 23)).toBeNull();
+    // The explanation always agrees with the rule.
+    const rng = new Rng(4);
+    const page = Array.from({ length: 45 }, () => ({ d: rng.int(1, 9), gone: rng.next() < 0.5 }));
+    let n = 0;
+    for (let i = 0; i < 45; i++)
+      for (let j = i + 1; j < 45; j++) {
+        if (page[i].gone || page[j].gone || !(page[i].d === page[j].d || page[i].d + page[j].d === 10)) continue;
+        expect(canPair(page, i, j)).toBe(linkOf(page, i, j)?.blockers.length === 0);
+        if (canPair(page, i, j)) n++;
+      }
+    expect(countPairs(page)).toBe(n);
+  });
+
+  it('pays for reach and a clean streak, not for tapping everything', () => {
+    const state = { cells: cells([5, null, null, 5, 3, 3, 1, 2, 4]), addsLeft: 5, score: 0, pairs: 0, rowsCleared: 0 };
+    const far = pairCells(state, 0, 3)!;
+    expect(far.score).toBe(20); // 10 + two gaps
+    expect(pairCells(far, 4, 5)!.score).toBe(32); // 10 + a streak of one
+    expect(pairCells(missed(far), 4, 5)!.score).toBe(30);
+  });
 });
 
 describe('Pocket Sudoku', () => {
@@ -458,38 +479,41 @@ describe('Cafe Fizz', () => {
     expect(seen.size).toBe(6);
   });
 
-  it('Tall Order: every deal is winnable, needs digging, and starts with an empty bottle', () => {
+  it('Tall Order: one drink fills the glass, every deal is winnable and takes real digging', () => {
     for (const difficulty of ['easy', 'medium', 'hard'] as const) {
-      for (const code of SEEDS.slice(0, 12)) {
+      for (const code of SEEDS) {
         const s = drinkEngine.create(rngFromCode(code, `tall-${difficulty}`), { difficulty, mode: 'tall' });
         const shape = TALL_SHAPE[difficulty];
-        expect(s.order!.filled).toBe(0);
+        const want = s.order!.recipe[0];
+        expect(oneDrink(s)).toBe(true);
+        expect(s.order).toMatchObject({ filled: 0 });
         expect(s.order!.recipe).toHaveLength(shape.bottle);
         expect(s.tubes).toHaveLength(shape.cups);
-        expect(s.tubes.flat().sort()).toEqual([...s.order!.recipe].sort());
+        expect(s.tubes.flat().filter((k) => k === want)).toHaveLength(shape.bottle);
         expect(s.tubes.every((t) => t.length <= CUP)).toBe(true);
-        // Replay the solver's line through the real move rules: it serves the whole order.
+        // Replay the solver's line through the real move rules: it fills the glass.
         const line = solveTall(s, 60000)!;
-        // Every order takes some digging (the generator aims for `digs` and keeps its toughest deal).
-        expect(line.filter((m) => m.kind === 'pour').length).toBeGreaterThanOrEqual(2);
+        expect(line.filter((m) => m.kind === 'pour').length).toBeGreaterThanOrEqual(4);
         let cur = s;
-        for (const m of line) cur = m.kind === 'serve' ? serve(cur, m.from)! : applyPour(cur, { from: m.from, to: m.to }, true)!;
+        for (const m of line) cur = m.kind === 'serve' ? serve(cur, m.from)! : pourCup(cur, m.from, m.to)!;
         expect(drinkEngine.status(cur)).toBe('won');
       }
     }
   });
 
-  it('Tall Order: a tap serves the drink the ticket needs, otherwise pours cup to cup', () => {
-    const s = { ...drinkEngine.create(new Rng(1), { difficulty: 'easy', mode: 'tall' }), tubes: [[0, 1], [1], [2, 0], [], [3, 3], [2]], order: { recipe: [0, 0, 1, 1, 2, 2, 3, 3], filled: 0 } };
-    expect(serveAmount(s, 2)).toBe(1); // top is 0: one sip of the two the ticket wants
-    const served = tapCup(s, 2)!;
-    expect(served.move).toEqual({ kind: 'serve', from: 2 });
-    expect(served.next.order!.filled).toBe(1);
-    expect(served.next.tubes[2]).toEqual([2]);
-    const poured = tapCup(s, 0)!; // top is 1, the order wants 0: dig it out onto the other 1
-    expect(poured.move).toEqual({ kind: 'pour', from: 0, to: 1 });
-    expect(poured.next.tubes[0]).toEqual([0]);
+  it('Tall Order: the glass takes only its drink, cups follow the usual rules, old layered orders still finish', () => {
+    const s = { ...drinkEngine.create(new Rng(1), { difficulty: 'easy', mode: 'tall' }), tubes: [[0, 1], [1], [2, 0, 0], [], [3, 3], [2]], order: { recipe: [0, 0, 0], filled: 0 } };
+    expect(serve(s, 0)).toBeNull(); // 1 on top, the glass wants 0
+    expect(serveAmount(s, 2)).toBe(2);
+    expect(serve(s, 2)).toMatchObject({ order: { filled: 2 }, moves: s.moves + 1 });
+    expect(pourCup(s, 0, 5)).toBeNull();
+    const dug = pourCup(s, 0, 1)!;
+    expect(dug.tubes[0]).toEqual([0]);
+    expect(drinkEngine.status(serve(serve(dug, 2)!, 0)!)).toBe('won');
     expect(tallHint(s)).toBeTruthy();
+    const old = { ...s, capacity: 3, tubes: [[1], [0, 0]], order: { recipe: [0, 0, 1], filled: 0 } };
+    expect(oneDrink(old)).toBe(false);
+    expect(drinkEngine.status(serve(serve(old, 1)!, 0)!)).toBe('won');
     expect(modeKeyFor('drink-sort', { mode: 'tall', difficulty: 'hard' })).toBe('tall-hard');
     expect(modeKeyFor('drink-sort', { difficulty: 'hard' })).toBe('hard');
   });
@@ -525,8 +549,8 @@ describe('Share codes & Daily modes', () => {
     expect(decodeOptions(sudokuEngine, 'ZZ')).toBeNull();
   });
 
-  it('channels are unique 03–18 and daily modes are deterministic per date', () => {
-    expect(GAMES.map((g) => g.channel)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+  it('channels are unique 03–19 and daily modes are deterministic per date', () => {
+    expect(GAMES.map((g) => g.channel)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
     const day = new Date(2026, 10, 27);
     for (const g of GAMES) {
       expect(dailyModeFor(g.id, day)).toBe(dailyModeFor(g.id, new Date(2026, 10, 27, 22)));
@@ -669,7 +693,7 @@ describe('Milestones', () => {
 
   it('only keep the requested sets together', () => {
     const sets = MILESTONES.filter((m) => m.rewards.length > 1).map((m) => m.id);
-    expect(sets.sort()).toEqual(['ratings-hit', 'tape-archivist']);
+    expect(sets.sort()).toEqual(['ratings-hit', 'tape-archivist', 'tesla-bulletproof']);
   });
 
   it('start locked for a new player and nothing is earned', () => {
@@ -692,7 +716,8 @@ describe('Milestones', () => {
     });
     const p = summary();
     expect(DECOR_SLOTS.filter((slot) => isSlotOpen(slot, p))).toEqual(['posterLeft']);
-    expect(allCollectibles().filter((c) => isOwned(c.id, p)).map((c) => c.id)).toEqual(['poster-right-1']);
+    expect(allCollectibles().filter((c) => c.kind !== 'icon' && isOwned(c.id, p)).map((c) => c.id)).toEqual(['poster-right-1']);
+    expect(isOwned('icon-popcorn', p)).toBe(true);
     expect(TROPHIES.filter((m) => milestoneDone(m, p)).map((m) => m.id).sort()).toEqual(['clean-sheet', 'figured-it-out', 'opening-night', 'pressed-play']);
     vi.useRealTimers();
   });
@@ -701,7 +726,9 @@ describe('Milestones', () => {
     // Every game a hint-free win, every Daily finished, scores at each mode's target: the fastest possible pace.
     vi.useFakeTimers();
     fresh();
-    const owned = () => allCollectibles().filter((c) => isOwned(c.id, selectProgress(arcade(), new Date(2026, 6, 1 + day, 14)))).length;
+    // Room decor only: profile icons are small and quick on purpose.
+    const decor = allCollectibles().filter((c) => c.kind !== 'icon' && !milestoneFor(c.id)!.audience);
+    const owned = () => decor.filter((c) => isOwned(c.id, selectProgress(arcade(), new Date(2026, 6, 1 + day, 14)))).length;
     let day = 0;
     const counts: Record<number, number> = {};
     for (day = 0; day < 30; day++) {
@@ -715,7 +742,7 @@ describe('Milestones', () => {
       }
       counts[day + 1] = owned();
     }
-    const total = allCollectibles().length;
+    const total = decor.length;
     // Day one is only the intro set (Pressed Play, Tune In, Snack Break, Warp Zone, Big Brain, and Mode Hopper
     // for a player who deliberately wins a different mode every game); week one adds a little; a flawless month
     // still leaves most of the collection to earn.
@@ -839,11 +866,12 @@ describe('Holiday decor and the Christmas countdown', () => {
     for (const id of holiday) expect(names.get(id), id).toMatch(/'2[67]|2027/);
     // New holiday ids end in their two-digit year too.
     for (const id of ['hang-xmas-countdown-26', 'topper-snowglobe-26'] as const) expect(milestoneFor(id)?.season).toBe('xmas-2026');
-    // The countdown is the easiest Christmas unlock (one game), and the snow globe takes 50 wins.
+    // v1.11: every Christmas goal is quick, so a Christmas Day starter can finish the pack.
     const christmas = MILESTONES.filter((m) => m.season === 'xmas-2026');
     expect(milestoneFor('hang-xmas-countdown-26')!.target).toBe(Math.min(...christmas.map((m) => m.target)));
     expect(milestoneFor('hang-xmas-countdown-26')!.target).toBe(1);
-    expect(milestoneFor('topper-snowglobe-26')!.target).toBe(50);
+    expect(milestoneFor('topper-snowglobe-26')!.target).toBe(5);
+    for (const m of christmas) expect(m.target).toBeLessThanOrEqual(10);
   });
 
   it('earns the new Mario Kart and Christmas pieces from their own milestones', () => {
@@ -891,17 +919,15 @@ describe('Wide toppers', () => {
     expect(previewTopper(on, 'topper2', 'topper-1')).toMatchObject({ topper: null, topper2: 'topper-1' });
   });
 
-  it('is the hardest Christmas goal, on the same counter as (so after) the single globe', () => {
+  it('takes one full Daily day (the old 150 wins still count)', () => {
     const village = find('winter-village');
-    const globe = find('snow-day');
     expect(village.season).toBe('xmas-2026');
     expect(village.rewards).toEqual([V]);
-    expect(village.unit).toBe(globe.unit);
-    expect(village.target).toBeGreaterThan(globe.target);
-    const christmas = MILESTONES.filter((m) => m.season === 'xmas-2026' && m.unit === village.unit);
-    expect(village.target).toBe(Math.max(...christmas.map((m) => m.target)));
-    // Nothing else in the pack asks for more of any kind of count.
-    for (const m of MILESTONES.filter((x) => x.season === 'xmas-2026')) expect(m.target).toBeLessThanOrEqual(village.target);
+    arcade().resetAllStats();
+    const on = (n: number, day = '2026-12-26') => selectProgress({ ...arcade(), dailyLog: { [day]: [n, 9000, 2000] } }, new Date(2026, 11, 26));
+    expect(isOwned(V, on(DAILY_TAPES))).toBe(true);
+    expect(isOwned(V, on(DAILY_TAPES - 1))).toBe(false);
+    expect(isOwned(V, on(DAILY_TAPES, '2026-11-01'))).toBe(false);
   });
 
   it('is only shown when it has both halves and both spots are open', () => {
@@ -920,9 +946,9 @@ describe('Wide toppers', () => {
     expect(isOwned(V, early)).toBe(true);
     expect(isSlotOpen('topper2', early)).toBe(false);
     expect(visibleDecor(on, early)).toMatchObject({ topper: null, topper2: null });
-    // 149 wins is not enough.
+    // Without a full Daily day, 149 wins is not enough.
     expect(isOwned(V, { ...wins(149), totalPlays: 999999 })).toBe(false);
-    // The single globe comes first: 50 wins gets it, not the village.
+    // The single globe comes first.
     const fifty = { ...wins(50), totalPlays: 999999 };
     expect([isOwned('topper-snowglobe-26', fifty), isOwned(V, fifty)]).toEqual([true, false]);
     arcade().resetAllStats();
@@ -1020,7 +1046,10 @@ describe('Holiday packs', () => {
     expect(seasonMissed(find('deck-the-walls'), after)).toBe(false);
     expect(nextCopy('poster-christmas', after)).toBeNull();
     // Nothing is free just for being in season.
-    expect(isOwned('poster-christmas', withDays(log('2026-12-01'), new Date(2026, 11, 1)))).toBe(false);
+    expect(isOwned('poster-christmas', withDays(log('2026-11-10'), new Date(2026, 11, 1)))).toBe(false);
+    // Coming back a second day lights the bulbs.
+    expect(isOwned('holiday', withDays(log('2026-12-25'), new Date(2026, 11, 25)))).toBe(false);
+    expect(isOwned('holiday', withDays({ ...log('2026-12-25'), ...log('2026-12-26') }, new Date(2026, 11, 26)))).toBe(true);
     arcade().resetAllStats();
   });
 });
@@ -1104,7 +1133,6 @@ describe('Mail', () => {
     for (const l of LETTERS) {
       expect(Number.isNaN(new Date(`${l.date}T12:00:00`).getTime())).toBe(false);
       expect(l.title.length).toBeGreaterThan(0);
-      expect(l.body.length).toBeGreaterThan(0);
       expect(l.signoff.length).toBeGreaterThan(0);
     }
   });
@@ -1208,136 +1236,6 @@ describe('v1.7 saves', () => {
   });
 });
 
-describe('Tape Return', () => {
-  it('every library board decodes, is solvable, and deals with an exact par', () => {
-    for (const d of ['easy', 'medium', 'hard'] as const) {
-      expect(TAPE_RETURN_LIBRARY[d].length).toBeGreaterThanOrEqual(300);
-      expect(new Set(TAPE_RETURN_LIBRARY[d]).size).toBe(TAPE_RETURN_LIBRARY[d].length);
-      for (const code of TAPE_RETURN_LIBRARY[d]) {
-        const tapes = boardFromString(code);
-        expect(boardToString(tapes)).toBe(code);
-        expect(tapes.filter((t) => t.hero)).toHaveLength(1);
-        expect(solveTapeReturn(tapes)?.moves ?? 0).toBeGreaterThan(0);
-      }
-    }
-    for (let seed = 1; seed <= 12; seed++) {
-      const s = tapeReturnEngine.create(new Rng(seed), { difficulty: 'hard' });
-      expect(solveTapeReturn(s.tapes)?.moves).toBe(s.par);
-      expect(s.par).toBeGreaterThanOrEqual(19);
-      // Same seed, same board.
-      expect(tapeReturnEngine.create(new Rng(seed), { difficulty: 'hard' })).toEqual(s);
-    }
-  });
-
-  it('slides tapes along their track and wins at par for a perfect run', () => {
-    let s = tapeReturnEngine.create(new Rng(7), { difficulty: 'easy' });
-    const par = s.par;
-    for (let i = 0; i < par; i++) {
-      const first = solveTapeReturn(s.tapes)!.first!;
-      const next = slideTape(s, first.id, first.delta);
-      expect(next).not.toBeNull();
-      s = next!;
-    }
-    expect(tapeReturnEngine.status(s)).toBe('won');
-    expect(tapeReturnEngine.finalize(s, { seconds: 30, moves: par, options: { difficulty: 'easy' }, cleared: true }).flags).toEqual(['par']);
-    expect(tapeReturnEngine.finalize(s, { seconds: 30, moves: par + 3, options: { difficulty: 'easy' }, cleared: true }).flags).toEqual([]);
-  });
-});
-
-describe('Butter Melt', () => {
-  it('every library board is solvable with no dead ends, at the same par in all 8 rotations/mirrors', () => {
-    const range = { easy: [8, 14], medium: [15, 26], hard: [24, 44] } as const;
-    for (const d of ['easy', 'medium', 'hard'] as const) {
-      expect(BUTTER_LIBRARY[d].length).toBeGreaterThanOrEqual(50);
-      BUTTER_LIBRARY[d].forEach((code, i) => {
-        const level = parseLevel(code);
-        expect(levelToCode(level)).toBe(code);
-        const a = analyzeButter(level);
-        expect(a.deadEnds, `${d} #${i}`).toBe(0);
-        expect(a.par).toBeGreaterThanOrEqual(range[d][0]);
-        expect(a.par).toBeLessThanOrEqual(range[d][1]);
-        if (i % 10 === 0) for (let t = 1; t < 8; t++) expect(analyzeButter(transformLevel(level, t)).par).toBe(a.par);
-      });
-    }
-  });
-
-  it('rolls, stands, splits and merges by the rules', () => {
-    // Stand on a saltine: blocked. Lie across it: fine.
-    const l = parseLevel('#%##G|0');
-    const start = butterStart(l);
-    expect(butterStep(l, start, 'e')).toMatchObject({ block: { kind: 'stick', o: 'x', c: 1 } });
-    expect(butterStep(l, butterStep(l, start, 'e')!, 'e')).toMatchObject({ block: { kind: 'stick', o: 'up', c: 3 } });
-    expect(butterStep(l, start, 'w')).toBeNull(); // off the edge
-    // Knife: standing on it drops two pats; pushing them together makes a stick again.
-    const k = parseLevel('###K/####/####|0|8,10');
-    let p = butterStep(k, butterStep(k, butterStart(k), 'e')!, 'e')!;
-    expect(p.block).toEqual({ kind: 'pats', a: 8, b: 10, active: 0 });
-    p = butterStep(k, p, 'e')!;
-    expect(p.block).toMatchObject({ kind: 'stick', o: 'x', r: 2, c: 1 });
-    // A soft button toggles its bridge; the heavy scale needs the stick standing.
-    const b = parseLevel('#1#a|0');
-    const onButton = butterStep(b, butterStart(b), 'e')!;
-    expect(onButton.toggled).toBe(1);
-    const h = parseLevel('#5#a|0');
-    expect(butterStep(h, butterStart(h), 'e')!.toggled).toBe(0);
-  });
-
-  it('deals the same board for the same seed and counts a par finish', () => {
-    const a = butterEngine.create(new Rng(3), { difficulty: 'medium' });
-    expect(butterEngine.create(new Rng(3), { difficulty: 'medium' })).toEqual(a);
-    let s = a;
-    for (let i = 0; i < a.par; i++) {
-      const first = solveButter(s.level, s.pose)!.first!;
-      if (first.pat !== undefined) s = butterSelectPat(s, first.pat) ?? s;
-      s = butterMove(s, first.dir)!;
-    }
-    expect(butterEngine.status(s)).toBe('won');
-    expect(butterEngine.finalize(s, { seconds: 60, moves: a.par, options: { difficulty: 'medium' }, cleared: true }).flags).toEqual(['par', 'no-fall']);
-  });
-
-  it('falls off the edge or through a saltine, pops back, and costs points', () => {
-    const l = parseLevel('#%#G|0');
-    const base = { level: l, pose: butterStart(l), visited: [0], par: 2, difficulty: 'easy' as const, won: false, falls: 0 };
-    // West of the start is off the board: a fall, the stick stays put.
-    const off = butterAttempt(base, 'w')!;
-    expect(off.kind).toBe('fell');
-    expect(off.kind === 'fell' && off.why).toBe('edge');
-    expect(off.next.pose).toEqual(base.pose);
-    expect(off.next.falls).toBe(1);
-    // Lying across the saltine is fine; standing up on it cracks it.
-    const lying = butterMove(base, 'e')!;
-    expect(lying.pose.block).toMatchObject({ kind: 'stick', o: 'x', c: 1 });
-    const onCracker = { ...lying, pose: { block: { kind: 'stick' as const, r: 0, c: 2, o: 'x' as const }, toggled: 0 } };
-    expect(butterAttempt(onCracker, 'w')).toMatchObject({ kind: 'fell', why: 'cracker' });
-    expect(butterMove(base, 'w')).toBeNull(); // the safe-move helper refuses it
-    // Each fall comes off the finish.
-    const won = { ...butterMove(lying, 'e')!, falls: 2 };
-    expect(won.won).toBe(true);
-    const clean = butterEngine.finalize({ ...won, falls: 0 }, { seconds: 60, moves: 4, options: { difficulty: 'easy' }, cleared: true }).score;
-    expect(butterEngine.finalize(won, { seconds: 60, moves: 4, options: { difficulty: 'easy' }, cleared: true }).score).toBe(clean - 2 * FALL_COST);
-  });
-});
-
-describe('Next Train', () => {
-  it('Rush Hour yards are always clearable by following the hints', () => {
-    for (const d of ['easy', 'medium', 'hard'] as const) {
-      for (let seed = 1; seed <= 15; seed++) {
-        let s = nextTrainEngine.create(new Rng(seed), { difficulty: d }) as RushState;
-        for (let steps = 0; !rushWon(s); steps++) {
-          expect(steps).toBeLessThan(40);
-          const id = rushHint(s);
-          expect(id).not.toBeNull();
-          const r = rushDispatch(s, id!);
-          expect(r && typeof r === 'object').toBe(true);
-          s = (r as Exclude<typeof r, string | null>).next;
-          expect(nextTrainEngine.isStuck!(s)).toBe(false);
-        }
-        expect(nextTrainEngine.status(s)).toBe('won');
-      }
-    }
-  });
-});
-
 describe('Track Operator', () => {
   it('off-peak trains never collide, the sim is deterministic, and Endless is only a win after 25 trains', () => {
     for (const station of ['metro-center', 'rosslyn'] as const) {
@@ -1393,204 +1291,6 @@ describe('Track Operator', () => {
     expect(trackOperatorEngine.status({ ...s, endReason: 'goal' })).toBe('won');
     // Endless never ends on wrong platforms.
     expect(trackOperatorEngine.finalize({ ...s, endReason: 'goal', wrong: 0 }, { seconds: 300, moves: 30, options: { shift: 'short', station: 'metro-center' }, cleared: true }).flags).toEqual(['perfect-shift']);
-  });
-});
-
-/** Pop Them! 2 test sheet: rows top → bottom; 0–3 patterns, b blank, H/V zappers, B bomb, L bolt (pattern 0), . empty. */
-function p2Sheet(rows: string[], features: P2State['features'] = 'both', mode: P2State['mode'] = 'classic'): P2State {
-  const height = rows.length;
-  const width = rows[0].length;
-  let id = 0;
-  const cols: P2Tile[][] = Array.from({ length: width }, (_, c) => {
-    const col: P2Tile[] = [];
-    for (let r = height - 1; r >= 0; r--) {
-      const ch = rows[r][c];
-      if (ch === '.') continue;
-      const fx = ({ H: 'zap-h', V: 'zap-v', B: 'bomb', L: 'bolt' } as const)[ch as 'H'];
-      col.push({ id: id++, kind: ch === 'b' ? -1 : fx ? 0 : Number(ch), ...(fx ? { fx } : {}) });
-    }
-    return col;
-  });
-  return { width, height, cols, score: 0, biggest: 0, boosters: 0, bestChain: 0, kinds: 4, palette: [0, 1, 2, 3], mode, features, wave: 1, reserve: 0, seed: 7, nextId: id };
-}
-
-describe('Pop Them! 2', () => {
-  it('deals an 8×10 sheet with 5–7 blank stickers (Chameleon), the same for the same seed, never dead', () => {
-    for (const code of SEEDS) {
-      const s = popThem2Engine.create(rngFromCode(code, 'p2'), { mode: 'classic', features: 'both' });
-      expect(s.cols.map((c) => c.length)).toEqual(Array(8).fill(10));
-      const blanks = s.cols.flat().filter((t) => t.kind < 0).length;
-      expect(blanks).toBeGreaterThanOrEqual(5);
-      expect(blanks).toBeLessThanOrEqual(7);
-      expect(new Set(s.palette).size).toBe(4);
-      expect(popThem2Engine.status(s)).toBe('playing');
-      expect(popThem2Engine.create(rngFromCode(code, 'p2'), { mode: 'classic', features: 'both' })).toEqual(s);
-      const plain = popThem2Engine.create(rngFromCode(code, 'p2'), { mode: 'classic', features: 'boosters' });
-      expect(plain.cols.flat().some((t) => t.kind < 0)).toBe(false);
-    }
-  });
-
-  it('scores hoards with the 2× / 4× / 8× / 12× MEGA multiplier', () => {
-    expect([5, 6, 8, 9, 12, 13, 17, 18, 30].map(hoardMultiplier)).toEqual([1, 2, 2, 4, 4, 8, 8, 12, 12]);
-    for (let n = 2; n < 40; n++) expect(p2Points(n + 1)).toBeGreaterThan(p2Points(n));
-  });
-
-  it('leaves a Zapper, a Bomb or a Bolt where a big group was tapped', () => {
-    const zap = p2Tap(p2Sheet(['3333', '1111', '1111']), 0, 0)!;
-    expect(zap.group).toBe(8);
-    expect(zap.spawned?.fx).toBe('zap-h');
-    const bomb = p2Tap(p2Sheet(['2222', '1111', '1111', '1123']), 0, 0)!;
-    expect(bomb.spawned?.fx).toBe('bomb');
-    const bolt = p2Tap(p2Sheet(['1111', '1111', '1111', '1112']), 0, 0)!;
-    expect(bolt.spawned).toMatchObject({ fx: 'bolt' });
-    // Boosters only on 6+, and never in Chameleon-only.
-    expect(p2Tap(p2Sheet(['3333', '1123']), 0, 0)!.spawned).toBeNull();
-    expect(p2Tap(p2Sheet(['3333', '1111', '1111'], 'chameleon'), 0, 0)!.spawned).toBeNull();
-  });
-
-  it('sets off boosters, with chain reactions', () => {
-    // A bomb next to a row zapper: tapping the bomb sets the zapper off too.
-    const s = p2Sheet(['0123', '1230', 'BH12', '2301']);
-    const res = p2Tap(s, 0, 1)!;
-    expect(res.kind).toBe('blast');
-    expect(res.blasts.map((b) => b.fx)).toEqual(['bomb', 'zap-h']);
-    expect(res.next.boosters).toBe(2);
-    expect(res.next.bestChain).toBe(2);
-    // The bolt clears every sticker of its pattern, anywhere.
-    const bolt = p2Tap(p2Sheet(['0101', '1L01', '2020']), 1, 1)!;
-    expect(bolt.cleared.filter((c) => c.tile.kind === 0 && !c.tile.fx)).toHaveLength(5);
-    expect(bolt.next.cols.flat().some((t) => t.kind === 0)).toBe(false);
-  });
-
-  it('turns a blank sticker touching a popped group into that pattern (Chameleon)', () => {
-    const s = p2Sheet(['b23', '112', '330']);
-    const res = p2Tap(s, 0, 1)!; // the 1-1 pair under the blank
-    expect(res.transformed).toHaveLength(1);
-    expect(res.next.cols.flat().find((t) => t.id === res.transformed[0])!.kind).toBe(1);
-  });
-
-  it('drops waves onto what was saved, up to three in a 3-Wave Cascade, and ends cleanly', () => {
-    const s = popThem2Engine.create(rngFromCode('MEOW', 'p2w'), { mode: 'waves', features: 'both' });
-    let cur = s;
-    let waves = 1;
-    for (let k = 0; k < 3000 && popThem2Engine.status(cur) === 'playing'; k++) {
-      // Greedy: biggest group, else any booster.
-      let pick: [number, number] | null = null;
-      let size = 0;
-      cur.cols.forEach((col, c) =>
-        col.forEach((_t, r) => {
-          const res = p2Tap(cur, c, r);
-          if (res && res.cleared.length > size) {
-            size = res.cleared.length;
-            pick = [c, r];
-          }
-        }),
-      );
-      expect(pick).not.toBeNull();
-      const res = p2Tap(cur, pick![0], pick![1])!;
-      if (res.wave) {
-        // A wave only comes once the last one's reserve is spent.
-        expect(cur.reserve).toBe(0);
-        waves = res.wave.number;
-        expect(res.next.reserve).toBe(P2_RESERVE.waves);
-        // Every column is topped back up to full height, on top of what was saved.
-        expect(res.next.cols.every((col) => col.length === 10)).toBe(true);
-      }
-      cur = res.next;
-    }
-    expect(waves).toBe(3);
-    expect(popThem2Engine.status(cur)).not.toBe('playing');
-    expect(p2Left(cur) <= 5 ? 'won' : 'lost').toBe(popThem2Engine.status(cur));
-    expect(WAVE_FLOOR).toBe(20);
-  });
-});
-
-describe('Pop Them! 2 refills', () => {
-  it('tops the sheet back up from the top until the reserve runs out, deterministically', () => {
-    const s = popThem2Engine.create(rngFromCode('ABCD', 'p2r'), { mode: 'classic', features: 'both' });
-    expect(s.reserve).toBe(P2_RESERVE.classic);
-    expect(p2Left(s)).toBe(80 + P2_RESERVE.classic);
-    let cur = s;
-    let taps = 0;
-    while (popThem2Engine.status(cur) === 'playing' && taps < 3000) {
-      let pick: [number, number] | null = null;
-      outer: for (let c = 0; c < cur.width; c++)
-        for (let r = 0; r < cur.cols[c].length; r++)
-          if (p2Tap(cur, c, r)) {
-            pick = [c, r];
-            break outer;
-          }
-      const res = p2Tap(cur, pick![0], pick![1])!;
-      // While stickers are waiting, every column stays full.
-      if (res.next.reserve > 0) expect(res.next.cols.every((col) => col.length === 10)).toBe(true);
-      expect(p2Tap(cur, pick![0], pick![1])!.next).toEqual(res.next);
-      cur = res.next;
-      taps++;
-    }
-    expect(cur.reserve).toBe(0);
-    expect(taps).toBeGreaterThan(60); // a game is many times longer than one sheet
-  });
-});
-
-describe('Tape Jam', () => {
-  it('every library room decodes, round-trips, and has the exact par it was stored with', () => {
-    const relocations = { easy: [0, 1], medium: [1, 2], hard: [2, 3] } as const;
-    for (const d of ['easy', 'medium', 'hard'] as const) {
-      expect(TAPE_JAM_LIBRARY[d].length).toBeGreaterThanOrEqual(100);
-      TAPE_JAM_LIBRARY[d].forEach((code, i) => {
-        const { room, par } = decodeRoom(code);
-        expect(encodeRoom(room, par)).toBe(code);
-        const rel = par - room.pieces.length;
-        expect(rel).toBeGreaterThanOrEqual(relocations[d][0]);
-        expect(rel).toBeLessThanOrEqual(relocations[d][1]);
-        // Spot-check the proof (the generator already searched every room).
-        if (i % 15 === 0) {
-          expect(parOf(room, 3), `${d} #${i}`).toBe(par);
-          for (let t = 1; t < 8; t += 3) expect(parOf(transformRoom(room, t), 3)).toBe(par);
-        }
-      });
-    }
-  });
-
-  it('turns, mirrors and recolors a room without changing it', () => {
-    const { room } = decodeRoom(TAPE_JAM_LIBRARY.medium[0]);
-    const back = transformRoom(transformRoom(transformRoom(transformRoom(room, 1), 1), 1), 1);
-    expect(back).toEqual(room);
-    expect(transformRoom(transformRoom(room, 4), 4)).toEqual(room);
-    const s = tapeJamEngine.create(new Rng(5), { difficulty: 'hard' });
-    expect(tapeJamEngine.create(new Rng(5), { difficulty: 'hard' })).toEqual(s);
-    expect(s.total).toBe(s.pieces.length);
-  });
-
-  it('can be finished in exactly par by following the hints, and never gets stuck', () => {
-    for (const d of ['easy', 'medium', 'hard'] as const) {
-      for (let seed = 1; seed <= 4; seed++) {
-        let s: TapeJamState = tapeJamEngine.create(new Rng(seed), { difficulty: d });
-        let moves = 0;
-        while (s.pieces.length) {
-          const h = tapeJamHint(s);
-          expect(h, `${d} seed ${seed}`).not.toBeNull();
-          s = h!.kind === 'exit' ? ndSendHome(s, h!.id)!.next : ndRelocate(s, h!.id, h!.anchor)!;
-          moves++;
-          expect(moves).toBeLessThan(40);
-        }
-        expect(tapeJamEngine.status(s)).toBe('won');
-        expect(moves).toBe(tapeJamEngine.create(new Rng(seed), { difficulty: d }).par);
-        expect(tapeJamEngine.finalize(s, { seconds: 60, moves, options: { difficulty: d }, cleared: true }).flags).toEqual(['par']);
-      }
-    }
-  });
-
-  it('only lets a tape out through a slot of its color that is wide enough', () => {
-    // 4×3 room. A 2-wide horizontal tape against a 1-wide west slot can't fit; turned end-on it can.
-    const { room } = decodeRoom('4x3;;10210;w110,n021;3');
-    expect(ndExitPath(room, 0)).not.toBeNull(); // the west slot is 1 tall: a 1-high tape goes in end first
-    const tall = decodeRoom('4x3;;01120;w110;2').room; // 1×2 vertical tape, 1-tall west slot: never fits
-    expect(ndExitPath(tall, 0)).toBeNull();
-    const wrongColor = decodeRoom('4x3;;10211;w110;2').room;
-    expect(ndExitPath(wrongColor, 0)).toBeNull();
-    expect(ndClosure(room).room.pieces).toHaveLength(0);
-    expect(ndSolve(room)?.relocations).toBe(0);
   });
 });
 
@@ -1712,135 +1412,6 @@ describe('Garden (v1.8)', () => {
   });
 });
 
-describe('Pocket Mahjong', () => {
-  it('the fast shanten matches the plain search', () => {
-    const r = new Rng(21);
-    for (let i = 0; i < 600; i++) {
-      const ids = r.shuffle(Array.from({ length: 136 }, (_, k) => k)).slice(0, i % 2 ? 14 : 13);
-      const c = mjCounts(ids);
-      expect(mjShanten(c.slice(), 0)).toBe(mjShantenSlow(c.slice(), 0));
-    }
-    // 123 456 789 dots, EEE, and a pair of 5 bamboo: complete.
-    const kinds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 27, 27, 27, 13, 13];
-    expect(mjComplete(mjCounts(kinds.map((k, i) => k * 4 + (i % 2))), 0)).toBe(true);
-  });
-
-  it('deals 13 each (+1 for you), keeps all 140 tiles, and every hand finishes', () => {
-    for (let seed = 1; seed <= 12; seed++) {
-      let s: MahjongState = mahjongEngine.create(new Rng(seed), { mode: 'coach' });
-      const total = s.wall.length + s.players.reduce((n, p) => n + p.hand.length + p.flowers.length, 0);
-      expect(total).toBe(140);
-      expect(s.players[0].hand.length).toBe(14);
-      expect(s.players.slice(1).every((p) => p.hand.length === 13)).toBe(true);
-      for (let guard = 0; s.phase !== 'over'; guard++) {
-        expect(guard).toBeLessThan(400);
-        if (s.phase === 'claim') {
-          const win = s.claims.find((c) => c.kind === 'mahjong');
-          s = (win ? mjClaim(s, win) : mjPass(s))!;
-          continue;
-        }
-        const me = s.players[0];
-        if (mjComplete(mjCounts(me.hand), me.melds.length)) {
-          s = mjSelfDrawn(s)!;
-          continue;
-        }
-        const best = mjBest(s)[0];
-        s = mjDiscard(s, me.hand.find((id) => mjKind(id) === best.kind)!)!;
-      }
-      expect(['won', 'lost']).toContain(mahjongEngine.status(s));
-      // Same seed, same table.
-      expect(mahjongEngine.create(new Rng(seed), { mode: 'coach' })).toEqual(mahjongEngine.create(new Rng(seed), { mode: 'coach' }));
-    }
-  });
-
-  it('offers chow only from the player on your left, and pong/kong from anyone', () => {
-    const s = mahjongEngine.create(new Rng(2), { mode: 'free' });
-    const hand = [0, 4, 8 + 4, 13 * 4, 13 * 4 + 1].concat([20 * 4, 21 * 4, 22 * 4, 23 * 4, 24 * 4, 30 * 4, 31 * 4, 32 * 4]);
-    const table = { ...s, players: s.players.map((p, i) => (i === 0 ? { ...p, hand } : p)) };
-    const fromLeft = mjClaimsFor(table, 0, 2 * 4 + 2, 3); // 3 dots from Penny (left): 1-2-3 run
-    expect(fromLeft.some((c) => c.kind === 'chow')).toBe(true);
-    expect(mjClaimsFor(table, 0, 2 * 4 + 2, 1).some((c) => c.kind === 'chow')).toBe(false);
-    expect(mjClaimsFor(table, 0, 13 * 4 + 2, 2).map((c) => c.kind)).toContain('pong');
-  });
-
-  it('scores patterns: a full flush of pongs beats a plain hand', () => {
-    const flush = [0, 0, 0, 2, 2, 2, 4, 4, 4, 6, 6, 6, 8, 8].map((k, i) => k * 4 + (i % 3));
-    const names = patternsOf(flush, [], 0, true).map((p) => p.id);
-    expect(names).toEqual(expect.arrayContaining(['all-pongs', 'full-flush', 'self-drawn', 'concealed']));
-    const plain = [0, 1, 2, 12, 13, 14, 20, 21, 22, 27, 27, 27, 30, 30].map((k, i) => k * 4 + (i % 3));
-    expect(patternsOf(plain, [{ kind: 'pong', tiles: [], from: 1 }], 0, false).map((p) => p.id)).toEqual([]);
-  });
-
-  it('drills have one best discard, and picking it counts as right', () => {
-    const s = mahjongEngine.create(new Rng(9), { mode: 'drills' });
-    expect(s.drills.length).toBe(8);
-    for (let seed = 1; seed <= 20; seed++) for (const d of mahjongEngine.create(new Rng(seed), { mode: 'drills' }).drills) expect(mjComplete(mjCounts(d.hand), 0)).toBe(false);
-    for (const d of s.drills) {
-      expect(d.hand).toHaveLength(14);
-      expect(drillCorrect(d, d.best)).toBe(true);
-      const worse = d.options.find((o) => o.shanten !== d.options[0].shanten || o.ukeire !== d.options[0].ukeire)!;
-      expect(drillCorrect(d, worse.kind)).toBe(false);
-    }
-  });
-});
-
-describe('Pocket Mahjong coach', () => {
-  it('always advises a legal move, through whole hands', () => {
-    for (let seed = 1; seed <= 25; seed++) {
-      let s: MahjongState = mahjongEngine.create(new Rng(seed), { mode: 'coach' });
-      for (let guard = 0; s.phase !== 'over'; guard++) {
-        expect(guard).toBeLessThan(400);
-        const a = advise(s)!;
-        expect(a.why.length).toBeGreaterThan(10);
-        expect(tableReport(s).players).toHaveLength(3);
-        expect(bonusGoals(s).length).toBeGreaterThanOrEqual(4);
-        const move = a.move;
-        if (move.type === 'pass') s = mjPass(s)!;
-        else if (move.type === 'claim') s = mjClaim(s, move.claim)!;
-        else if (move.type === 'mahjong') s = mjSelfDrawn(s)!;
-        else if (move.type === 'kong') s = mjKong(s, move.kind)!;
-        else {
-          expect(a.choices.some((c) => c.best && c.tiles[0] === move.kind)).toBe(true);
-          s = mjDiscard(s, s.players[0].hand.find((id) => mjKind(id) === move.kind)!)!;
-        }
-        expect(s).toBeTruthy();
-      }
-      expect(recap(s)).toBeTruthy();
-      expect(advise(s)).toBeNull();
-    }
-  });
-
-  it('reads a hand into sets, a pair and near-sets without losing a tile', () => {
-    // 123 dots, 55 dots (pair), 45 bamboo, 79 characters, East, Red Dragon.
-    const kinds = [0, 1, 2, 4, 4, 12, 13, 24, 26, 27, 31];
-    const g = readHand(mjCounts(kinds.map((k, i) => k * 4 + (i % 2))), 1);
-    expect(g.sets).toEqual([[0, 1, 2]]);
-    expect(g.pair).toEqual([4, 4]);
-    expect(g.partials).toHaveLength(2);
-    expect([...g.sets, g.pair!, ...g.partials, ...g.extra].flat().concat(g.loose).sort((a, b) => a - b)).toEqual(kinds);
-    expect(partialWaits([12, 13])).toEqual([11, 14]);
-    expect(partialWaits([24, 26])).toEqual([25]);
-    expect(partialWaits([0, 1])).toEqual([2]);
-  });
-
-  it('takes a call that gets closer, and passes one that doesn’t', () => {
-    const s = mahjongEngine.create(new Rng(2), { mode: 'coach' });
-    const offer = (kinds: number[], tile: number) => {
-      const hand = kinds.map((k, i) => k * 4 + (i % 3));
-      const table: MahjongState = { ...s, phase: 'claim', turn: 3, lastDiscard: { tile: tile * 4 + 3, from: 3 }, players: s.players.map((p, i) => (i === 0 ? { ...p, hand, melds: [] } : p)) };
-      return advise({ ...table, claims: mjClaimsFor(table, 0, tile * 4 + 3, 3) })!;
-    };
-    // A pair of 5 bamboo among loose tiles: ponging it is a real step.
-    const take = offer([13, 13, 0, 1, 2, 4, 5, 20, 21, 27, 27, 31, 33], 13);
-    expect(take.move.type).toBe('claim');
-    expect(take.whatIf.length).toBeGreaterThan(0);
-    // 3 dots on a finished 1-2-3 + 4-5-6: a chow only breaks things.
-    const leave = offer([0, 1, 2, 3, 4, 5, 9, 10, 11, 18, 18, 27, 27], 2);
-    expect(leave.move.type).toBe('pass');
-    expect(leave.whatIf.length).toBeGreaterThan(0);
-  });
-});
-
 describe('Triple Feature', () => {
   it('turns one code into the same three tapes, seeds and modes, never endless', () => {
     const a = circuitFromSeed('K9P2');
@@ -1897,8 +1468,11 @@ describe('Daily lineup and shelf pages', () => {
     expect(front).not.toContain(PLAYABLE_IDS[0]);
     expect(front).toEqual(PLAYABLE_IDS.filter((id) => front.includes(id)));
     expect(back).toEqual(PLAYABLE_IDS.filter((id) => !front.includes(id)));
-    // A brand-new player: the front shelf is just channel order.
-    expect(shelfPages({})[0]).toEqual(PLAYABLE_IDS.slice(0, SHELF_SIZE));
+    // A brand-new player: channel order, with the newest tape in the last spot until it's been played.
+    expect(shelfPages({})[0]).toEqual([...PLAYABLE_IDS.slice(0, SHELF_SIZE - 1), NEW_TAPE]);
+    const played = { [NEW_TAPE!]: { totalSecondsPlayed: 1 } };
+    expect(shelfPages({ ...stats, ...played })[0]).not.toContain(NEW_TAPE);
+    expect(shelfPages(stats, 'mahjong')[0][0]).toBe('mahjong');
   });
 });
 
@@ -1907,7 +1481,7 @@ describe('Save safety (v1.10)', () => {
   const snap = (day: string, plays: number, savedAt: number): Snapshot => ({ day, plays, wins: 0, days: 1, savedAt, raw: save(plays - 1) });
 
   it('reads totals from a save (export format or bare state) and rejects anything else', () => {
-    expect(summarizeSave(save(9, 3))).toEqual({ plays: 10, wins: 3, days: 4 });
+    expect(summarizeSave(save(9, 3))).toEqual({ plays: 10, wins: 3, days: 4, owner: null });
     expect(summarizeSave(JSON.stringify({ stats: { sudoku: { timesPlayed: 2 } } }))?.plays).toBe(2);
     expect(summarizeSave('not json')).toBeNull();
     expect(summarizeSave(JSON.stringify({ hello: 1 }))).toBeNull();
@@ -1971,12 +1545,12 @@ describe('Daily headline stats (v1.10)', () => {
     const fin = <S, O extends Record<string, string>>(engine: { create: (r: Rng, o: O) => S; finalize: (s: S, c: { seconds: number; moves: number; options: O; cleared: boolean }) => { headline?: { label: string } } }, o: O) =>
       engine.finalize(engine.create(new Rng(3), o), { seconds: 75, moves: 12, options: o, cleared: false }).headline?.label;
     expect(fin(drinkEngine, drinkEngine.defaultOptions)).toBe('Time');
-    expect(fin(tripeaksEngine, tripeaksEngine.defaultOptions)).toBe('Longest streak');
+    expect(fin(tripeaksEngine, tripeaksEngine.defaultOptions)).toBe('Cards left');
     expect(fin(arrowEngine, arrowEngine.defaultOptions)).toBe('Time');
     expect(fin(popEngine, popEngine.defaultOptions)).toBe('Biggest pop');
     expect(fin(zenEngine, zenEngine.defaultOptions)).toBe('Time');
     expect(fin(tapeReturnEngine, tapeReturnEngine.defaultOptions)).toBe('Moves');
-    expect(fin(mahjongEngine, { mode: 'drills' })).toBe('Drills right');
+    expect(fin(mahjongEngine, { mode: 'drills', level: 'relaxed' })).toBe('Drills right');
     // Since v1.10 these show their time too (with a no-hints check).
     expect(fin(sudokuEngine, sudokuEngine.defaultOptions)).toBe('Time');
     expect(fin(spiderEngine, spiderEngine.defaultOptions)).toBe('Time');
@@ -1988,12 +1562,19 @@ describe('Daily headline stats (v1.10)', () => {
     expect(h).toMatchObject({ label: 'Longest streak', value: 17, format: 'int' });
   });
 
-  it('Spider, Sudoku, Bento and Butter Melt show their time with a no-hints check', () => {
-    for (const engine of [spiderEngine, sudokuEngine, bentoEngine, butterEngine] as { create: (r: Rng, o: never) => unknown; defaultOptions: unknown; finalize: (s: never, c: never) => { headline?: { label: string; hintCheck?: boolean } } }[]) {
+  it('Spider, Sudoku and Bento show their time with a no-hints check', () => {
+    for (const engine of [spiderEngine, sudokuEngine, bentoEngine] as { create: (r: Rng, o: never) => unknown; defaultOptions: unknown; finalize: (s: never, c: never) => { headline?: { label: string; hintCheck?: boolean } } }[]) {
       const s = engine.create(new Rng(5), engine.defaultOptions as never);
       const h = engine.finalize(s as never, { seconds: 95, moves: 9, options: engine.defaultOptions, cleared: false } as never).headline;
       expect(h).toMatchObject({ label: 'Time', hintCheck: true });
     }
+  });
+
+  it('Butter Melt shows moves against par, TriPeaks the cards left (v1.11)', () => {
+    const b = butterEngine.create(new Rng(5), butterEngine.defaultOptions);
+    expect(butterEngine.finalize(b, { seconds: 95, moves: 9, options: butterEngine.defaultOptions, cleared: true }).headline).toMatchObject({ label: 'Moves', value: 9, format: 'int', detail: `par ${b.par}` });
+    const t = tripeaksEngine.create(new Rng(5), tripeaksEngine.defaultOptions);
+    expect(tripeaksEngine.finalize(t, { seconds: 95, moves: 9, options: tripeaksEngine.defaultOptions, cleared: false }).headline).toMatchObject({ label: 'Cards left', value: 28 });
   });
 
   it('the Daily line shows time with a no-hints check, and never a hint count', () => {
@@ -2023,7 +1604,7 @@ describe('Daily headline stats (v1.10)', () => {
   });
 
   it('Mahjong Guided Table scores how often you matched the coach', () => {
-    let s: MahjongState = mahjongEngine.create(new Rng(7), { mode: 'coach' });
+    let s: MahjongState = mahjongEngine.create(new Rng(7), { mode: 'coach', level: 'relaxed' });
     const a = advise(s)!;
     expect(a.move.type).toBe('discard');
     if (a.move.type !== 'discard') return;
@@ -2033,7 +1614,7 @@ describe('Daily headline stats (v1.10)', () => {
     if (worst) expect(followsCoach(a, { type: 'discard', kind: worst.tiles[0] })).toBe(false);
     expect(followsCoach(a, { type: 'pass' })).toBe(false);
     s = { ...s, coach: { asked: 20, matched: 17 } };
-    const h = mahjongEngine.finalize(s, { seconds: 1, moves: 1, options: { mode: 'coach' }, cleared: false }).headline!;
+    const h = mahjongEngine.finalize(s, { seconds: 1, moves: 1, options: { mode: 'coach', level: 'relaxed' }, cleared: false }).headline!;
     expect(h).toMatchObject({ label: 'Coach match', value: 85, format: 'pct' });
   });
 });

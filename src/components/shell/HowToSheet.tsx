@@ -35,12 +35,15 @@ export function HowToSheet({ meta, open, onClose }: { meta: GameMeta; open: bool
           <b>Hints are tracked.</b> {HINT_RULE} on top of your score — and no-hint wins count toward the rarest room decor.
         </span>
       </p>
-      <p className="mt-2 flex items-start gap-2 rounded-xl bg-game-accent/10 px-3 py-2 text-xs leading-snug ring-1 ring-game-accent/30">
-        <span aria-hidden="true">⏮️</span>
-        <span>
-          <b>So are Undos.</b> {UNDO_RULE}. Undo is still there whenever you need it. Wins with no hints and no Undo are the purest.
-        </span>
-      </p>
+      {/* Wordberry has no Undo. */}
+      {meta.id !== 'wordberry' && (
+        <p className="mt-2 flex items-start gap-2 rounded-xl bg-game-accent/10 px-3 py-2 text-xs leading-snug ring-1 ring-game-accent/30">
+          <span aria-hidden="true">⏮️</span>
+          <span>
+            <b>So are Undos.</b> {UNDO_RULE}. Undo is still there whenever you need it. Wins with no hints and no Undo are the purest.
+          </span>
+        </p>
+      )}
     </Sheet>
   );
 }

@@ -300,7 +300,7 @@ function FlowBoard({
                   cy={Y(sw.at[1])}
                   r={recovery ? 11.5 : 13}
                   fill={recovery ? '#fff3c4' : '#fffaf0'}
-                  stroke={hintSwitch === sw.id ? 'rgb(var(--g-accent2))' : recovery ? '#b07a00' : '#4a4d52'}
+                  stroke={hintSwitch === sw.id ? 'rgb(var(--g-accent-2))' : recovery ? '#b07a00' : '#4a4d52'}
                   strokeWidth={hintSwitch === sw.id ? 3.5 : 2}
                   className={hintSwitch === sw.id ? 'animate-pulse-soft' : undefined}
                 />

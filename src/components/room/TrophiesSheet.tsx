@@ -9,8 +9,8 @@
 import { FlowerShopCard } from './GardenCard';
 import { useEffect, useState, type ReactNode } from 'react';
 import { PLAYABLE_GAMES as GAMES } from '@/config/gamesRegistry';
-import { allCollectibles, isOwned, isSlotOpen, type DecorKind, type ProgressSummary } from '@/config/decorCatalog';
-import { GROUP_TITLES, SPOT_UPGRADES, TROPHIES, milestoneDone, progressText, seasonMissed, seasonOpens, tallyText, timesEarned, type Milestone, type MilestoneGroup } from '@/config/milestones';
+import { collectiblesFor, isOwned, isSlotOpen, type DecorKind, type ProgressSummary } from '@/config/decorCatalog';
+import { GROUP_TITLES, SPOT_UPGRADES, milestoneDone, progressText, seasonMissed, seasonOpens, tallyText, timesEarned, trophiesFor, type Milestone, type MilestoneGroup } from '@/config/milestones';
 import { SEASONS, SEASON_IDS, seasonDay, seasonDaysLeft, seasonDaysUntil, seasonState } from '@/config/seasons';
 import { Sheet } from '@/components/ui/Sheet';
 import { Icon } from '@/components/ui/Icon';
@@ -29,6 +29,7 @@ const KINDS: [DecorKind, string][] = [
   ['hanger', 'Wall hangers'],
   ['wallpaper', 'Wallpapers'],
   ['string', 'Wall strings'],
+  ['icon', 'Profile icons'],
 ];
 
 export function TrophiesSheet({ open, onClose, progress }: { open: boolean; onClose: () => void; progress: ProgressSummary }) {
@@ -41,8 +42,9 @@ export function TrophiesSheet({ open, onClose, progress }: { open: boolean; onCl
     if (open) setView('trophies');
   }, [open]);
 
+  const TROPHIES = trophiesFor(progress.profile);
   const earned = TROPHIES.filter((m) => milestoneDone(m, progress)).length;
-  const decor = allCollectibles();
+  const decor = collectiblesFor(progress.profile);
   const owned = decor.filter((d) => isOwned(d.id, progress)).length;
   const spotOpen = (m: Milestone) => (m.slots ?? []).every((slot) => isSlotOpen(slot, progress));
   const spots = SPOT_UPGRADES.filter(spotOpen).length;
@@ -106,6 +108,19 @@ export function TrophiesSheet({ open, onClose, progress }: { open: boolean; onCl
           )}
           <Heading>Flower Shop · earn them again and again</Heading>
           <FlowerShopCard owned={isOwned('topper-vase', progress)} />
+          {TROPHIES.some((m) => m.group === 'personal') && (
+            <>
+              <Heading>{GROUP_TITLES.personal}</Heading>
+              <ul className="space-y-1.5">
+                {fold(
+                  'personal',
+                  'Decor picked just for you',
+                  TROPHIES.filter((m) => m.group === 'personal'),
+                  <span className="block truncate text-[11px] text-room-muted">Counts everything you play from Dec 25, 2026</span>,
+                )}
+              </ul>
+            </>
+          )}
           <Heading>All milestones</Heading>
           <ul className="space-y-1.5">
             {DECOR_GROUPS.map((g) => fold(g, GROUP_TITLES[g], TROPHIES.filter((m) => m.group === g)))}

@@ -7,9 +7,9 @@ import { cx } from '@/utils/format';
 import { BASICS, TILE_GUIDE, type Advice, type Note, type PlayerRead, type TableReport } from './coach';
 import { MahjongTile } from './TileFace';
 
-export type LearnTab = 'move' | 'table' | 'tiles' | 'basics';
+export type LearnTab = 'move' | 'hands' | 'table' | 'tiles' | 'basics';
 
-const TAB_LABEL: Record<LearnTab, string> = { move: 'This move', table: 'Players', tiles: 'Tiles', basics: 'Basics' };
+const TAB_LABEL: Record<LearnTab, string> = { move: 'This move', hands: 'Hands', table: 'Players', tiles: 'Tiles', basics: 'Basics' };
 
 /** A row of tile faces (by kind). */
 export function Tiles({ kinds, w = 24 }: { kinds: number[]; w?: number }) {
@@ -114,6 +114,7 @@ export function LearnSheet({
   advice,
   report,
   goals,
+  handsPage,
 }: {
   tab: LearnTab | null;
   /** Which tabs this table offers (the Open Table only has the reference ones). */
@@ -123,6 +124,7 @@ export function LearnSheet({
   advice: Advice | null;
   report: TableReport | null;
   goals: Note[];
+  handsPage: React.ReactNode;
 }) {
   return (
     <Sheet
@@ -208,6 +210,8 @@ export function LearnSheet({
         ) : (
           <p className="text-sm text-game-muted">This hand is over. Deal a new one from Options, or read the Basics while you’re here.</p>
         ))}
+
+      {tab === 'hands' && handsPage}
 
       {tab === 'table' && report && (
         <div className="space-y-4">

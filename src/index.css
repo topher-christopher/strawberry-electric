@@ -806,6 +806,11 @@
 }
 /* v1.10: holding a sticker lifts its whole group (individual transform properties, so they
    stack on top of any drop / hint animation already running on the same element) */
+/* Foil squares under the stickers (peel them by popping on top). */
+.p2-foil {
+  background: linear-gradient(125deg, #ffe08a 0%, #f7b733 22%, #fff3c4 40%, #e59a1c 58%, #ffe08a 78%, #f0a92c 100%);
+  box-shadow: inset 0 0 0 1.5px #c98a12;
+}
 .p2-lift {
   scale: 1.09;
   translate: 0 -3px;
@@ -944,4 +949,57 @@
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
+}
+
+/* Next Train: a blocked train rolls up to the one in its way and backs off. */
+@keyframes train-bump {
+  0%, 100% { transform: translate(0, 0); }
+  45% { transform: translate(var(--bx), var(--by)); }
+  60% { transform: translate(calc(var(--bx) * 0.9), calc(var(--by) * 0.9)); }
+}
+.train-bump {
+  animation: train-bump 0.42s ease-in-out;
+  z-index: 5;
+}
+
+/* Ten Crush: the line that joins a pair draws itself in. */
+@keyframes ten-link {
+  from { stroke-dasharray: 0 1; }
+  to { stroke-dasharray: 1 0; }
+}
+.ten-link {
+  animation: ten-link 0.22s ease-out both;
+}
+
+/* Wordberry: tiles turn over to show their color; the bolt strikes on a fast solve. */
+@keyframes word-flip {
+  0% { transform: rotateX(0); background: var(--from); color: var(--from-ink); border-color: var(--from-line); }
+  49% { transform: rotateX(90deg); background: var(--from); color: var(--from-ink); border-color: var(--from-line); }
+  51% { transform: rotateX(90deg); }
+  100% { transform: rotateX(0); }
+}
+.word-flip { animation: word-flip 0.5s ease-in-out both; }
+@keyframes word-hop {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-22%); }
+}
+@keyframes bolt-draw {
+  0% { stroke-dashoffset: 1; opacity: 0; }
+  8% { opacity: 1; }
+  30% { stroke-dashoffset: 0; opacity: 1; }
+  45% { opacity: 0.25; }
+  55% { opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+.bolt-draw { stroke-dasharray: 1; animation: bolt-draw 1.5s ease-out infinite both; }
+@keyframes bolt-emblem {
+  0% { transform: scale(0.2) rotate(-24deg); opacity: 0; }
+  55% { transform: scale(1.18) rotate(6deg); opacity: 1; }
+  75% { transform: scale(0.95) rotate(-3deg); }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+.bolt-emblem { animation: bolt-emblem 0.8s cubic-bezier(0.3, 1.3, 0.5, 1) both; filter: drop-shadow(0 0 22px #ffe14d); }
+.bolt-sky { background: radial-gradient(90% 60% at 50% 30%, #6b1fae 0%, #2b0d52 55%, #14062b 100%); }
+@media (prefers-reduced-motion: reduce) {
+  .word-flip, .bolt-draw, .bolt-emblem { animation: none; }
 }

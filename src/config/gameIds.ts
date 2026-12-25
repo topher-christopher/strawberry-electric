@@ -1,5 +1,5 @@
 /**
- * Every mini-game id, in channel order (03 → 18). The VHS shelf shows the nine
+ * Every mini-game id, in channel order (03 → 19). The VHS shelf shows the nine
  * most-played tapes up front (see `shelfPages()` in `config/shelf.ts`); the rest
  * sit on the second shelf.
  */
@@ -20,6 +20,7 @@ export const GAME_IDS = [
   'track-operator',
   'tape-jam',
   'mahjong',
+  'wordberry',
 ] as const;
 
 export type GameId = (typeof GAME_IDS)[number];
