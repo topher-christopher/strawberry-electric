@@ -16,7 +16,7 @@
  * Holiday packs are the exception: short, time-limited and kept easy on purpose.
  * Adding a decoration later? Hang it on a counter she has not reached yet.
  */
-import { BIG_POP, BIG_SHIFT, BOOSTER_PARTY, CHAIN_STREAK, MEGA_POP, QUICK_WIN_SECONDS, type FeatId } from './feats';
+import { BIG_POP, BIG_SHIFT, CHAIN_STREAK, LOOP_SHOW, QUICK_WIN_SECONDS, type FeatId } from './feats';
 import { GAME_IDS, PLAYABLE_IDS, type GameId } from './gameIds';
 import { GAME_MODES, WARMUP_RUNS } from './gameModes';
 import { getGame } from './gamesRegistry';
@@ -98,6 +98,7 @@ const counted = (value: (p: ProgressSummary) => number, unit: string, rows: Row[
   rows.map(([id, name, emoji, target, desc, ...rewards]) => ({ id, name, emoji, target, desc, rewards, value, unit, ...extra }));
 
 const plays = (p: ProgressSummary) => p.totalPlays;
+const hasVase = (p: ProgressSummary) => p.presents.includes('vase');
 const wins = (p: ProgressSummary) => p.totalWins;
 const days = (p: ProgressSummary) => p.daysPlayed;
 const streak = (p: ProgressSummary) => p.bestDayStreak;
@@ -180,7 +181,8 @@ const COUCH = group('couch', [
   ...counted(days, 'days', [['flower-power', 'Flower Power', '🌺', 75, 'Play on 75 different days', 'wp-flowers']]),
   // v1.8 living decor: the orchid is the first plant; the vase opens the Flower Shop.
   ...counted(days, 'days', [['green-thumb', 'Green Thumb', '🪴', 24, 'Play on 24 different days (your first plant: an orchid)', 'topper-orchid']]),
-  ...counted(wins, 'wins', [['fresh-cut', 'Fresh Cut', '💐', 650, 'Win 650 games (a vase, and flowers to earn for it)', 'topper-vase']]),
+  // v1.12: everybody gets the vase as a present (650 wins, the old goal, still counts for anyone who got there).
+  ...counted((p) => (hasVase(p) || p.totalWins >= 650 ? 1 : 0), 'presents', [['fresh-cut', 'Fresh Cut', '💐', 1, 'Open the present in your mail (a vase, and flowers to earn for it)', 'topper-vase']], { cap: 1 }),
   ...counted(days, 'days', [['stick-season', 'Stick Season', '🍂', 150, 'Play on 150 different days', 'poster-noah-kahn']]),
   ...counted(days, 'days', [['rainbow-road', 'Rainbow Road', '🌈', 180, 'Play on 180 different days', 'poster-mario-kart']]),
   ...counted(plays, 'games', [['flower-cup', 'Flower Cup', '🌼', 3000, 'Play 3,000 games', 'topper-waluigi']]),
@@ -359,6 +361,7 @@ interface Trick {
   desc: string;
   value: (p: ProgressSummary) => number;
   rewards?: DecorId[];
+  detail?: (p: ProgressSummary) => string;
 }
 
 interface GameCopy {
@@ -372,11 +375,24 @@ interface GameCopy {
   bestReward?: DecorId[];
   /** This tape's own tricks. */
   tricks: Trick[];
+  /** A shelved tape whose awards this one took over: its progress still counts. */
+  carry?: GameId;
 }
 
 const feat = (id: GameId, f: FeatId) => (p: ProgressSummary) => p.games[id].feats[f] ?? 0;
 const gameWins = (id: GameId) => (p: ProgressSummary) => p.games[id].wins;
 const modeWins = (id: GameId, ...modes: string[]) => (p: ProgressSummary) => modes.reduce((sum, m) => sum + (p.games[id].modeWins[m] ?? 0), 0);
+
+/**
+ * An award that moved here from a shelved tape. What was done over there still counts, scaled to
+ * the new goal (`was` = the old one), so nothing earned is ever taken back and half-done stays half-done.
+ */
+const moved = (from: GameId, target: number, own: (p: ProgressSummary) => number, was: number, old: (p: ProgressSummary) => number): Pick<Trick, 'target' | 'value' | 'detail'> => ({
+  target,
+  value: (p) => own(p) + Math.floor((old(p) * target) / was),
+  detail: (p) => carryNote(from, old(p)),
+});
+const carryNote = (from: GameId, count: number) => (count > 0 ? `Your ${getGame(from).title} progress counts here` : '');
 
 const GAME_COPY: Record<GameId, GameCopy> = {
   'spider-solitaire': {
@@ -486,52 +502,10 @@ const GAME_COPY: Record<GameId, GameCopy> = {
       { id: 'overnight-return', name: 'Overnight Return', emoji: '🌙', target: 50, unit: 'wins', desc: 'Clear 50 Hard Tape Returns', value: modeWins('tape-return', 'hard') },
     ],
   },
-  'next-train': {
-    short: 'Next Train',
-    emoji: '🚇',
-    fan: 'Daily Commuter',
-    master: 'Train Operator',
-    best: 'Mind the Gap',
-    fanReward: ['poster-nyc-brooklyn'],
-    bestReward: ['poster-lisbon-nata'],
-    tricks: [
-      { id: 'jam-breaker', name: 'Jam Breaker', emoji: '🚌', target: 10, unit: 'wins', desc: 'Clear 10 Next Train yards', value: gameWins('next-train'), rewards: ['icon-bus'] },
-      { id: 'rush-hour-hero', name: 'Rush Hour Hero', emoji: '🚉', target: 75, unit: 'wins', desc: 'Clear 75 Next Train yards', value: modeWins('next-train', 'rush-easy', 'rush-medium', 'rush-hard'), rewards: ['poster-bcn-guell'] },
-      { id: 'yard-master', name: 'Yard Master', emoji: '🛤️', target: 60, unit: 'wins', desc: 'Clear 60 Hard Next Train yards', value: modeWins('next-train', 'rush-hard'), rewards: ['poster-astoria-fishermen'] },
-    ],
-  },
-  'butter-melt': {
-    short: 'Butter Melt',
-    emoji: '🧈',
-    fan: 'Butter Up',
-    master: 'Head Chef',
-    best: 'Melt in Your Mouth',
-    fanReward: ['poster-tillamook'],
-    masterReward: ['poster-tillamook-scoop'],
-    bestReward: ['topper-tillamook'],
-    tricks: [
-      { id: 'spread-the-word', name: 'Spread the Word', emoji: '🧈', target: 10, unit: 'wins', desc: 'Win 10 games of Butter Melt', value: gameWins('butter-melt'), rewards: ['icon-butter'] },
-      { id: 'hot-skillet', name: 'Hot Skillet', emoji: '🍳', target: 40, unit: 'boards', desc: 'Drop the butter in par (the fewest possible moves) 40 times', value: feat('butter-melt', 'parSolve'), rewards: ['wp-cheddar'] },
-      { id: 'knife-skills', name: 'Knife Skills', emoji: '🔪', target: 50, unit: 'wins', desc: 'Melt 50 Fridge Cold boards (Hard: knives and heavy scales)', value: modeWins('butter-melt', 'hard'), rewards: ['hang-cheese-neon'] },
-      { id: 'steady-hands', name: 'Steady Hands', emoji: '🫳', target: 100, unit: 'boards', desc: 'Melt 100 boards without the butter falling once', value: feat('butter-melt', 'noFall'), rewards: ['poster-astoria-sealions'] },
-    ],
-  },
-  // v1.7 tapes: grinds sized like the rest (weeks to months). Decor rewards get hung on these later.
-  'pop-them-2': {
-    short: 'Pop Them! 2',
-    emoji: '✨',
-    fan: 'Sticker Collector',
-    master: 'Holo Hoarder',
-    best: 'Shiny Upgrade',
-    fanReward: ['poster-djo'],
-    masterReward: ['poster-hippo-campus'],
-    bestReward: ['hang-plant-shelf'],
-    tricks: [
-      { id: 'mega-mega', name: 'Mega Mega Pop', emoji: '🌟', target: 150, unit: 'games', desc: `Pop ${MEGA_POP}+ stickers with one swap (cascades and blasts count) in 150 games`, value: feat('pop-them-2', 'megaPop'), rewards: ['hang-shot-glasses'] },
-      { id: 'booster-party', name: 'Booster Party', emoji: '🎉', target: 100, unit: 'games', desc: `Set off ${BOOSTER_PARTY}+ power-ups in one game, 100 times`, value: feat('pop-them-2', 'boosterParty'), rewards: ['poster-arcy-drive'] },
-      { id: 'wave-rider', name: 'Wave Rider', emoji: '🌊', target: 75, unit: 'wins', desc: 'Finish a 3-Sheet Run 75 times', value: modeWins('pop-them-2', 'waves'), rewards: ['poster-flipturn'] },
-    ],
-  },
+  // v1.12: off the shelf. Their awards (and the progress toward them) moved to the four tapes at the bottom.
+  'next-train': { short: 'Next Train', emoji: '🚇', fan: 'Daily Commuter', master: 'Train Operator', best: 'Mind the Gap', tricks: [] },
+  'butter-melt': { short: 'Butter Melt', emoji: '🧈', fan: 'Butter Up', master: 'Head Chef', best: 'Melt in Your Mouth', tricks: [] },
+  'pop-them-2': { short: 'Pop Them! 2', emoji: '✨', fan: 'Sticker Collector', master: 'Holo Hoarder', best: 'Shiny Upgrade', tricks: [] },
   'track-operator': {
     short: 'Track Operator',
     emoji: '🚦',
@@ -586,6 +560,64 @@ const GAME_COPY: Record<GameId, GameCopy> = {
       { id: 'overnight-crunch', name: 'Overnight Crunch', emoji: '🌃', target: 75, unit: 'wins', desc: 'Clear 75 Hard Tape Jams', value: modeWins('tape-jam', 'hard'), rewards: ['hang-stitch-so-it-goes'] },
     ],
   },
+  // v1.12 tapes. Each one took over a shelved tape's awards (`carry` / `moved`): the decor is the same, the goals are new.
+  dots: {
+    short: 'Berry Chords',
+    emoji: '🎹',
+    fan: 'Piano Lessons',
+    master: 'Concert Pianist',
+    best: 'Practice Makes Perfect',
+    carry: 'pop-them-2',
+    fanReward: ['poster-djo'],
+    masterReward: ['poster-hippo-campus'],
+    bestReward: ['hang-plant-shelf'],
+    tricks: [
+      { id: 'in-the-loop', name: 'In the Loop', emoji: '➰', unit: 'games', desc: `Close ${LOOP_SHOW}+ loops in one game of Berry Chords, 100 times`, ...moved('pop-them-2', 100, feat('dots', 'loopShow'), 150, feat('pop-them-2', 'megaPop')), rewards: ['hang-shot-glasses'] },
+    ],
+  },
+  'paper-moon': {
+    short: 'Paper Moon',
+    emoji: '🗻',
+    fan: 'Paper Trail',
+    master: 'Origami Master',
+    best: 'Sharper Creases',
+    carry: 'butter-melt',
+    fanReward: ['poster-tillamook'],
+    masterReward: ['poster-tillamook-scoop'],
+    bestReward: ['topper-tillamook'],
+    tricks: [
+      { id: 'first-folds', name: 'First Folds', emoji: '📄', unit: 'wins', desc: 'Finish 10 Paper Moon designs', ...moved('butter-melt', 10, gameWins('paper-moon'), 10, gameWins('butter-melt')), rewards: ['icon-butter'] },
+      { id: 'crisp-edges', name: 'Crisp Edges', emoji: '📐', unit: 'designs', desc: 'Finish 40 Paper Moon designs in the fewest possible folds', ...moved('butter-melt', 40, feat('paper-moon', 'parSolve'), 40, feat('butter-melt', 'parSolve')), rewards: ['wp-cheddar'] },
+      { id: 'thousand-cranes', name: 'A Thousand Cranes', emoji: '🕊️', unit: 'wins', desc: 'Finish 50 Hard Paper Moon designs', ...moved('butter-melt', 50, modeWins('paper-moon', 'hard'), 50, modeWins('butter-melt', 'hard')), rewards: ['hang-cheese-neon'] },
+    ],
+  },
+  'strawberry-fade': {
+    short: 'Strawberry Fade',
+    emoji: '🎨',
+    fan: 'Paint Chip Collector',
+    master: 'Full Spectrum',
+    best: 'Eye for Color',
+    carry: 'next-train',
+    fanReward: ['poster-nyc-brooklyn'],
+    bestReward: ['poster-lisbon-nata'],
+    tricks: [
+      { id: 'color-theory', name: 'Color Theory', emoji: '🖍️', unit: 'wins', desc: 'Finish 10 boards of Strawberry Fade', ...moved('next-train', 10, gameWins('strawberry-fade'), 10, gameWins('next-train')), rewards: ['icon-bus'] },
+      { id: 'smooth-blend', name: 'Smooth Blend', emoji: '🌅', unit: 'wins', desc: 'Finish 75 boards of Strawberry Fade', ...moved('next-train', 75, gameWins('strawberry-fade'), 75, modeWins('next-train', 'rush-easy', 'rush-medium', 'rush-hard')), rewards: ['poster-bcn-guell'] },
+      { id: 'true-colors', name: 'True Colors', emoji: '🌈', unit: 'wins', desc: 'Finish 60 Large boards of Strawberry Fade', ...moved('next-train', 60, modeWins('strawberry-fade', 'hard'), 60, modeWins('next-train', 'rush-hard')), rewards: ['poster-astoria-fishermen'] },
+    ],
+  },
+  'triple-berry': {
+    short: 'Triple Berry',
+    emoji: '🫐',
+    fan: 'Third Time Lucky',
+    master: 'Rule of Three',
+    best: 'Adding Up',
+    tricks: [
+      { id: 'twins', name: 'Twins!', emoji: '👯', unit: 'wins', desc: 'Make a 192 tile in 75 games of Triple Berry', ...moved('pop-them-2', 75, gameWins('triple-berry'), 75, modeWins('pop-them-2', 'waves')), rewards: ['poster-flipturn'] },
+      { id: 'big-number', name: 'Big Number', emoji: '🔢', unit: 'games', desc: 'Make a 384 tile in 50 games of Triple Berry', ...moved('pop-them-2', 50, feat('triple-berry', 'bigCard'), 100, feat('pop-them-2', 'boosterParty')), rewards: ['poster-arcy-drive'] },
+      { id: 'one-more-swipe', name: 'One More Swipe', emoji: '👆', unit: 'games', desc: 'Play 100 games of Triple Berry', ...moved('butter-melt', 100, (p) => p.games['triple-berry'].plays, 100, feat('butter-melt', 'noFall')), rewards: ['poster-astoria-sealions'] },
+    ],
+  },
 };
 
 const FAN_PLAYS = 250;
@@ -595,14 +627,24 @@ const SINGLE_MODE_RUNS = 150;
 /** Multi-mode tapes ask for the target score this many times in *each* mode. */
 const RUNS_PER_MODE = 40;
 
-// Shelved tapes (Arrows) have no per-tape trophies for now; theirs never carried decor.
+/** Runs at the target score, capped per mode so they can't count past the set. */
+const masterCount = (id: GameId, p: ProgressSummary) => GAME_MODES[id].filter((m) => !m.extra).reduce((sum, m) => sum + Math.min(p.games[id].modeTargetRuns[m.key] ?? 0, RUNS_PER_MODE), 0);
+
+// Shelved tapes have no per-tape trophies: Arrows' never carried decor, and the v1.12 ones moved to the new tapes.
 const PER_GAME: Milestone[] = PLAYABLE_IDS.flatMap((id) => {
   const c = GAME_COPY[id];
   // Modes added later (`extra`) aren't required for the master, so they never take back a trophy.
   const modes = GAME_MODES[id].filter((m) => !m.extra);
   const single = modes.length === 1;
+  /** Progress carried over from the shelved tape this one replaced (nothing for the rest). */
+  const old = (pick: (g: ProgressSummary['games'][GameId]) => number) => (p: ProgressSummary) => (c.carry ? pick(p.games[c.carry]) : 0);
+  const note = (count: (p: ProgressSummary) => number) => (c.carry ? { detail: (p: ProgressSummary) => carryNote(c.carry!, count(p)) } : {});
+  const oldPlays = old((g) => g.plays);
+  const oldBeats = old((g) => g.warmupBeats);
+  // Every tape that took over a master trophy has several modes, like the one it came from.
+  const oldMaster = (p: ProgressSummary) => (c.carry ? Math.floor((masterCount(c.carry, p) * modes.length) / GAME_MODES[c.carry].filter((m) => !m.extra).length) : 0);
   return group('game', [
-    { id: `${id}-fan`, game: id, name: c.fan, desc: `Play ${FAN_PLAYS} games of ${c.short}`, emoji: c.emoji, target: FAN_PLAYS, unit: 'games', value: (p) => p.games[id].plays, rewards: c.fanReward },
+    { id: `${id}-fan`, game: id, name: c.fan, desc: `Play ${FAN_PLAYS} games of ${c.short}`, emoji: c.emoji, target: FAN_PLAYS, unit: 'games', value: (p) => p.games[id].plays + oldPlays(p), ...note(oldPlays), rewards: c.fanReward },
     ...c.tricks.map((t) => ({ ...t, game: id })),
     {
       id: `${id}-master`,
@@ -617,12 +659,12 @@ const PER_GAME: Milestone[] = PLAYABLE_IDS.flatMap((id) => {
       cap: single ? undefined : modes.length * RUNS_PER_MODE,
       times: single
         ? (p: ProgressSummary) => Math.floor(p.games[id].targetRuns / SINGLE_MODE_RUNS)
-        : (p: ProgressSummary) => Math.min(...modes.map((m) => Math.floor((p.games[id].modeTargetRuns[m.key] ?? 0) / RUNS_PER_MODE))),
+        : (p: ProgressSummary) => Math.max(Math.min(...modes.map((m) => Math.floor((p.games[id].modeTargetRuns[m.key] ?? 0) / RUNS_PER_MODE))), Math.floor(oldMaster(p) / (modes.length * RUNS_PER_MODE))),
       target: single ? SINGLE_MODE_RUNS : modes.length * RUNS_PER_MODE,
       unit: 'times',
       value: single
         ? (p) => p.games[id].targetRuns
-        : (p) => modes.reduce((sum, m) => sum + Math.min(p.games[id].modeTargetRuns[m.key] ?? 0, RUNS_PER_MODE), 0),
+        : (p) => Math.min(modes.length * RUNS_PER_MODE, masterCount(id, p) + oldMaster(p)),
       needs: single
         ? undefined
         : {
@@ -639,8 +681,9 @@ const PER_GAME: Milestone[] = PLAYABLE_IDS.flatMap((id) => {
       rewards: c.bestReward,
       target: BEATS_NEEDED,
       unit: 'times',
-      value: (p) => p.games[id].warmupBeats,
+      value: (p) => p.games[id].warmupBeats + oldBeats(p),
       detail: (p) => {
+        if (oldBeats(p) > 0) return carryNote(c.carry!, oldBeats(p));
         const runs = p.games[id].warmupRuns;
         return runs < WARMUP_RUNS ? `Warming up: ${runs}/${WARMUP_RUNS} finished games` : 'Warm-up set — go beat it';
       },

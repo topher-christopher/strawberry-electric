@@ -513,6 +513,13 @@ export const gameArt = {
     meltDoodle: art('Butter Melt', 'games.butter-melt.melt-doodle', `${G}/butter-melt/melt-doodle.png`, '4:3', 'Win card art (butter in the skillet)'),
   },
   wordberry: shelf('wordberry', 'Wordberry'),
+  dots: {
+    ...shelf('dots', 'Berry Chords'),
+    icons: numbered('dots', 'Berry Chords', 'dot', 4, '1:1', 'Dot (1 strawberry, 2 bolt, 3 emerald, 4 water drop)'),
+  },
+  'paper-moon': shelf('paper-moon', 'Paper Moon'),
+  'strawberry-fade': shelf('strawberry-fade', 'Strawberry Fade'),
+  'triple-berry': shelf('triple-berry', 'Triple Berry'),
   'pop-them-2': {
     ...shelf('pop-them-2', 'Pop Them! 2'),
     stamps: numbered('pop-them-2', 'Pop Them! 2', 'p2-stamp', 5, '1:1', 'Glossy doodle sticker'),

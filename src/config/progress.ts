@@ -4,6 +4,7 @@
  */
 import type { FeatId } from './feats';
 import type { GameId } from './gameIds';
+import type { PresentId } from './letters';
 import type { ProfileId } from './profiles';
 import type { SeasonId } from './seasons';
 
@@ -50,6 +51,8 @@ export interface ProgressSummary {
   today: string;
   /** Who is signed in (decides which personal decor exists for them). */
   profile: ProfileId | null;
+  /** Presents unwrapped from letters. */
+  presents: PresentId[];
   /** Play since `GIFTS_FROM`. */
   gifts: SeasonProgress;
   /** At least one game has been played today. */

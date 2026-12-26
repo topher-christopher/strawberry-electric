@@ -7,6 +7,7 @@ import { toast } from '@/components/ui/Toast';
 import { useArtStatus } from '@/components/ArtSlot';
 import { useArcadeStore } from '@/store/useArcadeStore';
 import { setMusic } from '@/utils/music';
+import { setPiano } from '@/utils/piano';
 import { clearAllSaves } from '@/store/saves';
 import { backupDate, exportBackup, lastExportAt, listBackups, restoreBackup } from '@/store/backups';
 import { importSave } from '@/store/profiles';
@@ -45,7 +46,8 @@ export function SettingsSheet({ open, onClose, onPickIcon }: { open: boolean; on
       </Section>
 
       <Section title="TV & feel">
-        <Toggle checked={settings.music} onChange={(v) => setMusic(v)} label="Music" description="A quiet looping soundtrack. Off by default so nothing talks over your show or audiobook. Games make no other sounds." />
+        <Toggle checked={settings.music} onChange={(v) => setMusic(v)} label="Music" description="A quiet looping soundtrack. Off by default so nothing talks over your show or audiobook." />
+        <Toggle checked={settings.piano} onChange={setPiano} label="Piano notes" description="Berry Chords plays a soft piano as you connect dots. Every other game is silent." />
         <Toggle checked={settings.haptics} onChange={(v) => setSetting('haptics', v)} label="Haptic taps" description="Tiny vibrations on supported phones." />
         <Toggle checked={settings.reduceMotion} onChange={(v) => setSetting('reduceMotion', v)} label="Reduce motion" description="Calms the screensaver, confetti and slides." />
       </Section>

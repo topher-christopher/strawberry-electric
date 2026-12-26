@@ -53,6 +53,8 @@ function reach(m: Milestone): number {
 
 function closeNudge(m: Milestone, p: ProgressSummary, collectibles: ReturnType<typeof collectiblesFor>): Nudge | null {
   if (milestoneDone(m, p) || seasonMissed(m, p) || seasonOpens(m, p)) return null;
+  // The sticky note on the TV already says there's a present.
+  if (m.unit === 'presents') return null;
   const remaining = m.target - m.value(p);
   if (remaining <= 0) return null;
   const R = rewardLabel(m, collectibles);

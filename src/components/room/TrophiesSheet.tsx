@@ -9,13 +9,14 @@
 import { FlowerShopCard } from './GardenCard';
 import { useEffect, useState, type ReactNode } from 'react';
 import { PLAYABLE_GAMES as GAMES } from '@/config/gamesRegistry';
-import { collectiblesFor, isOwned, isSlotOpen, type DecorKind, type ProgressSummary } from '@/config/decorCatalog';
+import { collectiblesFor, isOwned, isSlotOpen, plantsShown, visibleDecor, type DecorKind, type ProgressSummary } from '@/config/decorCatalog';
 import { GROUP_TITLES, SPOT_UPGRADES, milestoneDone, progressText, seasonMissed, seasonOpens, tallyText, timesEarned, trophiesFor, type Milestone, type MilestoneGroup } from '@/config/milestones';
 import { SEASONS, SEASON_IDS, seasonDay, seasonDaysLeft, seasonDaysUntil, seasonState } from '@/config/seasons';
 import { Sheet } from '@/components/ui/Sheet';
 import { Icon } from '@/components/ui/Icon';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { GameMotif } from '@/components/fallbacks/GameMotif';
+import { useArcadeStore } from '@/store/useArcadeStore';
 import { cx } from '@/utils/format';
 import { DecorCard, DecorThumb, decorStatus } from './DecorCard';
 
@@ -33,6 +34,7 @@ const KINDS: [DecorKind, string][] = [
 ];
 
 export function TrophiesSheet({ open, onClose, progress }: { open: boolean; onClose: () => void; progress: ProgressSummary }) {
+  const myDecor = useArcadeStore((s) => s.decor);
   const [view, setView] = useState<View>('trophies');
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [openGame, setOpenGame] = useState<string | null>(null);
@@ -107,7 +109,7 @@ export function TrophiesSheet({ open, onClose, progress }: { open: boolean; onCl
             </>
           )}
           <Heading>Flower Shop · earn them again and again</Heading>
-          <FlowerShopCard owned={isOwned('topper-vase', progress)} />
+          <FlowerShopCard owned={isOwned('topper-vase', progress)} out={plantsShown(visibleDecor(myDecor, progress), progress).vase} />
           {TROPHIES.some((m) => m.group === 'personal') && (
             <>
               <Heading>{GROUP_TITLES.personal}</Heading>

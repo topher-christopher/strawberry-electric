@@ -19,7 +19,8 @@ import { BINGE_GAMES, GIFTS_FROM, LATE_NIGHT_ENDS, REGULAR_PLAYS, type GameProgr
 import { dayKey } from '@/utils/seededRandom';
 import { formatNumber, formatTime } from '@/utils/format';
 import { DAILY_TAPES } from '@/utils/daily';
-import { cleanGarden, emptyGarden, tendGarden as tend, waterOrchid as water, type GardenEvent, type GardenState, type TendInput } from '@/config/garden';
+import type { PresentId } from '@/config/letters';
+import { cleanGarden, emptyGarden, giveFlower, tendGarden as tend, toNewOrder, waterOrchid as water, waterVase as drink, type GardenEvent, type GardenState, type TendInput } from '@/config/garden';
 import { allowShrink, blockWrites, bootRaw, guardedLocalStorage, stashRescue, unblockWrites } from './saveGuard';
 
 export type { DecorState } from '@/config/decorCatalog';
@@ -203,6 +204,8 @@ export interface Settings {
   lighting: LightingMode;
   /** Background music (v1.10; replaces the old SFX mute). Off by default so nothing talks over a show or audiobook. */
   music: boolean;
+  /** Berry Chords' piano notes (v1.12; the only game with sound). On by default: they are the game. */
+  piano: boolean;
   haptics: boolean;
   showArtFilenames: boolean;
   reduceMotion: boolean;
@@ -265,6 +268,8 @@ interface ArcadeData {
   viewedDecor: string[];
   /** Ids of letters (config/letters.ts) she has opened; anything else is new mail. */
   lettersRead: string[];
+  /** Presents unwrapped from letters (config/letters.ts `present`) (v1.12). */
+  presents: PresentId[];
   /** Wordberry's Word of the Day: dayKey → tries it took (0 = missed) (v1.11). */
   words: Record<string, number>;
   seenHowTo: GameId[];
@@ -310,6 +315,9 @@ interface ArcadeActions {
   /** Move the garden forward (wilting, earning and placing stems, orchid growth). Returns what happened. */
   tendGarden: (input: Omit<TendInput, 'plays' | 'now'> & { now?: number }) => GardenEvent[];
   waterOrchid: () => void;
+  waterVase: () => void;
+  /** Unwrap a present from a letter (once). */
+  openPresent: (id: PresentId) => void;
   setPeteDown: (down: boolean) => void;
   resetAllStats: () => void;
   importData: (raw: unknown) => boolean;
@@ -339,8 +347,10 @@ const CIRCUIT_LEGS = 3;
  *            room lighting locked to Late-Night. Nothing to move: `cleanSettings` handles both.
  * v9 (v1.11): profile (who this save belongs to). Older saves load with nobody signed in, so the
  *            sign-in screen shows once and whoever taps their name keeps everything in the save.
+ * v10 (v1.12): `presents` (opened gift letters), vase watering, a new flower order (`toNewOrder`), and
+ *            `decor.vaseOnTv` (the vase no longer takes a topper spot; `cleanDecor` moves it).
  */
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 /** Tapes with new rules in schema 9 (v1.11). */
 const NEW_RULES: readonly GameId[] = ['next-train', 'pop-them-2', 'drink-sort', 'ten-crush', 'mahjong'];
 /** The room is Late-Night only for now; set to null to bring back the Afternoon lighting choice. */
@@ -389,8 +399,10 @@ function cleanDecor(p: Partial<DecorState> | undefined): DecorState {
     posterRight: pick(POSTER_IDS, p.posterRight, null),
     posterLeft2: pick(POSTER_IDS, p.posterLeft2, null),
     posterRight2: pick(POSTER_IDS, p.posterRight2, null),
-    topper: pick(TOPPER_IDS, p.topper, null),
-    topper2: pick(TOPPER_IDS, p.topper2, null),
+    // Before v1.12 the vase took a topper spot; now it has its own.
+    topper: p.topper === 'topper-vase' ? null : pick(TOPPER_IDS, p.topper, null),
+    topper2: p.topper2 === 'topper-vase' ? null : pick(TOPPER_IDS, p.topper2, null),
+    vaseOnTv: Boolean(p.vaseOnTv) || p.topper === 'topper-vase' || p.topper2 === 'topper-vase',
     wallString: pick(WALL_STRING_IDS, p.wallString, base.wallString) ?? base.wallString,
     wallpaper: pick(WALLPAPER_IDS, p.wallpaper, null),
     hanger: pick(HANGER_IDS, p.hanger, base.hanger),
@@ -415,6 +427,7 @@ function defaultData(): ArcadeData {
     settings: {
       lighting: 'late-night',
       music: false,
+      piano: true,
       haptics: true,
       showArtFilenames: false,
       reduceMotion: false,
@@ -430,6 +443,7 @@ function defaultData(): ArcadeData {
     dayLog: {},
     viewedDecor: [],
     lettersRead: [],
+    presents: [],
     words: {},
     seenHowTo: [],
     seenUnlocks: [],
@@ -501,6 +515,7 @@ function hydrate(persisted: Partial<ArcadeData> | undefined): ArcadeData {
     dayLog: { ...(persisted.dayLog ?? {}) },
     viewedDecor: [...(persisted.viewedDecor ?? [])],
     lettersRead: [...(persisted.lettersRead ?? [])],
+    presents: [...(persisted.presents ?? [])],
     words: { ...(persisted.words ?? {}) },
     // Tapes whose rules changed in v1.11 show How to play once more.
     seenHowTo: (persisted.seenHowTo ?? []).filter((id) => isGameId(id) && ((persisted.schemaVersion ?? 0) >= 9 || !NEW_RULES.includes(id))),
@@ -509,7 +524,7 @@ function hydrate(persisted: Partial<ArcadeData> | undefined): ArcadeData {
     lastPlayedGameId: validId(persisted.lastPlayedGameId),
     circuit: cleanCircuit(persisted.circuit),
     circuitRecord: { ...emptyCircuitRecord(), ...(persisted.circuitRecord ?? {}), history: [...(persisted.circuitRecord?.history ?? [])] },
-    garden: cleanGarden(persisted.garden),
+    garden: (persisted.schemaVersion ?? 0) >= 10 ? cleanGarden(persisted.garden) : toNewOrder(cleanGarden(persisted.garden)),
   };
 }
 
@@ -973,6 +988,15 @@ export const useArcadeStore = create<ArcadeState>()(
 
       waterOrchid: () => set((s) => ({ garden: water(s.garden, Date.now()) })),
 
+      waterVase: () => set((s) => ({ garden: drink(s.garden, Date.now()) })),
+
+      openPresent: (id) =>
+        set((s) => {
+          if (s.presents.includes(id)) return s;
+          // The letter itself shows what was inside, so no unlock banners for it.
+          return { presents: [...s.presents, id], seenUnlocks: Array.from(new Set([...s.seenUnlocks, 'topper-vase'])), garden: giveFlower(s.garden, 'christmas-rose') };
+        }),
+
       setPeteDown: (down) => set((s) => (s.garden.peteDown === down ? s : { garden: { ...s.garden, peteDown: down } })),
 
       resetAllStats: () =>
@@ -1028,6 +1052,7 @@ export const useArcadeStore = create<ArcadeState>()(
         dayLog: s.dayLog,
         viewedDecor: s.viewedDecor,
         lettersRead: s.lettersRead,
+        presents: s.presents,
         words: s.words,
         seenHowTo: s.seenHowTo,
         seenUnlocks: s.seenUnlocks,
@@ -1048,7 +1073,7 @@ export const useArcadeStore = create<ArcadeState>()(
 /* Derived selectors                                                   */
 /* ------------------------------------------------------------------ */
 
-type ProgressInput = Pick<ArcadeData, 'stats' | 'newHighScoreCount' | 'days' | 'dailyStats' | 'dailyLog' | 'dayLog'> & Partial<Pick<ArcadeData, 'dailyScores' | 'profile'>>;
+type ProgressInput = Pick<ArcadeData, 'stats' | 'newHighScoreCount' | 'days' | 'dailyStats' | 'dailyLog' | 'dayLog'> & Partial<Pick<ArcadeData, 'dailyScores' | 'profile' | 'presents'>>;
 
 /** A later run this far over the warm-up average counts toward "Glow Up". */
 const GLOW_RATIO = 1.25;
@@ -1081,6 +1106,7 @@ export function selectProgress(s: ProgressInput, now = new Date()): ProgressSumm
   const p: ProgressSummary = {
     today: dayKey(now),
     profile: s.profile?.id ?? null,
+    presents: s.presents ?? [],
     gifts: rangeProgress(GIFTS_FROM, '9999', s.dayLog, s.dailyLog),
     playedToday: Boolean(s.dayLog[dayKey(now)]),
     dailyToday: GAME_IDS.filter((id) => s.dailyScores?.[dayKey(now)]?.[id]),
@@ -1164,7 +1190,8 @@ export function useProgress(): ProgressSummary {
   const dayLog = useArcadeStore((s) => s.dayLog);
   const dailyScores = useArcadeStore((s) => s.dailyScores);
   const profile = useArcadeStore((s) => s.profile);
-  return useMemo(() => selectProgress({ stats, newHighScoreCount, days, dailyStats, dailyLog, dayLog, dailyScores, profile }), [stats, newHighScoreCount, days, dailyStats, dailyLog, dayLog, dailyScores, profile]);
+  const presents = useArcadeStore((s) => s.presents);
+  return useMemo(() => selectProgress({ stats, newHighScoreCount, days, dailyStats, dailyLog, dayLog, dailyScores, profile, presents }), [stats, newHighScoreCount, days, dailyStats, dailyLog, dayLog, dailyScores, profile, presents]);
 }
 
 /** Games ranked Most → Least played (ties broken by time played, then recency). */

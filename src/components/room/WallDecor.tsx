@@ -86,7 +86,8 @@ export function CansTopperView({ flavors }: { flavors: AlaniId[] }) {
 /** Any topper's artwork, honouring the chosen can flavors and lamp color. The living ones get the tap count (`play`). */
 export function TopperView({ id, flavors, lava, badge = true, play = 0, live = true }: { id: TopperId; flavors: AlaniId[]; lava: LavaId; badge?: boolean; play?: number; live?: boolean }) {
   if (id === 'topper-cans') return <CansTopperView flavors={flavors.length ? flavors : ['alani-pink-slush']} />;
-  if (live && id === 'topper-vase') return <LiveVase play={play} />;
+  // Decorating shows the real flower too, just without the watering (the key keeps old taps from replaying).
+  if (id === 'topper-vase') return <LiveVase key={live ? 'live' : 'still'} play={live ? play : 0} still={!live} />;
   if (live && id === 'topper-orchid') return <LiveOrchid play={play} />;
   if (live && id === 'topper-pete') return <LivePete play={play} />;
   const art = id === 'topper-2' ? artManifest.lava[lava] : artManifest.room.toppers[id];

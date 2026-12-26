@@ -1,7 +1,8 @@
 /**
  * Subtle feedback: haptics only. Since v1.10 the games make no sounds at all
  * (the old synthesized taps / error buzz are gone); the only audio is the
- * optional background music (`utils/music.ts`). Haptics use the Vibration
+ * optional background music (`utils/music.ts`) and, since v1.12, the piano in
+ * Berry Chords (`utils/piano.ts`), where the notes are the point of the game. Haptics use the Vibration
  * API where the device supports it (Android); elsewhere it's a silent no-op.
  */
 import { arcade } from '@/store/useArcadeStore';

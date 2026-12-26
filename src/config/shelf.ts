@@ -5,8 +5,8 @@
  * don't shuffle around every time play time changes: a tape only moves when it
  * earns (or loses) a spot on the front shelf.
  *
- * The newest tape (`NEW_TAPE`) borrows the last spot on the front shelf until
- * it has been played once, so nobody has to go looking for it.
+ * New tapes (`NEW_TAPES`) borrow the last spots on the front shelf until each has
+ * been played once, so nobody has to go looking for them.
  *
  * Someone with a pinned tape (`profiles.ts`; Paula's is Pocket Mahjong) always finds it
  * first on the front shelf.
@@ -15,19 +15,16 @@ import { PLAYABLE_IDS as GAME_IDS, type GameId } from './gameIds';
 
 export const SHELF_SIZE = 9;
 
-/** v1.11: the word game. */
-export const NEW_TAPE: GameId | null = 'wordberry';
+/** v1.12: the four tapes that replaced Next Train, Butter Melt and Pop Them! 2. */
+export const NEW_TAPES: readonly GameId[] = ['dots', 'paper-moon', 'strawberry-fade', 'triple-berry'];
 
 type PlayTime = Partial<Record<GameId, { totalSecondsPlayed: number }>>;
 
 export function shelfPages(stats: PlayTime, pinned?: GameId): GameId[][] {
   const time = (id: GameId) => stats[id]?.totalSecondsPlayed ?? 0;
   const ranked = [...GAME_IDS].sort((a, b) => Number(b === pinned) - Number(a === pinned) || time(b) - time(a) || GAME_IDS.indexOf(a) - GAME_IDS.indexOf(b));
-  const front = new Set(ranked.slice(0, SHELF_SIZE));
-  if (NEW_TAPE && time(NEW_TAPE) === 0 && !front.has(NEW_TAPE)) {
-    front.delete(ranked[SHELF_SIZE - 1]);
-    front.add(NEW_TAPE);
-  }
+  const unplayed = NEW_TAPES.filter((id) => time(id) === 0);
+  const front = new Set([...ranked.filter((id) => !unplayed.includes(id)).slice(0, SHELF_SIZE - unplayed.length), ...unplayed]);
   const rest = GAME_IDS.filter((id) => !front.has(id));
   const pages: GameId[][] = [GAME_IDS.filter((id) => front.has(id)).sort((a, b) => Number(b === pinned) - Number(a === pinned))];
   for (let i = 0; i < rest.length; i += SHELF_SIZE) pages.push(rest.slice(i, i + SHELF_SIZE));

@@ -1,15 +1,14 @@
-# STATUS.md — Strawberry Electric v1.11.0
+# STATUS.md — Strawberry Electric v1.12.0
 
-Phase 1 (solo offline) · v1.11.0 · 2026-12-25 · `npx tsc --noEmit`, `npm run build` and `npm test` pass (190 tests). Older changelogs: [`archive/`](archive/) (v1.10 = `v1.10-STATUS.md`).
+Phase 1 (solo offline) · v1.12.0 · 2026-12-26 · `npx tsc --noEmit`, `npm run build` and `npm test` pass (242 tests). Older changelogs: [`archive/`](archive/) (v1.11 = `v1.11-STATUS.md`).
 
-## v1.11 changes (profiles, Wordberry, better games)
-- **Profiles:** Kristee, Chris (admin), Lynn and Paula. The app asks once who is playing; an older save keeps everything and gains a name. Each person has their own save, backups, letters, decor and trophies on a device (Settings → Switch profile), and a backup file signs in as its owner. Names and 22 profile icons (Decorate → Icon) show on the Daily, Triple Feature and Stats receipts.
-- **Made for you:** welcome letters for Lynn and Paula, a Christmas letter for Kristee, a version note for Chris. Tesla decor (Paula, Kristee, Chris); golden retriever, Mississippi, Ole Miss and Maryland blue crab decor (Lynn, Chris). Paula's shelf starts with mahjong. The Christmas pack is much quicker to finish.
-- **Pocket Mahjong:** opens on a menu. The coach suggests hands, you pick one, and it shows how far away the others are; new Hand Quest and East Round modes.
-- **Wordberry (CH 19, new):** six tries at a five-letter word, your own words in `src/config/words.ts`, a hint on the last guess, a Word of the Day, and a 60-second Lightning Round after a solve in 3 or fewer.
-- **Reworked:** Next Train is a traffic-jam yard; Cafe Fizz Tall Orders are one drink, poured cup to cup; Pop Them! 2 is a swap puzzle with orders and limited swaps; Ten Crush never pairs for you and draws the line that connects each pair. Changed tapes show How to play once more.
-- **Small phones:** iPhones with Display Zoom on (320px wide, like Lynn's 13 Pro) now get the full 375px layout scaled to fit, so the TV is much bigger. With no posters up, the TV uses the whole wall. Spider cards are a little wider on small phones.
-- **Daily stats:** TriPeaks shows Cards left, Butter Melt shows Moves, Bento Blocks shows Moves and Time. A never-played new tape borrows the last spot on the front shelf.
+## v1.12 changes (four new tapes and a present for everyone)
+- **Four new tapes:** Berry Chords (Two Dots style: connect strawberries, bolts, emeralds and drops), Paper Moon, Strawberry Fade and Triple Berry (fold the paper, sort the shades, 1 and 2 make 3), with their own names and looks.
+- **A piano in Berry Chords:** a note for each dot, always in key; three or more land with a chord, just two stop short. Turn it off with the Piano button or in Settings. Every other game is still silent.
+- **Shelved for now:** Butter Melt, Next Train and Pop Them! 2. Stats and saves are kept, and all 18 of their decor awards moved to the new tapes with old progress counted.
+- **The vase is a Christmas present:** a letter for all four people arrives December 26th (letters now arrive on their date) with a wrapped box to tap open: the vase and a Christmas Rose. The old 650-win goal is gone.
+- **Quicker flowers, easier care:** 50 to 150 games each, in order. The vase has its own place at the end of the TV and never takes a topper spot; put away, its flower stops aging. A bouncing 💧 asks for water, each drink adds half a day, and forgetting costs nothing.
+- **Flowers tab in Decorate** for the Flower Shop and the orchid (also still in Trophies). "Wallpaper" is now "Walls" so seven tabs fit.
 
 ## Game roster
 | CH | Tape (`id`) | Modes |
@@ -22,16 +21,19 @@ Phase 1 (solo offline) · v1.11.0 · 2026-12-25 · `npx tsc --noEmit`, `npm run 
 | 10 | Ten Crush (`ten-crush`) | Classic Page (you pick both numbers) |
 | 11 | Pocket Sudoku (`sudoku`) | Chill 6×6 / Classic 9×9 × Easy / Medium / Hard |
 | 12 | Tape Return (`tape-return`) | Easy / Medium / Hard |
-| 13 | Next Train (`next-train`) | Rail yard Easy / Medium / Hard |
-| 14 | Butter Melt (`butter-melt`) | Soft / Room temp / Fridge cold |
-| 15 | Pop Them! 2 (`pop-them-2`) | One Sheet / 3-Sheet Run × Both / Power-ups / Wilds |
+| 13–15 | ~~Next Train~~ (`next-train`) · ~~Butter Melt~~ (`butter-melt`) · ~~Pop Them! 2~~ (`pop-them-2`) | shelved (stats and saves kept) |
 | 16 | Track Operator (`track-operator`) | Short / Full / Endless × Metro Center / Rosslyn |
 | 17 | Tape Jam (`tape-jam`) | Easy / Medium / Hard |
 | 18 | Pocket Mahjong (`mahjong`) | Coach / Strategy Drills / Hand Quest / Free Play / East Round (Dailies: Coach or Drills) |
-| 19 | **Wordberry** (`wordberry`) | Five Letters (Word of the Day first, then random) |
+| 19 | Wordberry (`wordberry`) | Five Letters (Word of the Day first, then random) |
+| 20 | **Berry Chords** (`dots`) | 15 / 25 / 35 of each, 30 moves |
+| 21 | **Paper Moon** (`paper-moon`) | Easy / Medium / Hard |
+| 22 | **Strawberry Fade** (`strawberry-fade`) | Small 5×6 / Medium 7×8 / Large 9×10 |
+| 23 | **Triple Berry** (`triple-berry`) | Classic |
 
 ## Art drop-in paths (`public/assets/`, PNG/WebP/JPG; source of truth `src/config/artManifest.ts`)
-- **New in v1.11:** Tesla, golden retriever, Mississippi, Ole Miss and blue crab pieces use the usual folders: **posters** `room/posters/` (3:4), **toppers** `room/toppers/` (1:1), **hangers** `room/hangers/` (1:1), wallpapers alongside the others. Wordberry art goes in `games/wordberry/`. Profile icons are drawn in code (no files).
+- **New in v1.12:** the usual tape art (spine, cover, preview…) in `games/dots/`, `games/paper-moon/`, `games/strawberry-fade/` and `games/triple-berry/`, plus the four Berry Chords dots (1 strawberry, 2 bolt, 3 emerald, 4 water drop).
+- **From v1.11:** Tesla, golden retriever, Mississippi, Ole Miss and blue crab pieces use the usual folders: **posters** `room/posters/` (3:4), **toppers** `room/toppers/` (1:1), **hangers** `room/hangers/` (1:1), wallpapers alongside the others. Wordberry art goes in `games/wordberry/`. Profile icons are drawn in code (no files).
 - **Unchanged:** music `audio/room-music.m4a` (`scripts/prep-music.sh`), `games/<id>/` for every tape. Exact filenames: Settings → Art slot checklist.
 
 ## `src/` tree
@@ -40,22 +42,24 @@ src/
 ├── main.tsx · App.tsx (ProfileGate, save safety) · index.css · vite-env.d.ts
 ├── app/            router · GameHost
 ├── config/         gameIds · gamesRegistry · artManifest · decorCatalog · milestones (audience) · garden · seasons · feats
-│                   gameModes · progress · letters (to) · nudges · circuits · shelf (pinned, NEW_TAPE)
+│                   gameModes · progress · letters (to) · nudges · circuits · shelf (pinned, NEW_TAPES)
 │                   profiles · profileIcons · words (your own Wordberry words)
-├── store/          useArcadeStore (schema v9: profile, words) · profiles (sign in, switch, import) · saves · saveGuard · backups
-├── utils/          seededRandom · shareCode · daily · clipboard · feedback · music · format · blockZoom · receiptImage
+├── store/          useArcadeStore (schema v10: presents, vase watering) · profiles (sign in, switch, import) · saves · saveGuard · backups
+├── utils/          seededRandom · shareCode · daily · clipboard · feedback · music · piano · format · blockZoom · receiptImage
 ├── hooks/          useElementSize · useMediaQuery · useReducedMotion · useReceiptShare
 ├── components/     ArtSlot · MiniGameShell · ProfileGate · ProfileIcon · shell/ · ui/
-│   ├── room/       LivingRoom · RoomTopBar · DecorPanel · DailyHubSheet · ReceiptCard · ProfileSettings · SettingsSheet · …
-│   └── fallbacks/  PersonalArt (Tesla, Lynn's decor) · profileIconArt · Posters* · Toppers* · Hangers* · Wallpapers · …
+│   ├── room/       LivingRoom · RoomTopBar · DecorPanel · PresentBox · GardenCard · DailyHubSheet · ReceiptCard · ProfileSettings · SettingsSheet · …
+│   └── fallbacks/  PersonalArt (Tesla, Lynn's decor) · profileIconArt · DotGlyph · Posters* · Toppers* · Hangers* · Wallpapers · …
 └── games/
     ├── types · launch · useGameSession · hints · undos · shareCode · shared/
-    ├── engines / puzzles / mahjong / mahjongHands / nextTrain / popThem2 / wordberry .test.ts
+    ├── engines / puzzles / mahjong / mahjongHands / nextTrain / popThem2 / wordberry / newTapes .test.ts
     ├── mahjong/        tiles · engine · goals (suggested hands) · coach · CoachPanel · Menu · Plan · TileFace · index
     ├── wordberry/      engine · answers · dictionary · index
-    ├── next-train/     engine · rush · RushView · index
+    ├── dots/ · strawberry-fade/ · triple-berry/   engine · index
+    ├── paper-moon/           engine · library (generated) · index
     ├── drink-sort/     engine · tall · index
-    ├── pop-them-2/ · ten-crush/ · tripeaks/ · butter-melt/ · spider-solitaire/ · zen-tile-match/ · bento-blocks/
-    └── pop-them/ · sudoku/ · tape-return/ · tape-jam/ · track-operator/ · arrow-tap-away/ (shelved)
-scripts/            gen-tape-return · gen-butter-melt · gen-tape-jam · prep-music.sh
+    ├── ten-crush/ · tripeaks/ · spider-solitaire/ · zen-tile-match/ · bento-blocks/
+    └── pop-them/ · sudoku/ · tape-return/ · tape-jam/ · track-operator/
+        shelved: arrow-tap-away/ · next-train/ · butter-melt/ · pop-them-2/
+scripts/            gen-tape-return · gen-butter-melt · gen-tape-jam · gen-paper-moon · prep-music.sh
 ```

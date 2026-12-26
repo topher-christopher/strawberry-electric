@@ -1,4 +1,8 @@
+import { dayKey } from '@/utils/seededRandom';
 import type { ProfileId } from './profiles';
+
+/** Things a letter can have wrapped inside (opened once, kept in the store's `presents`). */
+export type PresentId = 'vase';
 
 /**
  * Letters for the mail icon (top bar) and the sticky note on the TV.
@@ -12,7 +16,7 @@ export interface Letter {
   id: string;
   /** Who gets it. Leave it out and everyone does. */
   to?: ProfileId[];
-  /** Calendar day it was written, `YYYY-MM-DD`. */
+  /** Calendar day it was written, `YYYY-MM-DD`. It arrives that day, so a letter can be pushed early. */
   date: string;
   /** Typed first, in the big pink handwriting (`\n` starts a new line). */
   title: string;
@@ -20,6 +24,8 @@ export interface Letter {
   body: string[];
   /** Signed at the bottom. */
   signoff: string;
+  /** A wrapped present under the letter. The letter stays new until it's opened. */
+  present?: PresentId;
 }
 
 export const LETTERS: Letter[] = [
@@ -77,11 +83,19 @@ export const LETTERS: Letter[] = [
     ],
     signoff: '- Claude',
   },
+  {
+    id: 'vase-present-2026',
+    date: '2026-12-26',
+    title: 'PSST... You got one more present!',
+    body: ['It was hiding behind the TV. Go ahead, open it!'],
+    signoff: 'Love, Chris',
+    present: 'vase',
+  },
 ];
 
-/** The letters this person gets (nobody signed in yet = none). */
-export function lettersFor(who: ProfileId | null): Letter[] {
-  return who ? LETTERS.filter((l) => !l.to || l.to.includes(who)) : [];
+/** The letters this person has got by `today` (nobody signed in yet = none). */
+export function lettersFor(who: ProfileId | null, today = dayKey()): Letter[] {
+  return who ? LETTERS.filter((l) => (!l.to || l.to.includes(who)) && l.date <= today) : [];
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -92,6 +106,9 @@ export function letterDate(day: string): string {
   const suffix = d % 100 >= 11 && d % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][d % 10 > 3 ? 0 : d % 10];
   return `${MONTHS[m - 1]} ${d}${suffix}, ${y}`;
 }
+
+/** Not read yet, or read with the present inside still wrapped. */
+export const isNewLetter = (l: Letter, read: string[], presents: PresentId[]): boolean => !read.includes(l.id) || Boolean(l.present && !presents.includes(l.present));
 
 /** Newest first. */
 export function lettersNewestFirst(who: ProfileId | null): Letter[] {

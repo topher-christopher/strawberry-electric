@@ -18,7 +18,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { GAME_IDS, PLAYABLE_IDS, type GameId } from '@/config/gameIds';
 import { POSTER_SLOTS, SLOT_LABELS, isOwned, isSlotOpen, isWideTopper, collectiblesFor, plantsShown, previewTopper, shelfPlantShown, visibleDecor, type DecorKind, type DecorSlot, type PosterSlot, type TopperSlot } from '@/config/decorCatalog';
-import { FLOWER_BY_ID, FLOWERS } from '@/config/garden';
+import { FLOWER_BY_ID } from '@/config/garden';
 import { shelfPages } from '@/config/shelf';
 import { PROFILES } from '@/config/profiles';
 import { CIRCUIT_NAME, CIRCUIT_TAPES, circuitFromSeed } from '@/config/circuits';
@@ -63,7 +63,8 @@ const TABLET_LANDSCAPE = '(orientation: landscape) and (min-width: 900px) and (m
 /** After a tape slides in: the CRT's 200ms static, then a beat before a seeded launch. */
 const LAUNCH_AFTER_LOAD_MS = 420;
 
-import { lettersFor } from '@/config/letters';
+import { isNewLetter, lettersFor } from '@/config/letters';
+import { dayKey } from '@/utils/seededRandom';
 import { LetterSheet, type MailTarget } from './LetterSheet';
 import { PostItNote } from './PostItNote';
 
@@ -78,8 +79,11 @@ export function LivingRoom() {
   const [mail, setMail] = useState<MailTarget | null>(null);
   const lettersRead = useArcadeStore((s) => s.lettersRead);
   const who = useArcadeStore((s) => s.profile.id);
-  const letters = lettersFor(who);
-  const unreadLetters = letters.filter((l) => !lettersRead.includes(l.id));
+  const presents = useArcadeStore((s) => s.presents);
+  /** Checked every minute, so a letter dated tomorrow arrives even if the app was left open. */
+  const [today, setToday] = useState(dayKey);
+  const letters = lettersFor(who, today);
+  const unreadLetters = letters.filter((l) => isNewLetter(l, lettersRead, presents));
   /** The mail icon opens the newest new letter, or the inbox (or the only letter there is). */
   const openMail = () => setMail(unreadLetters.length ? unreadLetters[unreadLetters.length - 1].id : letters.length === 1 ? letters[0].id : 'list');
   const [zen, setZen] = useState(false);
@@ -129,7 +133,7 @@ export function LivingRoom() {
       ...SPOT_UPGRADES.filter((m) => milestoneDone(m, progress)).map((m) => ({ id: m.id, name: `${m.name} spot`, slot: m.slots?.[0] ?? 'posterLeft' })),
       ...collectiblesFor(who)
         .filter((i) => isOwned(i.id, progress))
-        .map((i) => ({ id: i.id as string, name: i.kind === 'poster' || i.kind === 'wallpaper' || i.kind === 'icon' ? `${i.name} ${i.kind}` : i.name, slot: i.kind === 'poster' ? posterSpot() : KIND_SLOT[i.kind], item: i.id as string })),
+        .map((i) => ({ id: i.id as string, name: i.kind === 'poster' || i.kind === 'wallpaper' || i.kind === 'icon' ? `${i.name} ${i.kind}` : i.name, slot: i.id === 'topper-vase' ? ('flowers' as const) : i.kind === 'poster' ? posterSpot() : KIND_SLOT[i.kind], item: i.id as string })),
     ].filter((i) => !seenUnlocks.includes(i.id));
     if (fresh.length === 0) return;
     const t = window.setTimeout(() => {
@@ -275,23 +279,22 @@ export function LivingRoom() {
   const shelfPlant = shelfPlantShown(shown, progress);
   useEffect(() => {
     const tend = () => {
+      setToday(dayKey());
       const events = useArcadeStore.getState().tendGarden({ vaseOwned, vaseShown: plantsOut.vase, orchidShown: plantsOut.orchid });
       const earned = events.find((e) => e.kind === 'earned');
       const placed = events.find((e) => e.kind === 'placed');
       for (const e of events) {
         const f = FLOWER_BY_ID[e.flower];
         if (e.kind === 'wilted') {
-          const g = useArcadeStore.getState().garden;
-          const want = FLOWERS[g.next];
-          toast(`${f.name} wilted away 🥀 The vase is empty: ${Math.max(0, want.goal - g.banked)} more games for your next flower (${want.name}).`, { icon: 'info' });
+          toast(`🥀 ${f.name} wilted. Grow another!`, { icon: 'info', onTap: () => openDecor('flowers') });
         }
       }
       if (placed) {
         const f = FLOWER_BY_ID[placed.flower];
-        toast(`${f.emoji} A fresh ${f.name} is in the vase! It lasts about ${f.lifeDays} days.`, { icon: 'sparkle', tone: 'success', sticky: true, onTap: () => openDecor('topper', 'topper-vase') });
+        toast(`${f.emoji} ${f.name} is in the vase!`, { icon: 'sparkle', tone: 'success', onTap: () => openDecor('flowers') });
       } else if (earned) {
         const f = FLOWER_BY_ID[earned.flower];
-        toast(`${f.emoji} You earned a ${f.name}! Put the vase out to enjoy it.`, { icon: 'sparkle', tone: 'success', sticky: true, onTap: () => openDecor('topper', 'topper-vase') });
+        toast(`${f.emoji} ${f.name} grown! Put the vase out`, { icon: 'sparkle', tone: 'success', sticky: true, onTap: () => openDecor('flowers') });
       }
     };
     tend();
@@ -311,7 +314,8 @@ export function LivingRoom() {
   const wideTopper = isWideTopper(shown.topper) && shown.topper2 === shown.topper ? shown.topper : null;
   const showTopperL = !wideTopper && uses('topper', shown.topper);
   const showTopperR = !wideTopper && uses('topper2', shown.topper2);
-  const showTopper = Boolean(wideTopper) || showTopperL || showTopperR;
+  // The vase stands beside whatever is up there: two toppers (or a wide one) and the vase still fit the TV.
+  const showTopper = Boolean(wideTopper) || showTopperL || showTopperR || shown.vaseOnTv;
   const showHanger = uses('hanger', shown.hanger);
 
   // ── Sizing ────────────────────────────────────────────────────────
@@ -474,6 +478,21 @@ export function LivingRoom() {
                       )}
                       {showTopperL && <TvTopper id={shown.topper} size={topperSize} flavors={shown.alaniFlavors} lava={shown.lavaColor} {...slotProps('topper')} />}
                       {showTopperR && <TvTopper id={shown.topper2} size={topperSize} flavors={shown.alaniFlavors} lava={shown.lavaColor} {...slotProps('topper2')} />}
+                      {shown.vaseOnTv && (
+                        <TvTopper
+                          id="topper-vase"
+                          size={topperSize}
+                          flavors={shown.alaniFlavors}
+                          lava={shown.lavaColor}
+                          decorating={decorating}
+                          active={decorating && decorTab === 'flowers'}
+                          label="Vase"
+                          onTap={() => {
+                            feedback('select');
+                            setDecorTab('flowers');
+                          }}
+                        />
+                      )}
                     </div>
                   )}
                   <div className="relative">
@@ -562,7 +581,7 @@ export function LivingRoom() {
         }}
         onShare={() => setSheet('share')}
       />
-      <LetterSheet target={mail} onClose={() => setMail(null)} />
+      <LetterSheet target={mail} onClose={() => setMail(null)} vaseOut={plantsOut.vase} onPlaceVase={() => useArcadeStore.getState().setDecor({ vaseOnTv: true })} />
       <ShareCardSheet open={sheet === 'share'} onClose={closeSheet} />
       <SettingsSheet open={sheet === 'settings'} onClose={closeSheet} onPickIcon={() => openDecor('icon')} />
       <SeedSheet open={sheet === 'seed'} onClose={closeSheet} selectedId={selectedId} onLaunch={launchSeed} onCircuit={() => setSheet('circuit')} />

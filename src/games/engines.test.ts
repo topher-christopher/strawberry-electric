@@ -30,7 +30,7 @@ import { LETTERS, letterDate } from '@/config/letters';
 import { artManifest, WIDE_TOPPER_IDS } from '@/config/artManifest';
 import { arcade, circuitTotal, dailyRecords, defaultDecor, emptyModeStats, emptyStats, selectProgress, toV6, toV7, type GameStats } from '@/store/useArcadeStore';
 import { MOVIES, SHELVES, dealTitles, labelLines, moviesOn } from './shared/movies';
-import { FLOWERS, bloomAge, emptyGarden, orchidStage, orchidThirsty, tendGarden, waterOrchid as waterTheOrchid, type GardenState } from '@/config/garden';
+import { FLOWERS, VASE_WATER_DAYS, WATER_BONUS_DAYS, bloomAge, emptyGarden, orchidStage, orchidThirsty, tendGarden, toNewOrder, vaseThirsty, waterOrchid as waterTheOrchid, waterVase, type GardenState } from '@/config/garden';
 import { plantsShown, shelfPlantShown } from '@/config/decorCatalog';
 import { mahjongEngine, type MahjongState } from './mahjong/engine';
 import { advise, followsCoach } from './mahjong/coach';
@@ -44,7 +44,7 @@ import { canStillReach, clockOut, createFlow, layoutFor, LATE_SHARE, SHIFT_GOALS
 import { trackOperatorEngine } from './track-operator/engine';
 import { tapeJamEngine } from './tape-jam/engine';
 import { CIRCUIT_TAPES, circuitFromSeed, parseCircuitCode } from '@/config/circuits';
-import { NEW_TAPE, SHELF_SIZE, shelfPages } from '@/config/shelf';
+import { NEW_TAPES, SHELF_SIZE, shelfPages } from '@/config/shelf';
 
 const SEEDS = ['ABCD', 'ZZ99', 'MEOW', 'K7Q2', 'HJKP'];
 
@@ -549,8 +549,8 @@ describe('Share codes & Daily modes', () => {
     expect(decodeOptions(sudokuEngine, 'ZZ')).toBeNull();
   });
 
-  it('channels are unique 03–19 and daily modes are deterministic per date', () => {
-    expect(GAMES.map((g) => g.channel)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+  it('channels are unique 03–23 and daily modes are deterministic per date', () => {
+    expect(GAMES.map((g) => g.channel)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
     const day = new Date(2026, 10, 27);
     for (const g of GAMES) {
       expect(dailyModeFor(g.id, day)).toBe(dailyModeFor(g.id, new Date(2026, 10, 27, 22)));
@@ -1366,8 +1366,8 @@ describe('Garden (v1.8)', () => {
     const wilt = tend(g, 100 + first.goal + 500, t0 + DAY + first.lifeDays * DAY + 1);
     expect(wilt.events).toEqual([{ kind: 'wilted', flower: first.id }]);
     expect(wilt.garden.vase).toBeNull();
-    const again = tend(wilt.garden, 100 + first.goal + 560, t0 + 20 * DAY).garden;
-    expect(again.banked).toBe(60);
+    const again = tend(wilt.garden, 100 + first.goal + 540, t0 + 20 * DAY).garden;
+    expect(again.banked).toBe(40);
   });
 
   it('waits for the vase to come out before a stem starts wilting', () => {
@@ -1376,8 +1376,81 @@ describe('Garden (v1.8)', () => {
     expect(earned.stem).toBe(FLOWERS[0].id);
     expect(earned.vase).toBeNull();
     const placed = tend(earned, 0, t0 + 5 * DAY, true).garden;
-    expect(placed.vase).toEqual({ flower: FLOWERS[0].id, at: t0 + 5 * DAY });
+    expect(placed.vase).toEqual({ flower: FLOWERS[0].id, at: t0 + 5 * DAY, watered: null, away: null });
     expect(bloomAge(placed.vase, t0 + 5 * DAY)).toBe(0);
+  });
+
+  it('a drink the flower asked for keeps it longer; extra taps and forgetting change nothing', () => {
+    let g: GardenState = { ...emptyGarden(), vase: { flower: 'christmas-rose', at: t0, watered: null, away: null } };
+    expect(vaseThirsty(g.vase, t0)).toBe(true);
+    g = waterVase(g, t0);
+    expect(g.vase).toEqual({ flower: 'christmas-rose', at: t0, watered: t0, away: null }); // never younger than new
+    expect(waterVase(g, t0 + DAY)).toBe(g);
+    const later = t0 + VASE_WATER_DAYS * DAY + 1;
+    expect(vaseThirsty(g.vase, later)).toBe(true);
+    expect(waterVase(g, later).vase).toEqual({ flower: 'christmas-rose', at: t0 + WATER_BONUS_DAYS * DAY, watered: later, away: null });
+    // Never watered: still its full vase life, then it stops asking.
+    expect(bloomAge({ flower: 'christmas-rose', at: t0, watered: null, away: null }, t0 + 7.9 * DAY)).toBeLessThan(1);
+    expect(vaseThirsty(g.vase, t0 + 9 * DAY)).toBe(false);
+  });
+
+  it('a flower keeps while the vase is put away, however long that is', () => {
+    let g: GardenState = { ...emptyGarden(), mark: 0, vase: { flower: 'christmas-rose', at: t0, watered: t0, away: null } };
+    g = tend(g, 0, t0 + DAY, false).garden; // put away after one day
+    const age = bloomAge(g.vase, t0 + DAY);
+    const months = tend(g, 0, t0 + 91 * DAY, false);
+    expect(months.events).toEqual([]);
+    expect(bloomAge(months.garden.vase, t0 + 91 * DAY)).toBeCloseTo(age, 8);
+    expect(vaseThirsty(months.garden.vase, t0 + 91 * DAY)).toBe(false);
+    // Back out: one day old, last watered one day ago, and it ages again from there.
+    g = tend(months.garden, 0, t0 + 91 * DAY, true).garden;
+    expect(g.vase).toEqual({ flower: 'christmas-rose', at: t0 + 90 * DAY, watered: t0 + 90 * DAY, away: null });
+    expect(tend(g, 0, t0 + 99 * DAY, true).events).toEqual([{ kind: 'wilted', flower: 'christmas-rose' }]);
+    // An earned stem waits for the vase just as patiently.
+    const stem = tend({ ...emptyGarden(), mark: 0, stem: 'amaryllis' }, 500, t0 + 400 * DAY, false).garden;
+    expect(stem.stem).toBe('amaryllis');
+  });
+
+  it('the vase stands beside any toppers, and an older save moves it to its own place', () => {
+    arcade().resetAllStats();
+    const { schemaVersion, stats } = arcade();
+    arcade().importData({ schemaVersion: schemaVersion - 1, stats, decor: { ...defaultDecor(), topper: 'topper-vase', topper2: 'topper-cans' } });
+    expect(arcade().decor).toMatchObject({ topper: null, topper2: 'topper-cans', vaseOnTv: true });
+    const next = { ...arcade().decor, ...equipTopper(arcade().decor, 'topper', 'topper-snowglobe-village-26') };
+    expect(next).toMatchObject({ topper: 'topper-snowglobe-village-26', topper2: 'topper-snowglobe-village-26', vaseOnTv: true });
+    arcade().resetAllStats();
+  });
+
+  it('flowers take 50 to 150 games, starting with the Christmas Rose', () => {
+    expect(FLOWERS[0].id).toBe('christmas-rose');
+    expect(FLOWERS.map((f) => f.goal)).toEqual([50, 60, 80, 110, 150]);
+    // A save from the old order keeps the flower it was working toward.
+    const old = { ...emptyGarden(), next: 2, earned: { paperwhites: 1 } };
+    expect(FLOWERS[toNewOrder(old).next].id).toBe('christmas-rose');
+    expect(FLOWERS[toNewOrder({ ...old, next: 0 }).next].id).toBe('paperwhites');
+    expect(toNewOrder(emptyGarden()).next).toBe(0);
+  });
+
+  it('the present gives a brand-new player the vase and a Christmas Rose, with no topper spot needed', () => {
+    arcade().resetAllStats();
+    const now = () => selectProgress(arcade(), new Date(2026, 11, 26));
+    expect(isOwned('topper-vase', now())).toBe(false);
+    arcade().openPresent('vase');
+    arcade().openPresent('vase');
+    expect(isOwned('topper-vase', now())).toBe(true);
+    expect(arcade().garden).toMatchObject({ stem: 'christmas-rose', next: 1, earned: { 'christmas-rose': 1 } });
+    expect(isSlotOpen('topper', now())).toBe(false);
+    arcade().setDecor({ vaseOnTv: true });
+    expect(plantsShown(visibleDecor(arcade().decor, now()), now()).vase).toBe(true);
+    arcade().tendGarden({ vaseOwned: true, vaseShown: true, orchidShown: false });
+    expect(arcade().garden.vase?.flower).toBe('christmas-rose');
+    // It survives being saved and loaded.
+    const { schemaVersion, stats, presents, garden } = arcade();
+    expect(arcade().importData({ schemaVersion, stats, presents, garden })).toBe(true);
+    expect(arcade().presents).toEqual(['vase']);
+    expect(arcade().garden.vase?.flower).toBe('christmas-rose');
+    arcade().resetAllStats();
+    expect(arcade().presents).toEqual([]);
   });
 
   it('grows the orchid only while it is out and watered, and never kills it', () => {
@@ -1461,17 +1534,17 @@ describe('Daily lineup and shelf pages', () => {
 
   it('puts the 9 most-played tapes (by time) on the front shelf in channel order', () => {
     const stats = Object.fromEntries(PLAYABLE_IDS.map((id, i) => [id, { totalSecondsPlayed: i === 0 ? 0 : 1000 - i }])) as Record<GameId, { totalSecondsPlayed: number }>;
-    stats['butter-melt'] = { totalSecondsPlayed: 5000 };
+    stats['tape-jam'] = { totalSecondsPlayed: 5000 };
     const [front, back] = shelfPages(stats);
     expect(front).toHaveLength(SHELF_SIZE);
-    expect(front).toContain('butter-melt');
+    expect(front).toContain('tape-jam');
     expect(front).not.toContain(PLAYABLE_IDS[0]);
     expect(front).toEqual(PLAYABLE_IDS.filter((id) => front.includes(id)));
     expect(back).toEqual(PLAYABLE_IDS.filter((id) => !front.includes(id)));
-    // A brand-new player: channel order, with the newest tape in the last spot until it's been played.
-    expect(shelfPages({})[0]).toEqual([...PLAYABLE_IDS.slice(0, SHELF_SIZE - 1), NEW_TAPE]);
-    const played = { [NEW_TAPE!]: { totalSecondsPlayed: 1 } };
-    expect(shelfPages({ ...stats, ...played })[0]).not.toContain(NEW_TAPE);
+    // A brand-new player: channel order, with the new tapes in the last spots until each has been played.
+    expect(shelfPages({})[0]).toEqual([...PLAYABLE_IDS.slice(0, SHELF_SIZE - NEW_TAPES.length), ...NEW_TAPES]);
+    const played = { [NEW_TAPES[0]]: { totalSecondsPlayed: 1 } };
+    expect(shelfPages({ ...stats, ...played })[0]).not.toContain(NEW_TAPES[0]);
     expect(shelfPages(stats, 'mahjong')[0][0]).toBe('mahjong');
   });
 });

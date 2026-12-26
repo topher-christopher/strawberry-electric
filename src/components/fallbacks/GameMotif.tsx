@@ -1,4 +1,5 @@
 /** Small per-game vector motifs used on spines, TV previews and the stats list. */
+import { DotGlyph } from './DotGlyph';
 import { EmblemGroup } from './Emblem';
 import type { GameId } from '@/config/gameIds';
 import { getGame } from '@/config/gamesRegistry';
@@ -209,6 +210,66 @@ export function GameMotif({ id, size = 40, className }: { id: GameId; size?: num
             </g>
           ))}
           <EmblemGroup transform="translate(22 19) scale(0.27)" />
+        </svg>
+      );
+    case 'dots':
+      return (
+        <svg viewBox="0 0 48 48" style={s} className={className}>
+          <path d="M10 10h14v14h14v14" stroke="#ef3e5b" strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round" opacity="0.35" />
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+            <g key={i} transform={`translate(${2 + (i % 3) * 14} ${2 + Math.floor(i / 3) * 14})`}>
+              <svg width="16" height="16" viewBox="0 0 40 40">
+                <DotGlyph kind={[0, 0, 3, 1, 0, 0, 2, 3, 0][i]} />
+              </svg>
+            </g>
+          ))}
+        </svg>
+      );
+    case 'paper-moon':
+      return (
+        <svg viewBox="0 0 48 48" style={s} className={className}>
+          {[
+            ['M24 4L41.3 14 24 24z', '#2e6f73'],
+            ['M41.3 14v20L24 24z', '#255b63'],
+            ['M41.3 34L24 44V24z', '#e4572e'],
+            ['M24 44L6.7 34 24 24z', '#c9482a'],
+            ['M6.7 34V14L24 24z', '#2e6f73'],
+            ['M6.7 14L24 4v20z', '#367f82'],
+          ].map(([d, c]) => (
+            <path key={d} d={d} fill={c} stroke={c} strokeWidth="0.6" strokeLinejoin="round" />
+          ))}
+          {/* A crescent folded from four strips */}
+          <path d="M27 9L15 15l6 6z" fill="#fbf0d6" />
+          <path d="M15 15l-3 10 8 0 1-4z" fill="#ecdcb8" />
+          <path d="M12 25l5 10 7-5-4-5z" fill="#fbf0d6" />
+          <path d="M17 35l13 2-6-7z" fill="#dfcda4" />
+        </svg>
+      );
+    case 'strawberry-fade':
+      return (
+        <svg viewBox="0 0 48 48" style={s} className={className}>
+          {['#fbe3ec', '#f3b6cd', '#e083b3', '#f7c9b8', '#ea94a6', '#c764a4', '#f0a98f', '#d9707f', '#a0478f'].map((c, i) => (
+            <rect key={c} x={4 + (i % 3) * 13.3} y={4 + Math.floor(i / 3) * 13.3} width="13.6" height="13.6" fill={c} />
+          ))}
+          <circle cx="10.7" cy="10.7" r="1.4" fill="#2f2a38" />
+          <circle cx="37.3" cy="37.3" r="1.4" fill="#2f2a38" />
+        </svg>
+      );
+    case 'triple-berry':
+      return (
+        <svg viewBox="0 0 48 48" style={s} className={className}>
+          {(
+            [
+              [3, 4, '#4f8445', '#fff', '1'],
+              [25, 4, '#d8385c', '#fff', '2'],
+              [14, 25, '#fff1df', '#5a2338', '3'],
+            ] as const
+          ).map(([x, y, c, ink, l]) => (
+            <g key={l}>
+              <rect x={x} y={y} width="20" height="20" rx="6" fill={c} />
+              <text x={x + 10} y={y + 14.500} textAnchor="middle" fontSize="13" fontWeight="800" fill={ink} fontFamily="system-ui, sans-serif">{l}</text>
+            </g>
+          ))}
         </svg>
       );
     case 'track-operator':

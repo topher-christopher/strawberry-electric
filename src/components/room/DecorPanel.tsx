@@ -1,7 +1,7 @@
 /**
  * Decorate mode (replaces the VCR console and shelf while decorating).
  *
- *  ┌ Posters · TV Top · String · Wallpaper · Hanger      what kind of thing
+ *  ┌ Posters · TV Top · Hanger · Walls · String · Flowers · Icon   what kind of thing
  *  ├ Front Left · Back Left · Back Right · Front Right   which spot
  *  ├ (locked spot: how far until it opens)
  *  ├ grid: Empty · owned items · locked items, closest to unlocking first
@@ -61,7 +61,7 @@ import { cx } from '@/utils/format';
 import { DecorCard, DecorThumb, decorStatus, type DecorStatus } from './DecorCard';
 import { TopperView } from './WallDecor';
 import { FlowerShopCard, OrchidCard } from './GardenCard';
-import { FLOWER_BY_ID, bloomAge, daysLeft, orchidThirsty } from '@/config/garden';
+import { orchidThirsty } from '@/config/garden';
 import { OrchidArt, VaseThumbArt } from '@/components/fallbacks/PlantsArt';
 
 /** Something being tried on the wall without being equipped. */
@@ -73,22 +73,23 @@ export interface DecorPreview {
 type ItemId = DecorId | 'topper-cans';
 type Focus = { key: string; id: ItemId };
 
-/** A spot in the room, or the profile icon (which doesn't hang anywhere). */
-export type DecorTab = DecorSlot | 'icon';
+/** A spot in the room, or a tab without one: the Flower Shop and the profile icon. */
+export type DecorTab = DecorSlot | 'flowers' | 'icon';
 
 const CATEGORIES: { id: string; label: string; icon: IconName; slots: DecorTab[] }[] = [
   { id: 'posters', label: 'Posters', icon: 'poster', slots: ['posterLeft', 'posterLeft2', 'posterRight2', 'posterRight'] },
   { id: 'toppers', label: 'TV Top', icon: 'topper', slots: ['topper', 'topper2'] },
   { id: 'hanger', label: 'Hanger', icon: 'hanger', slots: ['hanger'] },
-  { id: 'paper', label: 'Wallpaper', icon: 'wallpaper', slots: ['wallpaper'] },
+  { id: 'paper', label: 'Walls', icon: 'wallpaper', slots: ['wallpaper'] },
   { id: 'string', label: 'String', icon: 'garland', slots: ['wallString'] },
+  { id: 'flowers', label: 'Flowers', icon: 'flower', slots: ['flowers'] },
   { id: 'icon', label: 'Icon', icon: 'star', slots: ['icon'] },
 ];
 
 const isPosterSlot = (t: DecorSlot): t is PosterSlot => (POSTER_SLOTS as string[]).includes(t);
 const isTopperSlot = (t: DecorSlot): t is TopperSlot => (TOPPER_SLOTS as string[]).includes(t);
 const hasVariants = (id: string) => id === 'topper-cans' || id === 'topper-2' || id === 'hang-plant-shelf';
-const GARDEN_ITEMS = ['topper-vase', 'topper-orchid', 'hang-plant-shelf'];
+const GARDEN_ITEMS = ['topper-orchid', 'hang-plant-shelf'];
 
 /** One tile in the grid. Poster families hold several designs behind one tile. */
 interface GridItem {
@@ -102,7 +103,7 @@ const single = (i: { id: string; name: string }): GridItem => ({ key: i.id, name
 function itemsFor(slot: DecorSlot, who: ProfileId | null): GridItem[] {
   const mine = (i: { id: string }) => isMine(i.id as DecorId, who);
   if (isPosterSlot(slot)) return posterFamiliesFor(who).map((f) => ({ key: f.id, name: f.name, ids: f.variants }));
-  if (isTopperSlot(slot)) return TOPPERS.filter(mine).map(single);
+  if (isTopperSlot(slot)) return TOPPERS.filter((t) => t.id !== 'topper-vase' && mine(t)).map(single); // the vase lives in Flowers
   if (slot === 'wallString') return WALL_STRINGS.filter((w) => w.id !== 'none').map(single);
   return [...(slot === 'wallpaper' ? WALLPAPERS : HANGERS)].filter(mine).map(single);
 }
@@ -128,16 +129,18 @@ interface Props {
 }
 
 export function DecorPanel(props: Props) {
-  return props.slot === 'icon' ? <IconPanel {...props} /> : <SpotPanel {...props} slot={props.slot} />;
+  if (props.slot === 'icon') return <IconPanel {...props} />;
+  if (props.slot === 'flowers') return <FlowersPanel {...props} />;
+  return <SpotPanel {...props} slot={props.slot} />;
 }
 
 const panelClass = (wide?: boolean) => cx('flex flex-col gap-1.5 rounded-xl bg-black/35 p-2 shadow-[inset_0_6px_14px_rgba(0,0,0,0.6)]', wide ? 'h-[min(250px,32dvh)]' : 'h-[clamp(224px,calc(100dvh_-_462px),350px)]');
 
-/** Posters · TV Top · Hanger · Wallpaper · String · Icon */
+/** Posters · TV Top · Hanger · Walls · String · Flowers · Icon */
 function CategoryTabs({ slot, progress, onSlot }: Pick<Props, 'slot' | 'progress' | 'onSlot'>) {
   const viewed = useArcadeStore((s) => s.viewedDecor);
-  const open = (s: DecorTab) => s === 'icon' || isSlotOpen(s, progress);
-  const ids = (s: DecorTab): ItemId[] => (s === 'icon' ? iconsFor(progress.profile).filter((i) => !isFreeIcon(i)).map((i) => i as ItemId) : itemsFor(s, progress.profile).flatMap((i) => i.ids));
+  const open = (s: DecorTab) => s === 'icon' || s === 'flowers' || isSlotOpen(s, progress);
+  const ids = (s: DecorTab): ItemId[] => (s === 'flowers' ? ['topper-vase'] : s === 'icon' ? iconsFor(progress.profile).filter((i) => !isFreeIcon(i)).map((i) => i as ItemId) : itemsFor(s, progress.profile).flatMap((i) => i.ids));
   return (
     <div className="flex shrink-0 gap-1" role="tablist" aria-label="Decoration types">
       {CATEGORIES.map((c) => {
@@ -166,6 +169,50 @@ function CategoryTabs({ slot, progress, onSlot }: Pick<Props, 'slot' | 'progress
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** The Flower Shop (what's in the vase, the next stem) and the orchid, in one place. */
+function FlowersPanel({ progress, slot, onSlot, onPreview, wide }: Props) {
+  const decor = useArcadeStore((s) => s.decor);
+  const setDecor = useArcadeStore((s) => s.setDecor);
+  const markViewed = useArcadeStore((s) => s.markDecorViewed);
+  const shown = visibleDecor(decor, progress);
+  const out = plantsShown(shown, progress);
+  const vase = isOwned('topper-vase', progress);
+  useEffect(() => onPreview(null), [onPreview]);
+  useEffect(() => {
+    if (vase) markViewed('topper-vase');
+  }, [vase, markViewed]);
+  return (
+    <div className={cx('px-3 pb-2 pt-1.5', wide && 'pb-[max(env(safe-area-inset-bottom),8px)]')}>
+      <div className={panelClass(wide)}>
+        <CategoryTabs slot={slot} progress={progress} onSlot={onSlot} />
+        <div className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-lg bg-room-panel p-2 text-room-ink scrollbar-none', wide ? 'grid grid-cols-2 items-start gap-2' : 'space-y-2')}>
+          <FlowerShopCard
+            owned={vase}
+            out={out.vase}
+            onPlace={
+              vase && !shown.vaseOnTv
+                ? () => {
+                    feedback('select');
+                    setDecor({ vaseOnTv: true });
+                  }
+                : undefined
+            }
+            onPutAway={
+              shown.vaseOnTv
+                ? () => {
+                    feedback('select');
+                    setDecor({ vaseOnTv: false });
+                  }
+                : undefined
+            }
+          />
+          <OrchidCard owned={isOwned('topper-orchid', progress)} out={out.orchid} />
+        </div>
+      </div>
     </div>
   );
 }
@@ -366,10 +413,6 @@ function SpotPanel({ progress, slot, onSlot, onPreview, reveal, wide }: Props & 
   const note = (item: GridItem) => {
     const other = elsewhere(item);
     if (other) return other;
-    if (item.key === 'topper-vase' && ownedAny(item)) {
-      const v = garden.vase && bloomAge(garden.vase, Date.now()) < 1 ? garden.vase : null;
-      return v ? `${FLOWER_BY_ID[v.flower].name} · ${daysLeft(v, Date.now())}d left` : garden.stem ? `${FLOWER_BY_ID[garden.stem].name} waiting` : 'Empty vase';
-    }
     if (item.key === 'topper-orchid' && ownedAny(item)) return plantOut('orchid') && orchidThirsty(garden.orchid, Date.now()) ? 'Thirsty 💧' : 'Plant';
     if (item.ids.length > 1) return `${item.ids.filter(owns).length}/${item.ids.length} yours`;
     if (hasVariants(item.key)) return 'Has options';
@@ -549,6 +592,7 @@ function SpotPanel({ progress, slot, onSlot, onPreview, reveal, wide }: Props & 
                         feedback('select');
                         // Each plant is one object: moving it to the shelf takes it off the TV.
                         const patch: Partial<DecorState> = { shelfPlant: plant };
+                        if (plant === 'vase') patch.vaseOnTv = false;
                         if (decor.topper === id) patch.topper = null;
                         if (decor.topper2 === id) patch.topper2 = null;
                         setDecor(patch);
@@ -564,7 +608,7 @@ function SpotPanel({ progress, slot, onSlot, onPreview, reveal, wide }: Props & 
             )}
             {GARDEN_ITEMS.includes(focused.key) && (
               <div className="mt-2 space-y-2">
-                {(focused.key === 'topper-vase' || (focused.key === 'hang-plant-shelf' && decor.shelfPlant === 'vase')) && <FlowerShopCard owned={owns('topper-vase')} compact />}
+                {focused.key === 'hang-plant-shelf' && decor.shelfPlant === 'vase' && <FlowerShopCard owned={owns('topper-vase')} out={plantOut('vase')} compact />}
                 {(focused.key === 'topper-orchid' || (focused.key === 'hang-plant-shelf' && decor.shelfPlant === 'orchid')) && <OrchidCard owned={owns('topper-orchid')} out={plantOut('orchid')} />}
               </div>
             )}

@@ -7,6 +7,8 @@ export function SpineArt({ id }: { id: GameId }) {
   const meta = getGame(id);
   const t = meta.theme;
   const c = meta.spine ?? { label: t.bg, ink: t.ink, tab: t.accent, tabInk: t.surface, stripe: t.accent2 };
+  // A 12-letter name (Berry Chords) needs smaller type to fit the label.
+  const size = t.font === 'display' ? 'min(11px, 8.4cqw)' : meta.shortTitle.length > 11 ? 'min(13px, 8.3cqw)' : 'min(13px, 10.5cqw)';
   return (
     <div className="absolute inset-0 flex items-stretch bg-[#141216]" style={{ containerType: 'size' }}>
       {/* Tape case ridge */}
@@ -17,7 +19,7 @@ export function SpineArt({ id }: { id: GameId }) {
         </div>
         <span
           className={`min-w-0 flex-1 truncate px-[5%] text-center leading-none ${FONT_CLASS[t.font]}`}
-          style={{ color: c.ink, fontSize: t.font === 'display' ? 'min(11px, 8.4cqw)' : 'min(13px, 10.5cqw)', fontWeight: t.font === 'sans' || t.font === 'mono' ? 800 : undefined }}
+          style={{ color: c.ink, fontSize: size, fontWeight: t.font === 'sans' || t.font === 'mono' ? 800 : undefined }}
         >
           {meta.shortTitle}
         </span>

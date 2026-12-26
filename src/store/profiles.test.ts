@@ -173,14 +173,22 @@ describe('Switching', () => {
 
 describe('Who gets what', () => {
   it('letters: Kristee has the original and her Christmas one, everybody else only theirs', async () => {
-    const { lettersFor, LETTERS } = await load();
-    expect(lettersFor('kristee').map((l) => l.id)).toEqual(['first-day', 'christmas-2026']);
+    const { lettersFor, isNewLetter, LETTERS } = await load();
+    const xmas = '2026-12-25';
+    expect(lettersFor('kristee', xmas).map((l) => l.id)).toEqual(['first-day', 'christmas-2026']);
     for (const who of ['chris', 'lynn', 'paula'] as const) {
-      expect(lettersFor(who)).toHaveLength(1);
-      expect(lettersFor(who)[0].to).toEqual([who]);
+      expect(lettersFor(who, xmas)).toHaveLength(1);
+      expect(lettersFor(who, xmas)[0].to).toEqual([who]);
     }
     expect(lettersFor(null)).toEqual([]);
     expect(LETTERS[0].id).toBe('first-day');
+    // The vase arrives for everyone on the 26th, and stays new until it's unwrapped.
+    for (const who of ['kristee', 'chris', 'lynn', 'paula'] as const) {
+      const gift = lettersFor(who, '2026-12-26').at(-1)!;
+      expect(gift.present).toBe('vase');
+      expect(isNewLetter(gift, [gift.id], [])).toBe(true);
+      expect(isNewLetter(gift, [gift.id], ['vase'])).toBe(false);
+    }
   });
 
   it('decor: Tesla for Paula, Kristee and Chris; the dogs and crabs for Lynn and Chris', async () => {

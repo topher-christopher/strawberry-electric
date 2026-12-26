@@ -107,6 +107,22 @@ export const GAME_MODES: Record<GameId, GameModeDef[]> = {
     { key: 'medium', label: 'Medium', target: 1900 },
     { key: 'hard', label: 'Hard', target: 2600 },
   ],
+  dots: [
+    { key: '15', label: '15 of each', target: 2200 },
+    { key: '25', label: '25 of each', target: 3200 },
+    { key: '35', label: '35 of each', target: 4500 },
+  ],
+  'paper-moon': [
+    { key: 'easy', label: 'Easy', target: 1700 },
+    { key: 'medium', label: 'Medium', target: 2200 },
+    { key: 'hard', label: 'Hard', target: 2700 },
+  ],
+  'strawberry-fade': [
+    { key: 'easy', label: 'Small', target: 1400 },
+    { key: 'medium', label: 'Medium', target: 2000 },
+    { key: 'hard', label: 'Large', target: 2900 },
+  ],
+  'triple-berry': [{ key: 'classic', label: 'Classic', target: 5000 }],
 };
 
 /** Which mode a run belongs to, from the options it was dealt with. */
@@ -122,6 +138,11 @@ export function modeKeyFor(id: GameId, options: Record<string, string>): string 
     case 'butter-melt':
     case 'tape-jam':
       return options.difficulty ?? 'medium';
+    case 'dots':
+      return options.goal ?? '15';
+    case 'paper-moon':
+    case 'strawberry-fade':
+      return options.difficulty ?? 'easy';
     case 'next-train':
       return `rush-${options.difficulty ?? 'medium'}`;
     case 'track-operator':

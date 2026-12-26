@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom';
 import { EmblemGroup } from '@/components/fallbacks/Emblem';
 import { Icon } from '@/components/ui/Icon';
-import { LETTERS, letterDate, lettersFor, lettersNewestFirst, type Letter } from '@/config/letters';
+import { LETTERS, isNewLetter, letterDate, lettersFor, lettersNewestFirst, type Letter } from '@/config/letters';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useArcadeStore } from '@/store/useArcadeStore';
 import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
+import { PresentBox } from './PresentBox';
 
 /** What to show when the mail opens: the inbox, or one letter. */
 export type MailTarget = 'list' | string;
@@ -20,7 +21,7 @@ const AIRMAIL = 'repeating-linear-gradient(135deg, #e0405a 0 14px, #fff4e0 14px 
  * The inbox and the letters: cozy airmail paper, typed out in handwriting as if
  * someone were writing it right now. Tap the paper to finish the writing.
  */
-export function LetterSheet({ target, onClose }: { target: MailTarget | null; onClose: () => void }) {
+export function LetterSheet({ target, onClose, vaseOut, onPlaceVase }: { target: MailTarget | null; onClose: () => void; vaseOut: boolean; onPlaceVase: () => void }) {
   const lettersRead = useArcadeStore((s) => s.lettersRead);
   const markLettersRead = useArcadeStore((s) => s.markLettersRead);
   const who = useArcadeStore((s) => s.profile.id);
@@ -72,7 +73,24 @@ export function LetterSheet({ target, onClose }: { target: MailTarget | null; on
           <Icon name="close" size={20} strokeWidth={2.6} />
         </button>
         {letter ? (
-          <LetterPaper key={letter.id} letter={letter} fast={alreadyRead} onList={mine.length > 1 ? () => setView('list') : undefined} />
+          <LetterPaper
+            key={letter.id}
+            letter={letter}
+            fast={alreadyRead}
+            onList={mine.length > 1 ? () => setView('list') : undefined}
+            present={
+              letter.present && (
+                <PresentBox
+                  id={letter.present}
+                  vaseOut={vaseOut}
+                  onPlaceVase={() => {
+                    close();
+                    onPlaceVase();
+                  }}
+                />
+              )
+            }
+          />
         ) : (
           <Inbox letters={lettersNewestFirst(who)} lettersRead={[...lettersRead, ...opened]} onPick={(id) => setView(id)} />
         )}
@@ -93,6 +111,7 @@ function Paper({ children, className }: { children: ReactNode; className?: strin
 }
 
 function Inbox({ letters, lettersRead, onPick }: { letters: Letter[]; lettersRead: string[]; onPick: (id: string) => void }) {
+  const presents = useArcadeStore((s) => s.presents);
   return (
     <Paper className="px-4 pb-4 pt-4">
       <h2 className="font-hand text-[34px] font-bold leading-none" style={{ color: PINK }}>
@@ -101,7 +120,7 @@ function Inbox({ letters, lettersRead, onPick }: { letters: Letter[]; lettersRea
       <p className="mb-3 font-hand text-[19px] leading-tight opacity-70">Every note, saved for you.</p>
       <ul className="space-y-2">
         {letters.map((l) => {
-          const unread = !lettersRead.includes(l.id);
+          const unread = isNewLetter(l, lettersRead, presents);
           return (
             <li key={l.id}>
               <button
@@ -136,7 +155,7 @@ function Inbox({ letters, lettersRead, onPick }: { letters: Letter[]; lettersRea
 /** Pause after each character, in ms (on top of the base speed). */
 const PAUSE: Record<string, number> = { '.': 260, '!': 300, '?': 300, ',': 110, '&': 60, '-': 40 };
 
-function LetterPaper({ letter, fast, onList }: { letter: Letter; fast: boolean; onList?: () => void }) {
+function LetterPaper({ letter, fast, onList, present }: { letter: Letter; fast: boolean; onList?: () => void; present?: ReactNode }) {
   const reduce = useReducedMotion();
   const parts = useMemo(() => [letter.title, ...letter.body, letter.signoff], [letter]);
   const full = useMemo(() => parts.join(''), [parts]);
@@ -210,6 +229,7 @@ function LetterPaper({ letter, fast, onList }: { letter: Letter; fast: boolean; 
         </div>
         <div>{rendered}</div>
       </div>
+      {done && present}
       <div className="flex items-center justify-between gap-2 px-4 pb-3">
         <span className="font-hand text-[18px] opacity-55">{done ? '' : 'tap the paper to finish writing'}</span>
         {onList && (

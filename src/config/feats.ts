@@ -29,6 +29,9 @@ export const MEGA_POP = 25;
 /** Pop Them! 2: boosters set off in one run that make it a "booster party". */
 export const BOOSTER_PARTY = 6;
 
+/** Berry Chords: closed loops in one game that make it a "loop show". */
+export const LOOP_SHOW = 3;
+
 export type FeatId =
   | 'noUndoWin'
   | 'quickWin'
@@ -47,7 +50,9 @@ export type FeatId =
   | 'noFall'
   | 'mjPattern'
   | 'drillAce'
-  | 'boltWord';
+  | 'boltWord'
+  | 'loopShow'
+  | 'bigCard';
 
 export function featsFor(id: GameId, r: RunFacts): FeatId[] {
   const metric = (key: string) => r.metrics[key] ?? 0;
@@ -61,8 +66,8 @@ export function featsFor(id: GameId, r: RunFacts): FeatId[] {
     ['bentoCombo', id === 'bento-blocks' && metric('best-combo') >= BENTO_COMBO],
     ['noBump', id === 'arrow-tap-away' && r.cleared && r.flags.includes('no-bump')],
     ['cleanSolve', id === 'sudoku' && r.cleared && r.flags.includes('clean')],
-    // Tape Return / Butter Melt / Tape Jam: solved in the fewest possible moves.
-    ['parSolve', (id === 'tape-return' || id === 'butter-melt' || id === 'tape-jam') && r.cleared && r.flags.includes('par')],
+    // Tape Return / Butter Melt / Tape Jam / Paper Moon / Strawberry Fade: solved in the fewest possible moves.
+    ['parSolve', (id === 'tape-return' || id === 'butter-melt' || id === 'tape-jam' || id === 'paper-moon' || id === 'strawberry-fade') && r.cleared && r.flags.includes('par')],
     ['noFall', id === 'butter-melt' && r.cleared && r.flags.includes('no-fall')],
     ['bigShift', id === 'track-operator' && metric('most-trains') >= BIG_SHIFT],
     ['perfectShift', id === 'track-operator' && r.cleared && r.flags.includes('perfect-shift')],
@@ -73,6 +78,9 @@ export function featsFor(id: GameId, r: RunFacts): FeatId[] {
     ['drillAce', id === 'mahjong' && r.flags.includes('drill-ace')],
     // Wordberry: the Lightning Round bonus word, solved in time.
     ['boltWord', id === 'wordberry' && r.cleared && r.flags.includes('bolt')],
+    // Berry Chords: several closed loops in one game. Triple Berry: a 384 card on the board.
+    ['loopShow', id === 'dots' && metric('most-loops') >= LOOP_SHOW],
+    ['bigCard', id === 'triple-berry' && r.flags.includes('big-card')],
   ];
   return checks.filter(([, hit]) => hit).map(([feat]) => feat);
 }

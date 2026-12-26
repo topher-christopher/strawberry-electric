@@ -1,8 +1,8 @@
-# Strawberry Electric — unlock checklist (v1.11)
+# Strawberry Electric — unlock checklist (v1.12)
 
 Source of truth: `src/config/milestones.ts`. "Games" = deals started (one move counts). "Wins" = games solved / cleared.
 
-193 trophies · 167 decorations (18 of them profile icons) · 9 room spots · plus the repeatable Flower Shop. Every spot and category can also be left empty.
+196 trophies · 167 decorations (18 of them profile icons) · 9 room spots · plus the repeatable Flower Shop. Every spot and category can also be left empty.
 
 ## Pacing (v1.5, kept in v1.6 and v1.7)
 
@@ -16,7 +16,9 @@ Everything is a grind except the intro set and the time-limited holiday packs. S
 
 **v1.11 (17 tapes, profiles):** Wordberry adds 5 trophies. Christmas is quick on purpose (one day opens most of it, a second day the lights, one full 9/9 Daily day the Winter Village); goals only went down, so nothing earned was taken back. Decor made for one person has an `audience`; Chris gets all of it. Each person only sees and counts their own trophies.
 
-**Flower Shop (repeatable, not a milestone):** once the vase is hers, games played while the vase is *empty* grow the next stem in a rotation (Paperwhites 250 games · Red Rose 350 · Christmas Rose 400 · Amaryllis 500 · Winter Bouquet 750). A stem goes straight into the vase when the vase is out and lasts its real vase life (5 / 7 / 8 / 10 / 12 days), wilting day by day; progress pauses while a flower blooms or waits, and the achievement resets each time it's earned. Goals are ~2× each vase life at ~25 games a day, so the vase is empty more often than not. Stored in `garden` (see `config/garden.ts`); the orchid grows only while it's out and watered (soil stays moist 3 days).
+**v1.12 (17 tapes):** Next Train, Butter Melt and Pop Them! 2 are shelved, and Berry Chords, Paper Moon, Strawberry Fade and Triple Berry took over all 18 pieces of decor they gave. Old progress carries over, scaled to the new goal: a finished award stays earned and a half-finished one starts half full (`carry` / `moved()` in `milestones.ts`; stats for the shelved tapes are kept). Pop Them! 2 → Berry Chords and Triple Berry · Butter Melt → Paper Moon and Triple Berry · Next Train → Strawberry Fade. Trophy-only extras: Full Spectrum, and three for Triple Berry.
+
+**Flower Shop (repeatable, not a milestone; v1.12 rules):** the vase is a present for everyone (the letter dated Dec 26, 2026; it comes with a Christmas Rose). It has its own place on the TV beside any toppers, so it needs no topper spot. Games played while the vase is *empty* grow the next stem in a rotation (Christmas Rose 50 games · Paperwhites 60 · Red Rose 80 · Amaryllis 110 · Winter Bouquet 150). A stem goes straight into the vase when the vase is out and lasts its real vase life (8 / 5 / 7 / 10 / 12 days); progress pauses while a flower blooms or waits, and each one can be earned again. A flower asks for water (💧) when it goes in and every 2 days; each drink it asked for adds half a day, and forgetting costs nothing. While the vase is put away its flower doesn't age, and an earned stem waits as long as it takes. Stored in `garden` (see `config/garden.ts`); the orchid grows only while it's out and watered (soil stays moist 3 days).
 
 | Tier | Rough time | What lives here |
 | --- | --- | --- |
@@ -99,23 +101,23 @@ Poster copies: a poster can hang up to 4 times (there are 4 poster spots); the c
 | SpongeBob: Imagination | Smarter Every Day | Beat your Sudoku warm-up average 100 times (the average of your first 5 finished games in a mode) |
 | Twilight Saga: Eclipse | Video Store Regular | Play 250 games of Tape Return |
 | SpongeBob: Sky Flowers | Be Kind, Rewind | Free the Strawberry Electric tape in par (the fewest possible moves) 40 times |
-| New York: Brooklyn Bridge | Daily Commuter | Play 250 games of Next Train |
-| Barcelona: Park Güell | Rush Hour Hero | Clear 75 Next Train yards |
-| Lisbon: Pastéis de Nata | Mind the Gap | Beat your Next Train warm-up average 100 times (the average of your first 5 finished games in a mode) |
-| Tillamook: Cheddar | Butter Up | Play 250 games of Butter Melt |
-| Tillamook: Ice Cream | Head Chef | Hit the score 40 times in every Butter Melt mode: Easy 1,200 · Medium 1,700 · Hard 2,300 |
-| Concerts: Djo | Sticker Collector | Play 250 games of Pop Them! 2 |
-| Concerts: Arcy Drive | Booster Party | Set off 6+ power-ups in one game, 100 times |
-| Concerts: flipturn | Wave Rider | Finish a 3-Sheet Run 75 times |
-| Concerts: Hippo Campus | Holo Hoarder | Hit the score 40 times in every Pop Them! 2 mode: One Sheet 3,800 · 3-Sheet Run 10,000 |
+| New York: Brooklyn Bridge | Paint Chip Collector | Play 250 games of Strawberry Fade |
+| Barcelona: Park Güell | Smooth Blend | Finish 75 boards of Strawberry Fade |
+| Lisbon: Pastéis de Nata | Eye for Color | Beat your Strawberry Fade warm-up average 100 times (the average of your first 5 finished games in a mode) |
+| Tillamook: Cheddar | Paper Trail | Play 250 games of Paper Moon |
+| Tillamook: Ice Cream | Origami Master | Hit the score 40 times in every Paper Moon mode: Easy 1,700 · Medium 2,200 · Hard 2,700 |
+| Concerts: Djo | Piano Lessons | Play 250 games of Berry Chords |
+| Concerts: Arcy Drive | Big Number | Make a 384 tile in 50 games of Triple Berry |
+| Concerts: flipturn | Twins! | Make a 192 tile in 75 games of Triple Berry |
+| Concerts: Hippo Campus | Concert Pianist | Hit the score 40 times in every Berry Chords mode: 15 of each 2,200 · 25 of each 3,200 · 35 of each 4,500 |
 | Luray Caverns | Signal Box Regular | Play 250 games of Track Operator |
 | X-Rays: Ankle | No Wrong Turns | Win 60 Short or Full shifts without a single wrong platform |
 | X-Rays: Elbow | Double Shift | Win 50 Full shifts (40 trains) |
 | Yellow-Dog Dingo | On Schedule | Beat your Track Operator warm-up average 100 times (the average of your first 5 finished games in a mode) |
 | Zenon: Girl of the 21st Century | Night Owl | Play 250 games of Tape Jam |
 | A Christmas Carol at Ford's | Perfect Return | Return every tape in par (the fewest possible moves) 60 times |
-| Astoria: Fighting Fishermen | Yard Master | Clear 60 Hard Next Train yards |
-| Astoria: Sea Lion Docks | Steady Hands | Melt 100 boards without the butter falling once |
+| Astoria: Fighting Fishermen | True Colors | Finish 60 Large boards of Strawberry Fade |
+| Astoria: Sea Lion Docks | One More Swipe | Play 100 games of Triple Berry |
 
 Concerts now also holds Red Rocks (its own milestone is unchanged).
 
@@ -144,9 +146,9 @@ Concerts now also holds Red Rocks (its own milestone is unchanged).
 | L'Industrie Pizza Box | Eight-Legged Ace | Hit the score 40 times in every Spider mode: 1 suit 1,300 · 2 suits 1,100 |
 | Sleepy Monk Cup | Head Mixologist | Hit the score 40 times in every Cafe Fizz mode: 4 drinks 650 · 5 drinks 900 · 6 drinks 1,100 |
 | Tin of Sardines | Perfect Ten Page | Score 2,000 in Ten Crush, 150 times |
-| Empty Tillamook Carton | Melt in Your Mouth | Beat your Butter Melt warm-up average 100 times (the average of your first 5 finished games in a mode) |
+| Empty Tillamook Carton | Sharper Creases | Beat your Paper Moon warm-up average 100 times (the average of your first 5 finished games in a mode) |
 | Orchid (living: grows while out and watered) | Green Thumb | Play on 24 different days (your first plant: an orchid) |
-| Vase & Flowers (living: opens the Flower Shop) | Fresh Cut | Win 650 games (a vase, and flowers to earn for it) |
+| Vase & Flowers (living: opens the Flower Shop) | Fresh Cut | Open the present in your mail (a vase, and flowers to earn for it) |
 | Pete the Penguin (falls over now and then: tap to pick him up) | Rewound & Ready | Beat your Tape Jam warm-up average 100 times (the average of your first 5 finished games in a mode) |
 
 ## Alani Nu cans
@@ -170,12 +172,12 @@ Concerts now also holds Red Rocks (its own milestone is unchanged).
 | WAHH Neon | Purple Reign | Win 800 games with no hints |
 | Christmas Countdown '26 | Counting Down | Play a game this season |
 | Neon 2027 | Big Resolution | Play 25 games this season |
-| Neon Cheese | Knife Skills | Melt 50 Fridge Cold boards (Hard: knives and heavy scales) |
-| Shot Glass Shelf | Mega Mega Pop | Pop 25+ stickers with one swap (cascades and blasts count) in 150 games |
+| Neon Cheese | A Thousand Cranes | Finish 50 Hard Paper Moon designs |
+| Shot Glass Shelf | In the Loop | Close 3+ loops in one game of Berry Chords, 100 times |
 | Krusty Krab Kitchen Window | Chief Dispatcher | Hit the score 40 times in every Track Operator mode: Short Shift 3,500 · Full Shift 8,000 · Endless 3,000 |
 | Cross-Stitch: So It Goes | Overnight Crunch | Clear 75 Hard Tape Jams |
 | Cross-Stitch: January 4th | Store Manager | Hit the score 40 times in every Tape Jam mode: Easy 1,300 · Medium 1,900 · Hard 2,600 |
-| Plant Shelf (holds the vase or the orchid) | Shiny Upgrade | Beat your Pop Them! 2 warm-up average 100 times (the average of your first 5 finished games in a mode) |
+| Plant Shelf (holds the vase or the orchid) | Practice Makes Perfect | Beat your Berry Chords warm-up average 100 times (the average of your first 5 finished games in a mode) |
 
 ## Wallpapers
 
@@ -194,7 +196,7 @@ Concerts now also holds Red Rocks (its own milestone is unchanged).
 | Candy Cane Wrap '26 | Wrapped Up | Win 10 games this season |
 | Midnight Fireworks '27 | Midnight Sparks | Win a Daily Tape this season |
 | Strawberry Patch | Perfect Pour | Serve 75 full six-drink orders |
-| Cheddar Wheel | Hot Skillet | Drop the butter in par (the fewest possible moves) 40 times |
+| Cheddar Wheel | Crisp Edges | Finish 40 Paper Moon designs in the fewest possible folds |
 
 ## Wall strings
 
@@ -253,7 +255,7 @@ Concerts now also holds Red Rocks (its own milestone is unchanged).
 | Warp Zone | Win on 9 different tapes | Pixel Mario World |
 | Mushroom Cup | Win 1,000 games | Shy Guy Figure |
 | Tiki Time | Win 400 games | Tiki Bamboo |
-| Fresh Cut | Win 650 games (a vase, and flowers to earn for it) | Vase & Flowers |
+| Fresh Cut | Open the present in your mail (a vase, and flowers to earn for it) | Vase & Flowers |
 | Hall of Fame | Win 5,000 games | Trophy only |
 
 ### Day streaks
@@ -373,7 +375,7 @@ Concerts now also holds Red Rocks (its own milestone is unchanged).
 | Summit | Score 6,000 in TriPeaks, 150 times | Sevilla: Royal Alcázar |
 | Higher Ground | Beat your TriPeaks warm-up average 100 times (the average of your first 5 finished games in a mode) | Bikini Bottom: Fry Cook Games |
 
-### Arrow Tap-Away
+### Arrow Tap-Away (shelved in v1.10; these no longer show)
 
 | Milestone | How | Unlocks |
 | --- | --- | --- |
@@ -426,40 +428,6 @@ Concerts now also holds Red Rocks (its own milestone is unchanged).
 | Rental Royalty | Hit the score 40 times in every Tape Return mode: Easy 1,300 · Medium 1,800 · Hard 2,400 | Trophy only |
 | Fast Forward | Beat your Tape Return warm-up average 100 times (the average of your first 5 finished games in a mode) | Trophy only |
 
-### Next Train
-
-| Milestone | How | Unlocks |
-| --- | --- | --- |
-| Daily Commuter | Play 250 games of Next Train | New York: Brooklyn Bridge |
-| Rush Hour Hero | Clear 75 Next Train yards | Barcelona: Park Güell |
-| Yard Master | Clear 60 Hard Next Train yards | Astoria: Fighting Fishermen |
-| Train Operator | Hit the score 40 times in every Next Train mode: Rush Easy 1,100 · Rush Medium 1,600 · Rush Hard 2,200 | Trophy only |
-| Mind the Gap | Beat your Next Train warm-up average 100 times (the average of your first 5 finished games in a mode) | Lisbon: Pastéis de Nata |
-| Jam Breaker | Clear 10 Next Train yards | Bus Driver (icon) |
-
-### Butter Melt
-
-| Milestone | How | Unlocks |
-| --- | --- | --- |
-| Butter Up | Play 250 games of Butter Melt | Tillamook: Cheddar |
-| Hot Skillet | Drop the butter in par (the fewest possible moves) 40 times | Cheddar Wheel |
-| Knife Skills | Melt 50 Fridge Cold boards (Hard: knives and heavy scales) | Neon Cheese |
-| Steady Hands | Melt 100 boards without the butter falling once | Astoria: Sea Lion Docks |
-| Head Chef | Hit the score 40 times in every Butter Melt mode: Easy 1,200 · Medium 1,700 · Hard 2,300 | Tillamook: Ice Cream |
-| Melt in Your Mouth | Beat your Butter Melt warm-up average 100 times (the average of your first 5 finished games in a mode) | Empty Tillamook Carton |
-| Spread the Word | Win 10 games of Butter Melt | Butter Pat (icon) |
-
-### Pop Them! 2 (v1.7)
-
-| Milestone | How | Unlocks |
-| --- | --- | --- |
-| Sticker Collector | Play 250 games of Pop Them! 2 | Concerts: Djo |
-| Mega Mega Pop | Pop 25+ stickers with one swap (cascades and blasts count) in 150 games | Shot Glass Shelf |
-| Booster Party | Set off 6+ power-ups in one game, 100 times | Concerts: Arcy Drive |
-| Wave Rider | Finish a 3-Sheet Run 75 times | Concerts: flipturn |
-| Holo Hoarder | Hit the score 40 times in every Pop Them! 2 mode: One Sheet 3,800 · 3-Sheet Run 10,000 | Concerts: Hippo Campus |
-| Shiny Upgrade | Beat your Pop Them! 2 warm-up average 100 times (the average of your first 5 finished games in a mode) | Plant Shelf |
-
 ### Track Operator (v1.7)
 
 | Milestone | How | Unlocks |
@@ -502,6 +470,48 @@ Concerts now also holds Red Rocks (its own milestone is unchanged).
 | Lightning Round | Solve 3 bonus words in the Lightning Round (it opens when you solve in 3 tries or fewer) | Lightning Round (icon) |
 | Berry Well Spoken | Score 1,200 in Wordberry, 150 times | Trophy only |
 | Personal Best Seller | Beat your Wordberry warm-up average 100 times (the average of your first 5 finished games in a mode) | Trophy only |
+
+### Berry Chords (v1.12)
+
+| Milestone | How | Unlocks |
+| --- | --- | --- |
+| Piano Lessons | Play 250 games of Berry Chords | Concerts: Djo |
+| In the Loop | Close 3+ loops in one game of Berry Chords, 100 times | Shot Glass Shelf |
+| Concert Pianist | Hit the score 40 times in every Berry Chords mode: 15 of each 2,200 · 25 of each 3,200 · 35 of each 4,500 | Concerts: Hippo Campus |
+| Practice Makes Perfect | Beat your Berry Chords warm-up average 100 times (the average of your first 5 finished games in a mode) | Plant Shelf |
+
+### Paper Moon (v1.12)
+
+| Milestone | How | Unlocks |
+| --- | --- | --- |
+| Paper Trail | Play 250 games of Paper Moon | Tillamook: Cheddar |
+| First Folds | Finish 10 Paper Moon designs | Butter Pat (icon) |
+| Crisp Edges | Finish 40 Paper Moon designs in the fewest possible folds | Cheddar Wheel |
+| A Thousand Cranes | Finish 50 Hard Paper Moon designs | Neon Cheese |
+| Origami Master | Hit the score 40 times in every Paper Moon mode: Easy 1,700 · Medium 2,200 · Hard 2,700 | Tillamook: Ice Cream |
+| Sharper Creases | Beat your Paper Moon warm-up average 100 times (the average of your first 5 finished games in a mode) | Empty Tillamook Carton |
+
+### Strawberry Fade (v1.12)
+
+| Milestone | How | Unlocks |
+| --- | --- | --- |
+| Paint Chip Collector | Play 250 games of Strawberry Fade | New York: Brooklyn Bridge |
+| Color Theory | Finish 10 boards of Strawberry Fade | Bus Driver (icon) |
+| Smooth Blend | Finish 75 boards of Strawberry Fade | Barcelona: Park Güell |
+| True Colors | Finish 60 Large boards of Strawberry Fade | Astoria: Fighting Fishermen |
+| Full Spectrum | Hit the score 40 times in every Strawberry Fade mode: Small 1,400 · Medium 2,000 · Large 2,900 | Trophy only |
+| Eye for Color | Beat your Strawberry Fade warm-up average 100 times (the average of your first 5 finished games in a mode) | Lisbon: Pastéis de Nata |
+
+### Triple Berry (v1.12)
+
+| Milestone | How | Unlocks |
+| --- | --- | --- |
+| Third Time Lucky | Play 250 games of Triple Berry | Trophy only |
+| Twins! | Make a 192 tile in 75 games of Triple Berry | Concerts: flipturn |
+| Big Number | Make a 384 tile in 50 games of Triple Berry | Concerts: Arcy Drive |
+| One More Swipe | Play 100 games of Triple Berry | Astoria: Sea Lion Docks |
+| Rule of Three | Score 5,000 in Triple Berry, 150 times | Trophy only |
+| Adding Up | Beat your Triple Berry warm-up average 100 times (the average of your first 5 finished games in a mode) | Trophy only |
 
 ## Made for you (v1.11)
 

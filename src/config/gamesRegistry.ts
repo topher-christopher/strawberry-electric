@@ -761,6 +761,173 @@ const registry: Record<GameId, Omit<GameMeta, 'id' | 'art'>> = {
     dailyModes: [{ label: 'Five Letters', options: {} }],
     load: () => import('@/games/wordberry'),
   },
+  dots: {
+    title: 'Berry Chords',
+    shortTitle: 'Berry Chords',
+    spine: { label: '#fffaf2', ink: '#3a3340', tab: '#ef3e5b', tabInk: '#ffffff', stripe: '#2fa8e6' },
+    tagline: 'Connect the dots. Every line is a melody, every good one a chord.',
+    channel: 20,
+    theme: {
+      bg: '#fbf7f0',
+      surface: '#fffdf9',
+      ink: '#3a3340',
+      muted: '#857c8b',
+      accent: '#e23656',
+      accent2: '#1f8fcc',
+      line: '#e9e1d6',
+      onAccent: '#ffffff',
+      backdrop: 'radial-gradient(120% 80% at 50% 0%, #fffdf9 0%, #fbf7f0 60%, #f4eee4 100%)',
+      font: 'sans',
+      dark: {
+        bg: '#16141b',
+        surface: '#1f1c26',
+        ink: '#f3eef6',
+        muted: '#a197ab',
+        line: '#302b39',
+        accent: '#ff6a83',
+        accent2: '#58bdf0',
+        onAccent: '#1c0a10',
+        backdrop: 'radial-gradient(120% 80% at 50% 0%, #211d29 0%, #16141b 60%, #100e14 100%)',
+      },
+    },
+    howTo: [
+      'Drag through two or more touching dots of the same kind: up, down or sideways, never diagonally. Slide back a step to undo part of a line.',
+      'Let go and they clear, and new ones drop in. Fill all four goals at the top before your 30 moves run out.',
+      'Draw a closed loop to clear every dot of that kind on the board. Dots fenced in by a loop burst and take their neighbors along.',
+      'Each dot plays the next piano note, and three or more dots land with a chord. Two dots stay quiet. The Piano button turns the notes on or off (on iPhone, the silent switch mutes them too).',
+    ],
+    metricOrder: ['moves-left-35', 'moves-left-25', 'moves-left-15', 'biggest-connection'],
+    dailyModes: [
+      { label: '15 of each', options: { goal: '15' }, weight: 2 },
+      { label: '25 of each', options: { goal: '25' }, weight: 2 },
+      { label: '35 of each', options: { goal: '35' } },
+    ],
+    load: () => import('@/games/dots'),
+  },
+  'paper-moon': {
+    title: 'Paper Moon',
+    shortTitle: 'Paper Moon',
+    spine: { label: '#f2e8d5', ink: '#33292a', tab: '#d9532f', tabInk: '#fff6e8', stripe: '#2e6f73' },
+    tagline: 'Fold the paper until the whole sheet is one color.',
+    channel: 21,
+    theme: {
+      bg: '#ece4d6',
+      surface: '#f8f3e9',
+      ink: '#35302c',
+      muted: '#7d7266',
+      accent: '#c9502f',
+      accent2: '#2e6f73',
+      line: '#d9cdb9',
+      onAccent: '#ffffff',
+      backdrop: 'repeating-linear-gradient(90deg, #00000006 0 1px, transparent 1px 5px), linear-gradient(180deg, #efe8db 0%, #e4dac8 100%)',
+      font: 'serif',
+      dark: {
+        bg: '#191714',
+        surface: '#23201c',
+        ink: '#f1e9dc',
+        muted: '#a59a8b',
+        line: '#38332c',
+        accent: '#ef7c58',
+        accent2: '#6fb7b4',
+        onAccent: '#22100a',
+        backdrop: 'repeating-linear-gradient(90deg, #ffffff05 0 1px, transparent 1px 5px), linear-gradient(180deg, #1f1c18 0%, #151310 100%)',
+      },
+    },
+    howTo: [
+      'Pick a paper color from the strips at the bottom, then tap a patch of the design. The whole patch folds over into that color and joins any matching patch it touches.',
+      'Turn the whole sheet one color. Best is the fewest folds it can be done in: match it for a Perfect.',
+      'Patches only touch along an edge, not at a point. Working outward from a patch in the middle usually saves folds.',
+    ],
+    metricOrder: ['fewest-extra-hard', 'fewest-extra-medium', 'fewest-extra-easy'],
+    dailyModes: [
+      { label: 'Easy', options: { difficulty: 'easy' } },
+      { label: 'Medium', options: { difficulty: 'medium' }, weight: 2 },
+      { label: 'Hard', options: { difficulty: 'hard' } },
+    ],
+    load: () => import('@/games/paper-moon'),
+  },
+  'strawberry-fade': {
+    title: 'Strawberry Fade',
+    shortTitle: 'Berry Fade',
+    spine: { label: 'linear-gradient(90deg, #fbe3ec 0%, #f0a3c0 40%, #b073c9 72%, #5a4a9c 100%)', ink: '#3b1f3f', tab: '#3d2f6b', tabInk: '#fbe3ec', stripe: '#f0a3c0' },
+    tagline: 'Put the shades back in order, light to deep.',
+    channel: 22,
+    theme: {
+      bg: '#f3f1f4',
+      surface: '#fdfcfe',
+      ink: '#2f2a38',
+      muted: '#7b7488',
+      accent: '#8a4fb8',
+      accent2: '#c94f82',
+      line: '#e0dbe6',
+      onAccent: '#ffffff',
+      backdrop: 'linear-gradient(180deg, #f7f5f8 0%, #ebe8ee 100%)',
+      font: 'sans',
+      dark: {
+        bg: '#111014',
+        surface: '#1b1920',
+        ink: '#f0ecf5',
+        muted: '#9a93a7',
+        line: '#2c2934',
+        accent: '#c792ea',
+        accent2: '#f08bb1',
+        onAccent: '#1d0f28',
+        backdrop: 'linear-gradient(180deg, #161419 0%, #0d0c10 100%)',
+      },
+    },
+    howTo: [
+      'You see the finished blend for a moment, then the loose tiles get mixed up. Put them back so every shade flows smoothly into the next.',
+      'Tap one tile, then another, and they trade places. You can also drag a tile onto the one it should swap with.',
+      'Tiles with a dot are already home and never move. Compare against them.',
+      'No rush and no way to lose. Fewer swaps score more.',
+    ],
+    metricOrder: ['fewest-extra-hard', 'fewest-extra-medium', 'fewest-extra-easy'],
+    dailyModes: [
+      { label: 'Small 5×6', options: { difficulty: 'easy' }, weight: 2 },
+      { label: 'Medium 7×8', options: { difficulty: 'medium' }, weight: 2 },
+      { label: 'Large 9×10', options: { difficulty: 'hard' } },
+    ],
+    load: () => import('@/games/strawberry-fade'),
+  },
+  'triple-berry': {
+    title: 'Triple Berry',
+    shortTitle: 'Triple Berry',
+    spine: { label: '#fff3e6', ink: '#5a2338', tab: '#c93a62', tabInk: '#ffffff', stripe: '#6b4a9e' },
+    tagline: '1 and 2 make 3. After that, only twins.',
+    channel: 23,
+    theme: {
+      bg: '#fbf4ef',
+      surface: '#fffcf9',
+      ink: '#47202f',
+      muted: '#8b6a74',
+      accent: '#c93a62',
+      accent2: '#6b4a9e',
+      line: '#eedcd5',
+      onAccent: '#ffffff',
+      backdrop: 'linear-gradient(180deg, #fdf8f3 0%, #f6e6e2 100%)',
+      font: 'sans',
+      dark: {
+        bg: '#181115',
+        surface: '#231920',
+        ink: '#f8ebee',
+        muted: '#ab929b',
+        line: '#392a33',
+        accent: '#f2789a',
+        accent2: '#b49be0',
+        onAccent: '#2a0a16',
+        backdrop: 'linear-gradient(180deg, #1f161b 0%, #130d11 100%)',
+      },
+    },
+    howTo: [
+      'Swipe to slide the tiles. Everything that can move goes exactly one space, and you can peek: drag slowly to see what would happen, slide back to change your mind.',
+      '1 and 2 add up to 3. From 3 up, only twins join: 3 and 3 make 6, 6 and 6 make 12, and so on.',
+      'Every swipe brings in one new tile from the side you swiped away from. Next, above the board, shows what it will be: a 1, a 2, a 3, or + for a bonus tile.',
+      'The game ends when nothing can move. Bigger tiles are worth far more, and reaching 192 counts as a win. There is no Undo and no Hint.',
+    ],
+    metricOrder: ['highest-card'],
+    dailyModes: [{ label: 'Classic', options: {} }],
+    load: () => import('@/games/triple-berry'),
+  },
 };
 
 export const GAMES: GameMeta[] = GAME_IDS.map((id) => ({
@@ -778,7 +945,7 @@ export function getGame(id: GameId): GameMeta {
 /** The tapes you can play (shelved ones left out), in channel order. */
 export const PLAYABLE_GAMES: GameMeta[] = GAMES.filter((g) => !isShelved(g.id));
 
-/** The game on a given VHS channel (03–18), if any (a shelved tape's channel has none). */
+/** The game on a given VHS channel (03–23), if any (a shelved tape's channel has none). */
 export function gameForChannel(channel: number): GameMeta | undefined {
   return PLAYABLE_GAMES.find((g) => g.channel === channel);
 }
@@ -788,7 +955,7 @@ export function channelLabel(channel: number): string {
   return String(channel).padStart(2, '0');
 }
 
-/** `03–18`: the channels there are tapes on (for error messages). */
+/** `03–23`: the channels there are tapes on (for error messages). */
 export function channelRange(): string {
   const chans = GAMES.map((g) => g.channel);
   return `${channelLabel(Math.min(...chans))}–${channelLabel(Math.max(...chans))}`;

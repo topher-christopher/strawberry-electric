@@ -49,6 +49,8 @@ export interface DecorState {
   topper: TopperId | null;
   /** TV top, right spot. */
   topper2: TopperId | null;
+  /** The vase has its own place at the end of the TV, beside any toppers (v1.12). */
+  vaseOnTv: boolean;
   /** What hangs across the top of the wall (`none` = bare). */
   wallString: WallStringId;
   /** `null` = the room's own wall (follows Late-Night / Afternoon lighting). */
@@ -90,6 +92,7 @@ export function defaultDecor(): DecorState {
     posterRight2: null,
     topper: 'topper-cans',
     topper2: null,
+    vaseOnTv: false,
     wallString: 'snowflakes',
     wallpaper: null,
     hanger: 'hang-clock',
@@ -465,6 +468,7 @@ export function visibleDecor(decor: DecorState, p: ProgressSummary): DecorState 
   if (!open('wallString') || !isOwned(decor.wallString, p)) out.wallString = 'none';
   if (!decor.wallpaper || !open('wallpaper') || !isOwned(decor.wallpaper, p)) out.wallpaper = null;
   if (!decor.hanger || !open('hanger') || !isOwned(decor.hanger, p)) out.hanger = null;
+  out.vaseOnTv = decor.vaseOnTv && isOwned('topper-vase', p);
   out.alaniFlavors = shownFlavors(decor, p);
   return out;
 }
@@ -475,7 +479,7 @@ export function visibleDecor(decor: DecorState, p: ProgressSummary): DecorState 
  */
 export function shelfPlantShown(shown: DecorState, p: ProgressSummary): ShelfPlant | null {
   if (shown.hanger !== 'hang-plant-shelf') return null;
-  const onTv = (plant: ShelfPlant) => shown.topper === PLANT_OF[plant] || shown.topper2 === PLANT_OF[plant];
+  const onTv = (plant: ShelfPlant) => (plant === 'vase' ? shown.vaseOnTv : shown.topper === PLANT_OF[plant] || shown.topper2 === PLANT_OF[plant]);
   const usable = (plant: ShelfPlant) => isOwned(PLANT_OF[plant], p) && !onTv(plant);
   const other: ShelfPlant = shown.shelfPlant === 'vase' ? 'orchid' : 'vase';
   return usable(shown.shelfPlant) ? shown.shelfPlant : usable(other) ? other : null;
@@ -485,7 +489,7 @@ export function shelfPlantShown(shown: DecorState, p: ProgressSummary): ShelfPla
 export function plantsShown(shown: DecorState, p: ProgressSummary): { vase: boolean; orchid: boolean } {
   const shelf = shelfPlantShown(shown, p);
   const tv = (id: TopperId) => shown.topper === id || shown.topper2 === id;
-  return { vase: tv('topper-vase') || shelf === 'vase', orchid: tv('topper-orchid') || shelf === 'orchid' };
+  return { vase: shown.vaseOnTv || shelf === 'vase', orchid: tv('topper-orchid') || shelf === 'orchid' };
 }
 
 /* ------------------------------------------------------------------ */
