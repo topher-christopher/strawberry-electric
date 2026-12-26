@@ -1562,11 +1562,21 @@ describe('Daily headline stats (v1.10)', () => {
     expect(h).toMatchObject({ label: 'Longest streak', value: 17, format: 'int' });
   });
 
-  it('Spider, Sudoku and Bento show their time with a no-hints check', () => {
-    for (const engine of [spiderEngine, sudokuEngine, bentoEngine] as { create: (r: Rng, o: never) => unknown; defaultOptions: unknown; finalize: (s: never, c: never) => { headline?: { label: string; hintCheck?: boolean } } }[]) {
+  it('Spider and Sudoku show their time with a no-hints check', () => {
+    for (const engine of [spiderEngine, sudokuEngine] as { create: (r: Rng, o: never) => unknown; defaultOptions: unknown; finalize: (s: never, c: never) => { headline?: { label: string; hintCheck?: boolean } } }[]) {
       const s = engine.create(new Rng(5), engine.defaultOptions as never);
       const h = engine.finalize(s as never, { seconds: 95, moves: 9, options: engine.defaultOptions, cleared: false } as never).headline;
       expect(h).toMatchObject({ label: 'Time', hintCheck: true });
+    }
+  });
+
+  it('Bento shows moves and time together, in both modes', () => {
+    for (const mode of ['puzzle', 'endless'] as const) {
+      const options = { ...bentoEngine.defaultOptions, mode };
+      const stat = bentoEngine.finalize(bentoEngine.create(new Rng(5), options), { seconds: 95, moves: 9, options, cleared: false }).headline!;
+      expect(stat).toMatchObject({ label: 'Moves', value: 9, format: 'int', detail: 'time 1:35', hintCheck: true });
+      const line = dailyStatLine({ score: 1, newRecord: false, cleared: true, mode: '', at: 0, hints: 0, stat });
+      expect(line).toMatchObject({ label: 'Moves', value: '9', detail: 'time 1:35 · no hints ✓' });
     }
   });
 

@@ -19,6 +19,8 @@
  */
 import type { GameEngine } from '@/games/types';
 import { timeBonus } from '@/games/types';
+import type { RunHeadline } from '@/store/useArcadeStore';
+import { formatTime } from '@/utils/format';
 import type { Rng } from '@/utils/seededRandom';
 
 export type BentoMode = 'endless' | 'puzzle';
@@ -656,6 +658,9 @@ function liveScore(s: BentoState): number {
   return s.mode === 'endless' ? s.score : Math.max(0, PUZZLE_BASE[s.difficulty] - s.hintsUsed * 60);
 }
 
+/** The Daily hub / receipt line: `Moves 23 · time 4:12`. */
+const movesAndTime = (moves: number, seconds: number): RunHeadline => ({ label: 'Moves', value: moves, format: 'int', detail: `time ${formatTime(seconds)}`, hintCheck: true });
+
 export const bentoEngine: GameEngine<BentoState, BentoOptions> = {
   id: 'bento-blocks',
   saveVersion: 1,
@@ -686,7 +691,7 @@ export const bentoEngine: GameEngine<BentoState, BentoOptions> = {
     return endlessOver(s) ? 'lost' : 'playing';
   },
   score: liveScore,
-  finalize(s, { seconds, cleared }) {
+  finalize(s, { seconds, moves, cleared }) {
     if (s.mode === 'endless') {
       return {
         score: s.score,
@@ -694,13 +699,13 @@ export const bentoEngine: GameEngine<BentoState, BentoOptions> = {
           { key: 'most-clears', label: 'Most Lines Cleared', value: s.clears, better: 'higher', format: 'int' },
           { key: 'best-combo', label: 'Best Combo', value: s.bestCombo, better: 'higher', format: 'int' },
         ],
-        headline: { label: 'Time', value: seconds, format: 'time', hintCheck: true },
+        headline: movesAndTime(moves, seconds),
       };
     }
     return {
       score: liveScore(s) + (cleared ? timeBonus(seconds, PUZZLE_PAR[s.difficulty], Math.round(PUZZLE_BASE[s.difficulty] * 0.6)) : 0),
       metrics: cleared ? [{ key: `best-time-puzzle-${s.difficulty}`, label: `Best Puzzle (${DIFF_LABEL[s.difficulty]})`, value: seconds, better: 'lower', format: 'time' }] : [],
-      headline: { label: 'Time', value: seconds, format: 'time', hintCheck: true },
+      headline: movesAndTime(moves, seconds),
     };
   },
 };

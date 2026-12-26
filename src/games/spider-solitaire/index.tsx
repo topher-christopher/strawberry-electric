@@ -13,9 +13,10 @@ import { feedback } from '@/utils/feedback';
 import { cx } from '@/utils/format';
 import { canMoveFrom, dealRow, faceDownCount, smartMove, spiderCharge, spiderEngine, usefulMoves } from './engine';
 
-const PAD = 6;
 /** Smallest gap between columns; wide boards spread it out (see `gap` below). */
 const MIN_GAP = 3;
+/** Small phones (ten columns on a 375px board): slimmer margins and gaps buy bigger cards. */
+const NARROW_BOARD = 380;
 const MAX_GAP = 10;
 const FACE = { bg: '#fffdf6', ink: '#16251f', red: '#c8323f', font: '"DM Serif Display", Georgia, serif' };
 
@@ -114,9 +115,12 @@ export default function SpiderSolitaire() {
   }, [hint]);
 
   // Wide tablet boards get bigger cards (portrait phones and tablets stay at 64).
-  const cardW = Math.max(26, Math.min(board.width >= 840 ? 82 : 64, Math.floor((board.width - PAD * 2 - MIN_GAP * 9) / 10)));
+  const narrow = board.width <= NARROW_BOARD;
+  const PAD = narrow ? 3 : 6;
+  const minGap = narrow ? 2 : MIN_GAP;
+  const cardW = Math.max(26, Math.min(board.width >= 840 ? 82 : 64, Math.floor((board.width - PAD * 2 - minGap * 9) / 10)));
   // Spare width goes into the gutters, so neighbouring columns are harder to hit by accident.
-  const gap = Math.max(MIN_GAP, Math.min(MAX_GAP, Math.floor((board.width - PAD * 2 - cardW * 10) / 9)));
+  const gap = Math.max(minGap, Math.min(MAX_GAP, Math.floor((board.width - PAD * 2 - cardW * 10) / 9)));
   const cardH = cardW * 1.4;
   const topH = Math.round(cardH * 0.75 + 10);
 

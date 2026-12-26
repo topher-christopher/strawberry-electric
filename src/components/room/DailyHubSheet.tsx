@@ -6,7 +6,7 @@
  *
  * v1.10: each tape shows the number that matters for it (time, longest streak,
  * biggest pop, streak, moves vs par, coach match…; see the engines'
- * `headline`). Spider, Bento, Sudoku and Butter Melt show their time plus a
+ * `headline`). Bento shows moves and time; Spider and Sudoku show their time plus a
  * `no hints ✓` when they used none (a hint count is never shown).
  */
 import { useMemo } from 'react';

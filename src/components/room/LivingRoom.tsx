@@ -325,13 +325,15 @@ export function LivingRoom() {
   /** Largest TV that still leaves room for what stacks on top of it. */
   const tvByHeight = (wall.height - 8 - topPad) / (TV_HEIGHT_RATIO + topperFactor + hangerFactor);
   const tvMax = wall.width >= 640 ? 560 : 440;
+  // With no posters up there is nothing to leave room for, so the TV can use the whole wall.
+  const anyPoster = showLeft || showLeft2 || showRight || showRight2;
   // Tall phone walls: posters hang above the TV so the TV can use most of the width.
   const stackedPosterW = Math.round(Math.min(120, Math.max(64, usableW * 0.25)));
   const stackedPosterH = stackedPosterW * POSTER_ASPECT;
-  const stackedTv = Math.min(usableW * 0.88, tvMax, (wall.height - stackedPosterH - 34) / TV_HEIGHT_RATIO, tvByHeight);
+  const stackedTv = Math.min(usableW * 0.88, tvMax, (wall.height - (anyPoster ? stackedPosterH : 0) - 34) / TV_HEIGHT_RATIO, tvByHeight);
   const stacked = !wide && stackedTv >= usableW * 0.62;
   const sidePosterW = Math.round(Math.min(130, Math.max(52, usableW * 0.17)));
-  const sideTv = Math.min(usableW - sidePosterW * 2 - 20, tvByHeight, tvMax);
+  const sideTv = Math.min(anyPoster ? usableW - sidePosterW * 2 - 20 : usableW * 0.88, tvByHeight, tvMax);
   // Sideways the TV comes first: the hanger gets a slightly smaller share of the height.
   const wideTv = Math.min((wall.height - 8 - topPad) / (TV_HEIGHT_RATIO + topperFactor + hangerFactor * 0.85), wall.width * 0.5, 820);
   const tvW = Math.round(Math.max(160, wide ? wideTv : stacked ? stackedTv : sideTv));
@@ -454,7 +456,7 @@ export function LivingRoom() {
                   </div>
                 ))}
               <div className="absolute inset-0 flex items-end justify-center gap-[10px] px-3">
-                {!stacked && !wide && sideColumn('posterLeft', 'posterLeft2', showLeft, showLeft2, 1)}
+                {!stacked && !wide && anyPoster && sideColumn('posterLeft', 'posterLeft2', showLeft, showLeft2, 1)}
                 <div className="flex flex-col items-center">
                   {showTopper && (
                     <div className="relative z-10 -mb-[2px] flex items-end justify-center" style={{ height: topperSize, gap: topperGap(topperSize) }}>
@@ -491,7 +493,7 @@ export function LivingRoom() {
                     <PostItNote show={unreadLetters.length > 0} tvWidth={tvW} onOpen={openMail} />
                   </div>
                 </div>
-                {!stacked && !wide && sideColumn('posterRight', 'posterRight2', showRight, showRight2, -1)}
+                {!stacked && !wide && anyPoster && sideColumn('posterRight', 'posterRight2', showRight, showRight2, -1)}
               </div>
               {showHanger && (
                 <div className="absolute left-1/2 -translate-x-1/2" style={{ top: hangerTop }}>

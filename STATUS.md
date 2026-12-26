@@ -1,6 +1,6 @@
 # STATUS.md — Strawberry Electric v1.11.0
 
-Phase 1 (solo offline) · v1.11.0 · 2026-12-25 · `npx tsc --noEmit`, `npm run build` and `npm test` pass (189 tests). Older changelogs: [`archive/`](archive/) (v1.10 = `v1.10-STATUS.md`).
+Phase 1 (solo offline) · v1.11.0 · 2026-12-25 · `npx tsc --noEmit`, `npm run build` and `npm test` pass (190 tests). Older changelogs: [`archive/`](archive/) (v1.10 = `v1.10-STATUS.md`).
 
 ## v1.11 changes (profiles, Wordberry, better games)
 - **Profiles:** Kristee, Chris (admin), Lynn and Paula. The app asks once who is playing; an older save keeps everything and gains a name. Each person has their own save, backups, letters, decor and trophies on a device (Settings → Switch profile), and a backup file signs in as its owner. Names and 22 profile icons (Decorate → Icon) show on the Daily, Triple Feature and Stats receipts.
@@ -8,7 +8,8 @@ Phase 1 (solo offline) · v1.11.0 · 2026-12-25 · `npx tsc --noEmit`, `npm run 
 - **Pocket Mahjong:** opens on a menu. The coach suggests hands, you pick one, and it shows how far away the others are; new Hand Quest and East Round modes.
 - **Wordberry (CH 19, new):** six tries at a five-letter word, your own words in `src/config/words.ts`, a hint on the last guess, a Word of the Day, and a 60-second Lightning Round after a solve in 3 or fewer.
 - **Reworked:** Next Train is a traffic-jam yard; Cafe Fizz Tall Orders are one drink, poured cup to cup; Pop Them! 2 is a swap puzzle with orders and limited swaps; Ten Crush never pairs for you and draws the line that connects each pair. Changed tapes show How to play once more.
-- **Daily stats:** TriPeaks shows Cards left, Butter Melt shows Moves. A never-played new tape borrows the last spot on the front shelf.
+- **Small phones:** iPhones with Display Zoom on (320px wide, like Lynn's 13 Pro) now get the full 375px layout scaled to fit, so the TV is much bigger. With no posters up, the TV uses the whole wall. Spider cards are a little wider on small phones.
+- **Daily stats:** TriPeaks shows Cards left, Butter Melt shows Moves, Bento Blocks shows Moves and Time. A never-played new tape borrows the last spot on the front shelf.
 
 ## Game roster
 | CH | Tape (`id`) | Modes |

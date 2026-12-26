@@ -3,6 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <script>
+      // Everything is laid out for phones 375px and wider. iPhones with Display Zoom on (Settings →
+      // Display & Brightness → Larger Text) report 320px, which crowds the room and shrinks the TV.
+      // Lay those out at 375px and scale to fit. Runs here, before the first paint.
+      (function () {
+        var MIN_WIDTH = 375;
+        var meta = document.querySelector('meta[name="viewport"]');
+        var normal = meta.content;
+        function fit() {
+          var o = window.screen.orientation;
+          var portrait = o && o.type ? o.type.indexOf('portrait') === 0 : window.matchMedia('(orientation: portrait)').matches;
+          var short = Math.min(window.screen.width, window.screen.height);
+          var next = normal;
+          if (portrait && short > 0 && short < MIN_WIDTH) {
+            var scale = (short / MIN_WIDTH).toFixed(4);
+            next = 'width=' + MIN_WIDTH + ', initial-scale=' + scale + ', maximum-scale=' + scale + ', user-scalable=no, viewport-fit=cover';
+          }
+          if (meta.content !== next) meta.content = next;
+        }
+        fit();
+        window.addEventListener('orientationchange', fit);
+      })();
+    </script>
     <meta name="theme-color" content="#120d1f" />
     <meta name="description" content="A cozy offline couch-arcade inside a 90s CRT living room. Nine chill one-tap mini-games, personal bests and play stats." />
     <meta name="apple-mobile-web-app-capable" content="yes" />

@@ -99,7 +99,7 @@ export function TvConsole({ loadedId, loadingId, zen, slotRef, onEject, onSeed, 
           <div className="flex h-[19px] items-center justify-between gap-2 rounded-[4px] bg-[#071009] px-2 font-crt text-[15px] leading-none shadow-[inset_0_1px_3px_rgba(0,0,0,0.9)]">
             {loaded ? (
               <span className="flex min-w-0 items-center gap-1.5 text-[#5dff8a] [text-shadow:0_0_6px_rgb(93_255_138/0.7)]">
-                CH {channelLabel(loaded.channel)}
+                <span className="shrink-0">CH {channelLabel(loaded.channel)}</span>
                 <span className="animate-pulse-soft">▶</span>
                 <span className="truncate text-[13px] text-[#5dff8a]/75">{loaded.shortTitle.toUpperCase()}</span>
               </span>
